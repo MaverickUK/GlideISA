@@ -1,13 +1,13 @@
 # Games
 
 Our driver replaces the file `GLIDE2X.OVL` (DOS) that a game loads. Games with Glide built in talk straight to a Voodoo's registers and cannot work.
-**None of these has been tried with the card yet.** The split comes from
+**None of these has been tried with a real card yet.** GTA's demo works in DOSBox with the virtual card. The split comes from
 [James Mackenzie's list](https://www.jamesfmackenzie.com/reference/dos-glide-games/),
 [VOGONS](https://www.vogons.org/viewtopic.php?t=886) and [Glidulator's compatibility list](https://github.com/ElTentakel/Glidulator).
 
 | Should be possible | Notes |
 |---|---|
-| Grand Theft Auto | Uses the simple `guTex` texture manager and direct drawing |
+| Grand Theft Auto | **The demo runs in DOSBox** ([details](status.md)). Uses the simple `guTex` texture manager and direct drawing |
 | Tomb Raider | Only the later "Voodoo Rush" patch. Needs `BOARD=rush` in `GLIDEISA.CFG` |
 | Descent II | The D2_3DFX patch, not D2VOODOO |
 | Carmageddon Splat Pack, Screamer 2, Extreme Assault, Blood, Archimedean Dynasty | |

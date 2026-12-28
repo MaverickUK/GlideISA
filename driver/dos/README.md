@@ -1,7 +1,7 @@
 # DOS Glide driver 0.2
 
 `GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.2 or later.
-**Not yet run with a real card or a real game.** An independent demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
+**Not yet run with a real card.** The Grand Theft Auto 3dfx demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
 
 ## Using it
 1. In the game's folder, rename the original `GLIDE2X.OVL`, then copy ours in. Some games look along the PATH instead.
