@@ -1,0 +1,58 @@
+# glide_pi 0.2: the Pi renderer for the Glide card
+
+Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU (OpenGL ES 2, no desktop needed).
+**Tested on a PC with a software GPU and a model of the card. Not yet run on a Pi or with a real card.**
+It needs card firmware 0.2 or later.
+
+## Try it on a bare Pi Zero 2 W (no card)
+Use Raspberry Pi OS Lite, 64-bit. Power the Pi from its own USB supply, **never while it is fitted to the card**.
+
+    sudo apt update && sudo apt install -y build-essential pkg-config libegl-dev libgles-dev libgbm-dev libdrm-dev libgles2 libegl1 libgl1-mesa-dri
+    git clone <this repository> && cd <it>/pi && make
+    ./glide_pi --bench                # GPU speed, nothing shown
+    ./glide_pi --link-speed           # how fast the card's pins can be read
+    ./glide_pi --demo --stats         # test scene on HDMI, Ctrl-C to stop
+
+Run these at the Pi or over SSH. `--demo` needs the display to itself, so stop any desktop first (`sudo systemctl stop lightdm`).
+If it says permission denied, add yourself to the groups with `sudo usermod -aG video,render,gpio $USER` and log in again.
+
+What to look for:
+- `--bench`: the 500-triangle line is a busy ISA frame. It must be well above 30 frames/s, and the first line must name VC4, not llvmpipe.
+- `--link-speed`: ISA delivers 3-4 MB/s at most. If the result is lower than that, the link needs the Pi's SMI hardware instead of plain GPIO reads.
+
+## Use it with the card
+1. Add to `/boot/firmware/config.txt`: `enable_uart=0`, `disable_splash=1`, `boot_delay=0`. Remove `dtparam=spi=on` if it is there.
+2. In `/boot/firmware/cmdline.txt` remove `console=serial0,115200` (GPIO14 and 15 carry data) and add, on the same line:
+   `quiet isolcpus=3 video=HDMI-A-1:640x480@60D`. The last part forces the HDMI mode, so that boot does not wait for the monitor.
+3. `sudo make install && sudo systemctl enable glide_pi`
+
+The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
+`--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
+
+New in 0.2: swap intervals above 1 are honoured, and frame-buffer writes can leave pixels out (needed by the DOS driver).
+
+## Command stream
+`src/glide_stream.h` defines it, for this renderer and for the PC driver. It works over any bus, so a PCI card could use the same renderer.
+`tools/gs_writer.h` builds streams, and `tools/demo.c` shows it in use. The rules:
+- Start each session with a card reset, then `HELLO`. Commands before that are ignored.
+- State keeps its value until changed. Combine functions, blend factors and texture formats use Glide 2.x's own numbers.
+- Texture memory is 4 MB, addressed as in Glide. Levels are packed largest first, each padded to 4 bytes, so the driver must answer
+  `grTexTextureMemRequired` with these sizes.
+- A textured, shaded, w-buffered vertex is 16 bytes (`GS_V_COLOR | GS_V_OOW | GS_V_ST16`), 48 for a separate triangle. Fans and strips take less.
+- Send no more than two or three swaps ahead of the card's swap counter, or controls will feel slow.
+
+## What it draws
+All colour and alpha combine functions and factors, all 13 texture formats including palettes and NCC, mipmaps, z- and w-buffering with bias,
+alpha blending and test, table fog, chroma key, clipping, culling, gamma, frame-buffer writes (565, 555, 1555).
+
+## Not there yet
+- **One texture unit.** The driver must report one TMU, as a Voodoo 1 does. Games then use two passes.
+- **The PC cannot read the frame buffer back**: the card has no path for it. The driver has to return something harmless.
+- Frame-buffer writes with depth or 24-bit colour, LOD dither, detail textures and anti-aliased lines.
+- Blending with the pre-fog colour uses the fogged colour instead.
+- A swap interval of 0 still waits for one vertical sync.
+
+## Tests (on a PC)
+    make test
+`tests/test_render.c` compares pixels with values worked out separately. `tests/test_link.c` runs the link code against the card's real buffer code,
+including lost clock pulses, misread bytes and resets.

@@ -1,0 +1,222 @@
+// Calls the driver the way a game does and checks what the Pi's renderer makes of it.
+#include <math.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <string.h>
+#include "drv.h"
+#include "../build/protos.h"
+#include "hw_host.h"
+#include "output.h"
+#include "render.h"
+
+static uint8_t px[1024 * 1024 * 4], px2[1024 * 1024 * 4];
+static int pw, ph, checks, fails; static const char *what = "";
+static void ok(bool c, const char *m) { checks++; if (!c && fails++ < 40) printf("FAIL %s: %s\n", what, m); }
+static void grab(void) { grBufferSwap(1); grSstIdle(); render_read_front(px, &pw, &ph); }
+static void want(int x, int y, uint32_t rgb, int tol) {
+    const uint8_t *p = px + (y * pw + x) * 4; checks++;
+    if ((abs(p[0] - (int)(rgb >> 16 & 255)) > tol || abs(p[1] - (int)(rgb >> 8 & 255)) > tol || abs(p[2] - (int)(rgb & 255)) > tol) && fails++ < 40)
+        printf("FAIL %s at %d,%d: got %02x%02x%02x want %06x\n", what, x, y, p[0], p[1], p[2], rgb);
+}
+static void open_(const char *n, int res, int origin) { what = n; ok(grSstWinOpen(0, res, 0, 0, origin, 2, 1), "grSstWinOpen"); }
+static GrVertex V(float x, float y, float r, float g, float b, float a) { GrVertex v; memset(&v, 0, sizeof v); v.x = x; v.y = y; v.r = r; v.g = g; v.b = b; v.a = a; v.oow = 1; v.tmuvtx[0].oow = 1; return v; }
+static GrVertex T(float x, float y, float w, float s, float t) { GrVertex v = V(x, y, 255, 255, 255, 255); v.oow = v.tmuvtx[0].oow = 1 / w; v.tmuvtx[0].sow = s / w; v.tmuvtx[0].tow = t / w; v.ooz = 65535 / w; return v; }
+static void rect(float x0, float y0, float x1, float y1, uint32_t c) {
+    GrVertex q[4]; float r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, a = c >> 24;
+    q[0] = V(x0, y0, r, g, b, a); q[1] = V(x1, y0, r, g, b, a); q[2] = V(x1, y1, r, g, b, a); q[3] = V(x0, y1, r, g, b, a);
+    grDrawPolygonVertexList(4, q);
+}
+
+// Values typed in from 3dfx's published table (texels per level), largest first, for 1:1 2:1 4:1 8:1.
+static void t_memory(void) {
+    static const int size[4][9] = { { 65536, 16384, 4096, 1024, 256, 64, 16, 4, 4 }, { 32768, 8192, 2048, 512, 128, 32, 8, 4, 4 },
+        { 16384, 4096, 1024, 256, 64, 16, 8, 4, 4 }, { 8192, 2048, 512, 128, 32, 16, 8, 4, 4 } };
+    what = "texture memory sizes";
+    for (int as = 0; as < 7; as++) for (int fmt = 0; fmt < 16; fmt += 5) for (int l = 0; l < 9; l++) for (int s = l; s < 9; s++) for (int m = 1; m < 4; m++) {
+        int n = 0, row = as > 3 ? as - 3 : 3 - as; GrTexInfo i = { s, l, as, fmt, NULL };
+        for (int k = l; k <= s; k++) if (m == 3 || (m == 1) == !(k & 1)) n += size[row][k];
+        n = ((n << (fmt >= 8)) + 7) & ~7;
+        ok((int)grTexTextureMemRequired(m, &i) == n, "grTexTextureMemRequired");
+        if (m == 3) { ok((int)grTexCalcMemRequired(s, l, as, fmt) == n, "grTexCalcMemRequired");
+            ok((int)(tex_level_offset(l, s, as, fmt)) + (((256 >> s) > 0 ? 1 : 1) << (fmt >= 8)) <= n, "the Pi's layout fits in it"); }
+    }
+}
+
+static void t_basic(void) {
+    open_("flat colour", 7, 0); grColorCombine(1, 0, 0, 2, 0);
+    grBufferClear(0x102030, 0, 0); rect(100, 50, 200, 90, 0xffff8020); grab();
+    for (int y = 0; y < ph; y += 7) for (int x = 0; x < pw; x += 9) want(x, y, x >= 100 && x < 200 && y >= 50 && y < 90 ? 0xff8020 : 0x102030, 1);
+    open_("lower-left origin", 7, 1); grColorCombine(1, 0, 0, 2, 0);
+    grBufferClear(0, 0, 0); rect(100, 50, 200, 90, 0xffff8020); grab();
+    want(150, 479 - 60, 0xff8020, 1); want(150, 60, 0, 0);
+    what = "snapped vertices"; grSstOrigin(0); grBufferClear(0, 0, 0); { GrVertex q[4]; float o = 786432.0f;
+        q[0] = V(o + 10, o + 10, 0, 255, 0, 0); q[1] = V(o + 30, o + 10, 0, 255, 0, 0); q[2] = V(o + 30, o + 30, 0, 255, 0, 0); q[3] = V(o + 10, o + 30, 0, 255, 0, 0);
+        for (int i = 0; i < 4; i++) { q[i].x -= 0; } grDrawPolygonVertexList(4, q); } grab(); want(20, 20, 0x00ff00, 1); want(40, 20, 0, 0);
+    what = "colour order"; { static const struct { int f; u32 c; } k[4] = { { 0, 0x00112233 }, { 1, 0x00332211 }, { 2, 0x11223300 }, { 3, 0x33221100 } };
+        for (int i = 0; i < 4; i++) { grSstWinOpen(0, 7, 0, k[i].f, 0, 2, 1); grBufferClear(k[i].c, 0, 0); grab(); want(5, 5, 0x112233, 0);
+            grConstantColorValue(k[i].c); guColorCombineFunction(1); rect(0, 0, 640, 480, 0); grab(); want(5, 5, 0x112233, 1); } }
+}
+
+static void t_cull(void) {
+    open_("culling", 1, 0); grColorCombine(1, 0, 0, 2, 0);
+    GrVertex a = V(10, 10, 255, 0, 0, 0), b = V(60, 10, 255, 0, 0, 0), c = V(10, 60, 255, 0, 0, 0);   // positive area with y down
+    for (int m = 0; m < 3; m++) for (int f = 0; f < 2; f++) {
+        grCullMode(m); grBufferClear(0, 0, 0); if (f) grDrawTriangle(&a, &c, &b); else grDrawTriangle(&a, &b, &c); grab();
+        want(20, 20, m == 0 || (m == 1) == !f ? 0xff0000 : 0, 0); }
+    what = "off-screen triangles are not sent"; grCullMode(0); grBufferClear(0, 0, 0); grSstIdle(); uint64_t n = host.dwords;
+    for (int i = 0; i < 100; i++) rect(-50, -50, -1, -1, ~0u);
+    grSstIdle(); ok(host.dwords == n, "nothing sent");
+    what = "clip helpers"; grClipWindow(40, 40, 100, 100); grBufferClear(0, 0, 0); { GrVertex p = V(-900, -900, 0, 0, 255, 0), q = V(3000, 50, 0, 0, 255, 0), r = V(50, 3000, 0, 0, 255, 0); guDrawTriangleWithClip(&p, &q, &r); }
+    grab(); want(41, 41, 0x0000ff, 1); want(39, 50, 0, 0); want(98, 45, 0x0000ff, 1); want(101, 50, 0, 0);
+}
+
+static u16 tex[87400]; static u8 tex8[65536];
+static void t_texture(void) {
+    open_("textures", 7, 0); GrTexInfo i = { 0, 0, 3, 10, tex };
+    for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) tex[y * 256 + x] = (u16)((x >> 3) << 11 | (y >> 2) << 5 | 7);
+    grTexDownloadMipMap(0, 1024, 3, &i); grTexSource(0, 1024, 3, &i); guColorCombineFunction(4); grBufferClear(0, 0, 0);
+    GrVertex q[4] = { T(100, 100, 1, 0, 0), T(356, 100, 1, 256, 0), T(356, 356, 1, 256, 256), T(100, 356, 1, 0, 256) };
+    grDrawPolygonVertexList(4, q); grab();
+    for (int y = 0; y < 256; y += 13) for (int x = 0; x < 256; x += 11) { int r = x >> 3, g = y >> 2; want(100 + x, 100 + y, (uint32_t)((r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | 57), 1); }
+    what = "perspective"; for (int k = 0; k < 4; k++) { float w = k == 1 || k == 2 ? 8 : 1; q[k] = T(k == 0 || k == 3 ? 0 : 512, k < 2 ? 0 : 400, w, k == 0 || k == 3 ? 0 : 256, k < 2 ? 0 : 256); }
+    grBufferClear(0, 0, 0); grDrawTriangle(&q[0], &q[1], &q[2]); grDrawTriangle(&q[0], &q[2], &q[3]); grab();
+    for (int x = 8; x < 512; x += 24) { float f = (x + 0.5f) / 512, oow = 1 + f * (1 / 8.0f - 1), s = f * 256 / 8 / oow; int r = (int)s >> 3; int got = px[(200 * pw + x) * 4]; ok(abs(got - (r << 3 | r >> 2)) <= 9, "s follows 1/w"); }
+    what = "s and t too large for 12.4"; for (int k = 0; k < 4; k++) q[k] = T(k == 0 || k == 3 ? 100 : 356, k < 2 ? 100 : 356, 1, 25600 + (k == 0 || k == 3 ? 0 : 256), 25600 + (k < 2 ? 0 : 256));
+    grTexClampMode(0, 0, 0); grBufferClear(0, 0, 0); grDrawPolygonVertexList(4, q); grab(); want(100 + 200, 100 + 40, (uint32_t)(206 << 16 | 40 << 8 | 57), 1);
+    what = "palette"; u32 pal[256]; for (int k = 0; k < 256; k++) pal[k] = (u32)(k << 16 | (255 - k) << 8 | 0x10);
+    for (int k = 0; k < 65536; k++) tex8[k] = (u8)(k % 256);
+    GrTexInfo p = { 0, 0, 3, 5, tex8 }; grTexDownloadMipMap(0, 200000, 3, &p); grTexDownloadTable(0, 2, pal); grTexSource(0, 200000, 3, &p); grBufferClear(0, 0, 0);
+    for (int k = 0; k < 4; k++) q[k] = T(k == 0 || k == 3 ? 100 : 356, k < 2 ? 100 : 356, 1, k == 0 || k == 3 ? 0 : 256, k < 2 ? 0 : 256);
+    grDrawPolygonVertexList(4, q); pal[50] = 0xffffff; grTexDownloadTablePartial(0, 2, pal, 50, 50); for (int k = 0; k < 4; k++) q[k].y += 260; q[2].y = q[3].y = 470; grDrawPolygonVertexList(4, q); grab();
+    want(150, 200, pal[51 - 1 + 0] == 0xffffff ? 0x32cd10 : 0, 1); want(150, 400, 0xffffff, 1); want(151, 400, 0x33cc10, 1);
+    what = "small levels and aspect ratios"; grTexFilterMode(0, 0, 0);
+    for (int as = 0; as < 7; as++) for (int l = 0; l < 9; l++) for (int f = 2; f < 13; f += 10) {
+        static u8 d[180000]; memset(d, 0x77, sizeof d); if (f == 12) for (int k = 0; k < 90000; k++) ((u16 *)d)[k] = (u16)(0xf000 | l << 8 | as << 4 | 5);
+        GrTexInfo s = { 8, l, as, f, d }; u32 at = 300000 + (u32)(as * 9 + l) * 8; grTexDownloadMipMap(0, at & ~7u, 3, &s); grTexSource(0, at & ~7u, 3, &s);
+        grBufferClear(0, 0, 0); for (int k = 0; k < 4; k++) q[k] = T(k == 0 || k == 3 ? 10 : 20, k < 2 ? 10 : 20, 1, k == 0 || k == 3 ? 0 : 200, k < 2 ? 0 : 200); grDrawPolygonVertexList(4, q); grab();
+        want(15, 15, f == 2 ? 0x777777 : (uint32_t)(l * 17 << 16 | as * 17 << 8 | 85), 1); }
+    ok(!rstats.bad && !rstats.unknown, "the Pi understood everything");
+}
+
+static void t_gutex(void) {
+    open_("guTex", 7, 0); static u16 a[64 * 64 + 32 * 32], b[64 * 32]; const void *s = a;
+    for (int k = 0; k < 4096 + 1024; k++) a[k] = 0xf800;
+    for (int k = 0; k < 2048; k++) b[k] = 0x07e0;
+    u32 m1 = guTexAllocateMemory(0, 3, 64, 64, 10, 0, 3, 2, 3, 0, 0, 0, 0, 0, 0), m2 = guTexAllocateMemory(0, 3, 64, 32, 10, 0, 2, 2, 2, 1, 1, 1, 1, 0, 0);
+    ok(m1 == 0 && m2 == 1, "handles"); ok(guTexMemQueryAvail(0) == 4194304 - 10240 - 4096, "memory left");
+    guTexDownloadMipMap(m1, s, NULL); guTexDownloadMipMap(m2, b, NULL); guColorCombineFunction(4);
+    grBufferClear(0, 0, 0); GrVertex q[4];
+    for (int n = 0; n < 2; n++) { guTexSource(n ? m2 : m1); for (int k = 0; k < 4; k++) q[k] = T(k == 0 || k == 3 ? 100 * n : 100 * n + 50, k < 2 ? 0 : 50, 1, k == 0 || k == 3 ? 0 : 256, k < 2 ? 0 : 128); grDrawPolygonVertexList(4, q); }
+    grab(); want(25, 25, 0xff0000, 0); want(125, 25, 0x00ff00, 0); ok(guTexGetCurrentMipMap(0) == m2, "current"); ok(guTexGetMipMapInfo(m1)->width == 64, "info");
+    guTexMemReset(); int n = 0; while (guTexAllocateMemory(0, 3, 256, 256, 10, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0) != NULL_MIPMAP) n++; ok(n == 32, "32 large textures fit in 4 MB");
+}
+
+static void t_3df(void) {
+    what = ".3DF files"; FILE *f = fopen("build/t.3df", "wb"); fputs("3df v1.0\nargb4444\nlod range: 16 32\naspect ratio: 2 1\n", f); for (int k = 0; k < 32 * 16 + 16 * 8; k++) { fputc(k >> 8, f); fputc(k & 255, f); } fclose(f);
+    Gu3dfInfo i; memset(&i, 0, sizeof i); ok(gu3dfGetInfo("build/t.3df", &i), "read"); ok(i.width == 32 && i.height == 16 && i.small_lod == 4 && i.large_lod == 3 && i.aspect_ratio == 2 && i.format == 12 && i.mem_required == 1280, "header");
+    i.data = malloc(i.mem_required); ok(gu3dfLoad("build/t.3df", &i) && ((u16 *)i.data)[639] == 639 && ((u16 *)i.data)[258] == 258, "data"); free(i.data);
+    f = fopen("build/t.3df", "wb"); fputs("3df v1.1\np8\r\nlod range: 1 1\r\naspect ratio: 1 1\r\n", f); for (int k = 0; k < 256; k++) { fputc(0, f); fputc(k, f); fputc(1, f); fputc(2, f); } fputc(9, f); fclose(f);
+    u8 d[4]; i.data = d; ok(gu3dfLoad("build/t.3df", &i) && i.table.palette[7] == 0x070102 && d[0] == 9, "palette, DOS line ends"); ok(!gu3dfGetInfo("nothing.3df", &i), "missing file");
+}
+
+static void t_fog(void) {
+    what = "fog tables"; u8 t[64], u[64]; float w63 = (float)(pow(2, 3 + 15) / 5);
+    for (int n = 0; n < 40; n++) { float d = 0.00001f * powf(1.35f, (float)n);
+        guFogGenerateExp(t, d); guFogGenerateExp2(u, d);
+        for (int i = 0; i < 64; i++) { double w = pow(2, 3 + (i >> 2)) / (8 - (i & 3)), a = (1 - exp(-d * w)) / (1 - exp(-d * w63)) * 255, b = (1 - exp(-d * w * d * w)) / (1 - exp(-(double)d * w63 * d * w63)) * 255; if (a > 255) a = 255; if (b > 255) b = 255;
+            ok(fabs(t[i] - floor(a)) <= 1, "exp"); ok(fabs(u[i] - floor(b)) <= 1, "exp2"); } }
+    open_("fog", 7, 0); grColorCombine(1, 0, 0, 2, 0); guFogGenerateLinear(t, 1, 100); grFogTable(t); grFogColorValue(0x0000ff); grFogMode(2); grBufferClear(0, 0, 0);
+    GrVertex q[4] = { V(0, 0, 255, 0, 0, 0), V(100, 0, 255, 0, 0, 0), V(100, 100, 255, 0, 0, 0), V(0, 100, 255, 0, 0, 0) }; for (int k = 0; k < 4; k++) q[k].oow = 1 / 50.0f; grDrawPolygonVertexList(4, q); grab(); want(50, 50, 0x80007f, 3);
+}
+
+static void t_depth(void) {
+    for (int m = 1; m < 3; m++) { open_(m == 1 ? "z buffer" : "w buffer", 7, 0); grColorCombine(1, 0, 0, 2, 0); grDepthBufferMode(m); grDepthBufferFunction(m == 1 ? 4 : 1); grDepthMask(1); grBufferClear(0, 0, m == 1 ? 0 : 65535);
+        GrVertex a[4], b[4]; float x[4] = { 0, 200, 200, 0 }, y[4] = { 0, 0, 200, 200 };
+        for (int k = 0; k < 4; k++) { float w1 = x[k] ? 40 : 4, w2 = 10; a[k] = V(x[k], y[k], 255, 0, 0, 0); a[k].oow = 1 / w1; a[k].ooz = 65535 / w1; b[k] = V(x[k], y[k], 0, 255, 0, 0); b[k].oow = 1 / w2; b[k].ooz = 65535 / w2; }
+        grDrawPolygonVertexList(4, a); grDrawPolygonVertexList(4, b); grab();
+        float cross = (1 / 10.0f - 1 / 4.0f) / (1 / 40.0f - 1 / 4.0f) * 200; want((int)cross - 5, 100, 0xff0000, 0); want((int)cross + 5, 100, 0x00ff00, 0); }
+}
+
+static void t_lfb(void) {
+    static const int modes[] = { 0, 1, 2, 4, 5, 12 };
+    for (int m = 0; m < 6; m++) for (int org = 0; org < 2; org++) {
+        open_("frame buffer writes", 7, 0); grColorCombine(1, 0, 0, 2, 0); grBufferClear(0x000080, 0, 0); rect(0, 0, 640, 480, 0xff204060);
+        GrLfbInfo_t i = { .size = sizeof i }; ok(grLfbLock(1, 1, modes[m], org, 0, &i), "lock"); ok(!grLfbLock(1, 1, modes[m], org, 0, &i), "no second lock");
+        for (int y = 101; y < 140; y++) for (int x = 33; x < 300; x += 1 + (y & 1)) { int yy = org ? 479 - y : y; u8 *r = (u8 *)i.lfbPtr + yy * i.strideInBytes;
+            if (m == 0) ((u16 *)r)[x] = 0xffe0; else if (m < 3) ((u16 *)r)[x] = 0xffe0; else if (m < 5) ((u32 *)r)[x] = 0xffffff00; else ((u32 *)r)[x] = 0x1234ffe0; }
+        uint64_t n = host.dwords; ok(grLfbUnlock(1, 1), "unlock"); grab(); ok(host.dwords - n < 16000, "only what changed is sent");
+        uint32_t c = m == 1 || m == 2 ? 0xffff00 : 0xffff00;
+        for (int y = 95; y < 150; y++) for (int x = 20; x < 320; x++) { bool in = y >= 101 && y < 140 && x >= 33 && x < 300 && (!(y & 1) || (x - 33) % 2 == 0); want(x, y, in ? c : 0x204060, 1); }
+    }
+    open_("full picture and front buffer", 3, 0); GrLfbInfo_t i = { .size = sizeof i };
+    for (int f = 0; f < 3; f++) { ok(grLfbLock(1, 0, 0, 0, 0, &i), "lock"); for (int y = 0; y < 384; y++) for (int x = 0; x < 512; x++) ((u16 *)((u8 *)i.lfbPtr + y * i.strideInBytes))[x] = (u16)(x * 7 + y * 3 + f);
+        uint64_t n = host.dwords; grLfbUnlock(1, 0); grSstIdle(); ok(host.dwords - n < 512 * 384 / 2 + 400, "sent once"); render_read_front(px, &pw, &ph);
+        for (int y = 0; y < 384; y += 5) for (int x = 0; x < 512; x += 3) { int v = (u16)(x * 7 + y * 3 + f); want(x, y, (uint32_t)((v >> 11) * 255 / 31 << 16 | (v >> 5 & 63) * 255 / 63 << 8 | (v & 31) * 255 / 31), 2); } }
+    what = "write region"; static u16 s[37 * 21]; for (int k = 0; k < 37 * 21; k++) s[k] = 0x07ff; grBufferClear(0, 0, 0); ok(grLfbWriteRegion(1, 500, 370, 0, 37, 21, 74, s), "call"); grab(); want(505, 380, 0x00ffff, 1); want(499, 380, 0, 0);
+    what = "pipeline with chroma key"; grChromakeyMode(1); grChromakeyValue(0x00ffff); grBufferClear(0xff0000, 0, 0); grLfbLock(1, 1, 0, 0, 1, &i); for (int x = 0; x < 64; x++) ((u16 *)i.lfbPtr)[x] = x & 1 ? 0x07ff : 0xffff; grLfbUnlock(1, 1); grab(); want(10, 0, 0xffffff, 0); want(11, 0, 0xff0000, 0);
+    what = "reads"; ok(grLfbLock(0, 1, 0, 0, 0, &i) && *(u16 *)i.lfbPtr == 0, "black"); grLfbUnlock(0, 1); u16 d[4] = { 1, 1, 1, 1 }; ok(grLfbReadRegion(1, 0, 0, 2, 2, 4, d) && !d[3], "region");
+    what = "write after read"; grChromakeyMode(0); grBufferClear(0x00ff00, 0, 0); grLfbLock(1, 1, 0, 0, 0, &i); ((u16 *)i.lfbPtr)[5] = 0xffff; grLfbUnlock(1, 1); grab(); want(5, 0, 0xffffff, 0); want(6, 0, 0x00ff00, 0); want(200, 200, 0x00ff00, 0);
+}
+
+// The same random scene twice: through the driver, and written plainly, one full vertex at a time.
+static float rnd(float a, float b) { return a + (b - a) * (float)(rand() % 10000) / 10000; }
+static uint32_t fb(float f) { uint32_t v; memcpy(&v, &f, 4); return v; }
+static void t_same(void) {
+    static uint32_t plain[400000]; uint64_t sent_driver = 0, sent_plain = 0;
+    for (int n = 0; n < 40; n++) {
+        srand((unsigned)n + 1); static char nm[60]; snprintf(nm, sizeof nm, "scene %d against a plain stream", n); open_(nm, 7, n & 1);
+        GrTexInfo i = { 0, 0, 3, 10, tex }; grTexDownloadMipMap(0, 0, 3, &i); grTexSource(0, 0, 3, &i); grTexFilterMode(0, 1, 1); grTexClampMode(0, 0, 0);
+        int mode = n % 4, cull = n / 4 % 3, depth = n / 3 % 3;
+        guColorCombineFunction(mode == 0 ? 2 : mode == 1 ? 4 : 6); if (mode == 3) { guAlphaSource(1); grAlphaBlendFunction(1, 5, 1, 5); }
+        grCullMode(cull); grDepthBufferMode(depth); grDepthBufferFunction(depth == 1 ? 4 : 1); grDepthMask(1); grClipWindow(20, 30, 600, 440);
+        grSstIdle(); uint64_t d0 = host.dwords; grBufferClear(0x203040, 0, depth == 1 ? 0 : 65535);
+        uint32_t *p = plain; *p++ = GS_HDR(GS_CLEAR, 0, 2); *p++ = 0x203040; *p++ = depth == 1 ? 0 : 65535; int plain_tris = 0;
+        for (int s = 0; s < 60; s++) {              // meshes, as separate triangles, plus polygons
+            enum { G = 5 }; GrVertex g[G][G]; float ox = rnd(-100, 600), oy = rnd(-100, 450), dx = rnd(5, 40), dy = rnd(5, 40), w = rnd(1.5f, 200), r = rnd(0, 255); int uv = rand() % 8 == 0;
+            for (int y = 0; y < G; y++) for (int x = 0; x < G; x++) { GrVertex *v = &g[y][x]; float vx = floorf((ox + x * dx + y * 3) * 16) / 16, vy = floorf((oy + y * dy + x * 2) * 16) / 16, vw = w * (1 + 0.1f * x + 0.05f * y);
+                *v = T(vx, vy, vw, floorf(x * 60.0f + (uv ? 9000 : 0)), floorf(y * 50.0f)); v->r = r; v->g = (float)(x * 60); v->b = (float)(y * 60); v->a = 40 + (float)x * 40; }
+            GrVertex *q[400]; int c = 0;
+            if (s % 5 == 4) { for (int k = 0; k < 3; k++) { GrVertex *l[4] = { &g[k][0], &g[k][4], &g[k + 1][4], &g[k + 1][0] }, f[4]; for (int e = 0; e < 4; e++) f[e] = *l[e]; grDrawPolygonVertexList(4, f); GrVertex *t6[6] = { l[0], l[1], l[2], l[0], l[2], l[3] }; memcpy(q + c, t6, sizeof t6); c += 6; } }
+            else { for (int y = 0; y + 1 < G; y++) for (int x = 0; x + 1 < G; x++) { GrVertex *a = &g[y][x], *b = &g[y][x + 1], *d = &g[y + 1][x + 1], *e = &g[y + 1][x]; GrVertex *t6[6] = { a, b, d, a, d, e }; if (rand() % 3 == 0) { t6[3] = d; t6[4] = e; t6[5] = a; } if (rand() % 4 == 0) { GrVertex *z = t6[1]; t6[1] = t6[2]; t6[2] = z; } memcpy(q + c, t6, sizeof t6); c += 6; }
+                for (int k = 0; k < c; k += 3) grDrawTriangle(q[k], q[k + 1], q[k + 2]); }
+            *p++ = GS_HDR(GS_TRIS, GS_V_COLOR | GS_V_OOW | GS_V_OOZ | GS_V_STF, c * 6);
+            for (int k = 0; k < c; k++) { GrVertex *v = q[k]; *p++ = (uint32_t)GS_XY(v->x, v->y); *p++ = (uint32_t)v->a << 24 | (uint32_t)lrintf(v->r) << 16 | (uint32_t)v->g << 8 | (uint32_t)v->b; *p++ = fb(v->oow); *p++ = fb(v->ooz); *p++ = fb(v->tmuvtx[0].sow); *p++ = fb(v->tmuvtx[0].tow); }
+            plain_tris += c / 3;
+        }
+        grab(); memcpy(px2, px, sizeof px); sent_driver += host.dwords - d0; sent_plain += (uint64_t)(p - plain);
+        if (cull) { uint32_t st[2] = { GS_HDR(GS_STATE, GS_R_MISC, 1), 1 << 4 | (n & 1) << 6 | (uint32_t)cull }; render_feed(st, 2); }  // here the Pi culls instead
+        uint32_t sw[2] = { GS_HDR(GS_SWAP, 0, 1), 0 }; render_feed(plain, (size_t)(p - plain)); render_feed(sw, 2); render_read_front(px, &pw, &ph);
+        int bad = 0; for (int k = 0; k < pw * ph; k++) for (int e = 0; e < 3; e++) if (abs(px[k * 4 + e] - px2[k * 4 + e]) > 12) { bad++; break; }
+        ok(bad < pw * ph / 2000, "same picture"); if (bad >= pw * ph / 2000) printf("  %d pixels differ\n", bad);
+    }
+    printf("  driver sends %.0f%% of a plain stream\n", 100.0 * sent_driver / sent_plain);
+}
+
+static void t_state(void) {
+    open_("state save and restore", 7, 0); GrState s; grColorCombine(1, 0, 1, 2, 0); grConstantColorValue(0x00ff00); grGlideGetState(&s);
+    grConstantColorValue(0xff0000); grCullMode(1); grBufferClear(0, 0, 0); rect(0, 0, 50, 50, 0); grGlideSetState(&s); rect(100, 0, 150, 50, 0); grab(); want(20, 20, 0xff0000, 0); want(120, 20, 0x00ff00, 0);
+    ok(sizeof(state_t) <= sizeof(GrState), "fits GrState");
+    what = "state changes with no effect cost nothing"; rect(0, 0, 9, 9, 0); grSstIdle(); uint64_t n = host.dwords; for (int k = 0; k < 50; k++) { grCullMode(2); grAlphaBlendFunction(1, 5, 1, 5); grCullMode(0); grAlphaBlendFunction(4, 0, 4, 0); rect(0, 0, 9, 9, 0); } grSstIdle(); ok(host.dwords - n <= 50 * 6, "bytes");
+}
+
+static void t_flow(void) {
+    host.speed = 40; open_("a slow Pi", 7, 0); GrTexInfo i = { 0, 0, 3, 10, tex };
+    for (int k = 0; k < 24; k++) grTexDownloadMipMap(0, (u32)k * 131072, 3, &i);       // 3 MB through a 256 KB buffer
+    for (int k = 0; k < 20; k++) { grBufferSwap(1); ok(grBufferNumPending() <= 2, "at most two frames ahead"); }
+    host.speed = 0; grSstWinClose(); ok(!drv.open, "closed");
+    what = "the Pi is missing"; host.no_pi = 1; settings.wait = 1; ok(!grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "open fails"); ok(strstr(host.log, "Pi is not ready"), "says why"); host.no_pi = 0;
+    what = "the Pi stops"; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens again"); host.stuck = 1; for (int k = 0; k < 8; k++) { rect(0, 0, 9, 9, 0); grBufferSwap(1); } ok(strstr(host.log, "stopped"), "gives up and says so"); grGlideShutdown(); host.stuck = 0;
+    ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "recovers"); grBufferClear(0x445566, 0, 0); grab(); want(1, 1, 0x445566, 0); grGlideShutdown();
+}
+
+int main(int argc, char **argv) {
+    unsigned fbo; GrHwConfiguration c;
+    if (argc > 1) host.record = fopen(argv[1], "wb");
+    if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
+    what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
+    ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_lfb(); t_state(); t_same(); t_flow();
+    ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
+    printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
+    return fails != 0;
+}

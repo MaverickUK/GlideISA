@@ -1,0 +1,30 @@
+partdown 3
+part "Pi Zero 2 W" {
+  // rough: the board and its holes are exact, and its sockets and chips are plain blocks
+  material "FR4" (density: 1850 kg/m3)
+  color "#3c7d54"
+  bought
+  designation "Raspberry Pi Zero 2 W, no header fitted"
+  let face = 4.1 mm
+  sketch plan on xz(face) {
+    board = rect(30 mm, 65 mm, center: [-15.85 mm, 42.5 mm], corner: 3 mm) - repeat(circle(d: 2.75 mm), at: [[-4.35 mm, 13.5 mm], [-4.35 mm, 71.5 mm], [-27.35 mm, 13.5 mm], [-27.35 mm, 71.5 mm]])
+  }
+  board = extrude(plan, 1.4 mm)
+  sketch metal_plan on xz(face + 1.4 mm) {
+    hdmi = rect(7.5 mm, 11.2 mm, center: [-3.9 mm, 22.4 mm])
+    usb = rect(5.3 mm, 7.5 mm, center: [-2.9 mm, 51.4 mm])
+    power = rect(5.3 mm, 7.5 mm, center: [-2.9 mm, 64 mm])
+    card_slot = rect(12 mm, 11.4 mm, center: [-13.9 mm, 16.2 mm])
+  }
+  metal = extrude(metal_plan, 2.8 mm)
+  color metal "#c4c7cc"
+  sketch chip_plan on xz(face + 1.4 mm) { chip = rect(14 mm, 14 mm, center: [-15 mm, 38 mm]) }
+  processor = extrude(chip_plan, 1 mm)
+  color processor "#a9adb3"
+  sketch hdmi_mouth_plan on yz(5 mm) { mouth = rect(2.4 mm, 10.4 mm, center: [-6.9 mm, 22.4 mm], corner: 0.8 mm) }
+  hdmi_mouth = cut(hdmi_mouth_plan, depth: 11.2 mm)
+  sketch header_plan on xz(1.6 mm) { strip = rect(5.08 mm, 50.8 mm, center: [-27.35 mm, 42.5 mm]) }
+  header = extrude(header_plan, 2.5 mm)
+  color header "#26282b"
+  frame zero = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,23 @@
+# Decisions, and why
+
+| Decision | Reason | Ruled out |
+|---|---|---|
+| ISA first, not PCI | RP2354B can do ISA alone. PCI needs an FPGA with it | RP2350 on PCI: too slow to answer the bus. ISA costs speed: 3-4 MB/s against PCI's ~100 |
+| Pi Zero 2 W draws | Cheap, real GPU, HDMI built in. Boots while the PC does its own start-up | Software 3D on a Pico or ESP32; a full Voodoo in an FPGA (cost) |
+| A command stream, not Voodoo registers | Far fewer bytes per triangle. The bus is the bottleneck | Register-level emulation. The price: games with Glide built in cannot work |
+| RP2354B | 48 GPIOs, flash on the chip | RP2350A: too few pins |
+| 74LVC245 buffers and a 74LVC138 decoder | 5 V tolerant, and address decoding needs no firmware | Wiring ISA straight to the RP2354B |
+| IOCHRDY through a transistor | The card can stretch reads until the answer is ready | |
+| 16-bit only | Half the bus cycles. IOCS16# is driven in hardware | An 8-bit version: ~1 MB/s |
+| Economic JLCPCB assembly, no gold-finger option | Cost. ENIG is good enough for a prototype's edge contacts | OSP: bare copper contacts. HASL: uneven for the 0.4 mm-pitch chip, and spoils the gold logo |
+| Pi parallel to the board on a hand-soldered header | Component side out, HDMI at the bracket | A Zero 2 **WH**: its header is on the wrong side and mirrors the pinout |
+| Driver culls and clips, and joins triangles into fans | Bytes saved on the bus are worth more than processor time | |
+
+## Lessons, so they are not learned twice
+- **JLCPCB rotations** differ from KiCad's. The first upload had U1 90° and L1 180° out. `hardware/jlcpcb/make_bom_cpl.py` has the
+  right corrections; always check pin 1 in their preview. U1: bottom left. L1's dot: bottom, towards +1V1.
+- **L1 must be C42411119** or an exact equivalent: the RP2350's regulator cares which way round the coil is.
+- **Firmware 0.1** could pad in the middle of a command. 0.2 gives every block a header and a check.
+- **DOS "overlays" are DLLs.** `GLIDE2X.OVL` is a DOS/4G LE DLL. Open Watcom's `wlink` makes it, `lefix.py` corrects the module name and flags.
+- **The OVL has no C start-up code**, so nothing in it may call the C library.
+- **A vertex can be 6 dwords**, not 5: position, colour, 1/w, 1/z, s, t. The tests caught that one.

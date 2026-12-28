@@ -1,0 +1,37 @@
+# DOS Glide driver 0.1
+
+`GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.2 or later.
+**Not yet run with a real card, a real game or a real DOS extender.** [What has been tested](../../docs/status.md).
+
+## Using it
+1. In the game's folder, rename the original `GLIDE2X.OVL`, then copy ours in. Some games look along the PATH instead.
+2. The card is found by itself at 300, 320, 340 or 240.
+3. Optional: a `GLIDEISA.CFG` in the same folder, one setting a line.
+
+| Setting | Meaning |
+|---|---|
+| `PORT=320` | Look only at this address (hex) |
+| `BOARD=rush` | Say it is a Voodoo Rush. Tomb Raider's Rush patch needs it |
+| `GAMMA=1.3` | Use this brightness, whatever the game asks for |
+| `WAIT=20` | Seconds to wait for the Pi to start |
+| `LOG=1` | Write speed figures to `GLIDEISA.LOG` when the game closes. Errors are always written |
+
+## How it works
+| File | Job |
+|---|---|
+| `api.c` | Finding the card, opening and closing, frames, status answers |
+| `draw.c` | State and triangles. Sends only what changed; drops hidden and off-screen triangles; joins neighbours into fans |
+| `tex.c` | Texture memory, palettes |
+| `lfb.c` | Direct drawing: the game draws into PC memory, and only the parts it touched are sent |
+| `gu.c` | Glide's helper calls: texture manager, .3DF files, fog tables |
+| `stream.c` | Buffering, never overfilling the card, never more than two frames ahead |
+| `hw_dos.c` | Ports, files and memory under DOS. The only DOS-specific file |
+
+## Building and testing
+Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) for Linux (`ow-snapshot.tar.xz`).
+
+    make WATCOM=/path/to/watcom             # build/GLIDE2X.OVL
+    make test                               # the same code on a PC, pretend card, real Pi renderer, pixel checks
+    make WATCOM=/path/to/watcom test-ovl    # the OVL itself on an emulated 386 (pip install unicorn)
+
+`make test` also needs the Pi renderer's packages, listed in [pi/README.md](../../pi/README.md).

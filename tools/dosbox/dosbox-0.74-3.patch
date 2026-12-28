@@ -1,0 +1,28 @@
+--- a/src/dosbox.cpp
++++ b/src/dosbox.cpp
+@@ -80,6 +80,7 @@
+ void MOUSE_Init(Section*);
+ void SBLASTER_Init(Section*);
+ void GUS_Init(Section*);
++void GLIDEISA_Init(Section*);
+ void MPU401_Init(Section*);
+ void PCSPEAKER_Init(Section*);
+ void TANDYSOUND_Init(Section*);
+@@ -540,6 +541,7 @@
+ 
+ 	secprop=control->AddSection_prop("midi",&MIDI_Init,true);//done
+ 	secprop->AddInitFunction(&MPU401_Init,true);//done
++	secprop->AddInitFunction(&GLIDEISA_Init,true);
+ 	
+ 	const char* mputypes[] = { "intelligent", "uart", "none",0};
+ 	// FIXME: add some way to offer the actually available choices.
+--- a/src/hardware/Makefile.am
++++ b/src/hardware/Makefile.am
+@@ -10,6 +10,6 @@
+                         memory.cpp mixer.cpp pcspeaker.cpp pic.cpp sblaster.cpp tandy_sound.cpp timer.cpp \
+ 			vga.cpp vga_attr.cpp vga_crtc.cpp vga_dac.cpp vga_draw.cpp vga_gfx.cpp vga_other.cpp \
+ 			vga_memory.cpp vga_misc.cpp vga_seq.cpp vga_xga.cpp vga_s3.cpp vga_tseng.cpp vga_paradise.cpp \
+-			cmos.cpp disney.cpp gus.cpp mpu401.cpp ipx.cpp ipxserver.cpp dbopl.cpp
++			cmos.cpp disney.cpp gus.cpp glideisa.cpp mpu401.cpp ipx.cpp ipxserver.cpp dbopl.cpp
+ 
+ 

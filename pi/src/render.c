@@ -1,0 +1,641 @@
+#include "render.h"
+#include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "glide_stream.h"
+
+render_stats_t rstats;
+
+// ---------------------------------------------------------------- state
+typedef struct { float x, y, z; uint8_t c[4]; float s, t, oow; } vert_t;
+#define BATCH_MAX 30000
+#define MAX_SIZE  1024
+
+static int scr_w, scr_h, out_w, out_h;
+static GLuint out_fbo, fbo[2], fb_tex[2], fb_depth, white_tex, fog_tex, lfb_tex;
+static int back;                               // fbo[back] is being drawn
+static present_fn present_cb;
+static float gamma_ = 1.0f;
+static uint32_t reg[GS_REGS];
+static bool session;                           // a valid HELLO has arrived
+static vert_t batch[BATCH_MAX];
+static int nbatch;
+static GLenum batch_mode = GL_TRIANGLES;
+
+#define R(r, shift, bits) ((reg[r] >> (shift)) & ((1u << (bits)) - 1u))
+static inline int s16(uint32_t v) { return (int16_t)(v & 0xffff); }
+static inline float f32(uint32_t v) { float f; memcpy(&f, &v, 4); return f; }
+static inline float clampf(float v, float a, float b) { return v >= a ? (v <= b ? v : b) : a; } // NaN gives a
+
+// ---------------------------------------------------------------- shaders
+typedef struct {
+    bool used; uint32_t key[4];
+    GLuint prog; GLint u_size, u_const, u_fog, u_key, u_aref, u_bias;
+} shader_t;
+#define SHADERS 256
+static shader_t shaders[SHADERS];
+static GLuint blit_prog; static GLint blit_gamma;
+enum { A_POS, A_COL, A_TEX };
+
+static const char vs_main[] =
+    "attribute vec3 a_pos; attribute vec4 a_col; attribute vec3 a_tex;\n"
+    "uniform vec2 u_size; varying vec4 v_col; varying highp vec3 v_tex;\n"
+    // Row 0 of the frame buffer is the top line. w stays 1, so everything is interpolated
+    // linearly on screen and the shader divides by 1/w, which is how the Voodoo works.
+    "void main() { gl_Position = vec4(a_pos.xy * u_size - 1.0, a_pos.z * 2.0 - 1.0, 1.0); v_col = a_col; v_tex = a_tex; }\n";
+static const char vs_blit[] =
+    "attribute vec3 a_pos; attribute vec3 a_tex; varying highp vec2 v_uv;\n"
+    "void main() { gl_Position = vec4(a_pos, 1.0); v_uv = a_tex.xy; }\n";
+static const char fs_blit[] =
+    "precision highp float; varying highp vec2 v_uv; uniform sampler2D u_tex; uniform vec2 u_gamma;\n"
+    "void main() { vec4 c = texture2D(u_tex, v_uv); if (c.a < u_gamma.y) discard; gl_FragColor = vec4(pow(c.rgb, vec3(u_gamma.x)), 1.0); }\n";
+
+static GLuint compile(GLenum type, const char *src) {
+    GLuint s = glCreateShader(type); GLint ok;
+    glShaderSource(s, 1, &src, NULL); glCompileShader(s); glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) { char log[1024]; glGetShaderInfoLog(s, sizeof log, NULL, log); fprintf(stderr, "shader: %s\n%s\n", log, src); }
+    return s;
+}
+static GLuint link_prog(const char *vs, const char *fs) {
+    GLuint p = glCreateProgram(), v = compile(GL_VERTEX_SHADER, vs), f = compile(GL_FRAGMENT_SHADER, fs); GLint ok;
+    glAttachShader(p, v); glAttachShader(p, f);
+    glBindAttribLocation(p, A_POS, "a_pos"); glBindAttribLocation(p, A_COL, "a_col"); glBindAttribLocation(p, A_TEX, "a_tex");
+    glLinkProgram(p); glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) { char log[1024]; glGetProgramInfoLog(p, sizeof log, NULL, log); fprintf(stderr, "link: %s\n", log); }
+    glDeleteShader(v); glDeleteShader(f);
+    return p;
+}
+
+// One Glide combine unit: function(factor, other, local), clamped, then optionally inverted.
+static void combine(char *out, size_t n, const char *type, uint32_t func, uint32_t factor, bool invert,
+                    const char *local, const char *local_a, const char *other, const char *other_a,
+                    const char *tex_a, const char *tex_rgb) {
+    char f[160], body[640];
+    const char *base = "0.0";
+    switch (factor & 7) {
+    case 1: base = local; break;
+    case 2: base = other_a; break;
+    case 3: base = local_a; break;
+    case 4: base = tex_a; break;
+    case 5: base = tex_rgb; break;
+    }
+    snprintf(f, sizeof f, factor & 8 ? "%s(1.0) - %s(%s)" : "%.0s%s(%s)", type, type, base);
+    const char *add = "0.0", *mul = NULL;
+    char diff[160];
+    snprintf(diff, sizeof diff, "(%s(%s) - %s(%s))", type, other, type, local);
+    char neg[160];
+    snprintf(neg, sizeof neg, "(-%s(%s))", type, local);
+    switch (func) {
+    case 0x1: add = local; break;
+    case 0x2: add = local_a; break;
+    case 0x3: mul = other; break;
+    case 0x4: mul = other; add = local; break;
+    case 0x5: mul = other; add = local_a; break;
+    case 0x6: mul = diff; break;
+    case 0x7: mul = diff; add = local; break;
+    case 0x8: mul = diff; add = local_a; break;
+    case 0x9: mul = neg; add = local; break;
+    case 0x10: mul = neg; add = local_a; break;
+    }
+    if (mul) snprintf(body, sizeof body, "clamp((%s) * %s(%s) + %s(%s), 0.0, 1.0)", f, type, mul, type, add);
+    else snprintf(body, sizeof body, "%s(%s)", type, add);
+    snprintf(out, n, invert ? "%s(1.0) - %s" : "%.0s%s", type, body);
+}
+
+static shader_t *get_shader(void) {
+    uint32_t atest = R(GS_R_ALPHATEST, 0, 3), key[4] = {
+        reg[GS_R_COLORCOMBINE] & 0x1fffff, reg[GS_R_ALPHACOMBINE] & 0x1fffff, reg[GS_R_TEXCOMBINE] & 0x1fffffff,
+        atest | (reg[GS_R_FOGMODE] & 0x3ff) << 4 | R(GS_R_CHROMA, 24, 1) << 16 };
+    uint32_t h = (key[0] * 31 + key[1]) * 31 + key[2] * 17 + key[3]; h ^= h >> 13;
+    shader_t *sh = NULL;
+    for (int i = 0; i < SHADERS; i++) {
+        shader_t *c = &shaders[(h + i) % SHADERS];
+        if (!c->used) { sh = c; break; }
+        if (!memcmp(c->key, key, sizeof key)) return c;
+    }
+    if (!sh) {                                 // never expected: start again
+        for (int i = 0; i < SHADERS; i++) glDeleteProgram(shaders[i].prog);
+        memset(shaders, 0, sizeof shaders);
+        sh = &shaders[h % SHADERS];
+    }
+    static const char *loc3[4] = { "v_col.rgb", "u_const.rgb", "v_col.rgb", "u_const.rgb" };
+    static const char *oth3[4] = { "v_col.rgb", "tc.rgb", "u_const.rgb", "u_const.rgb" };
+    static const char *loc1[4] = { "v_col.a", "u_const.a", "gl_FragCoord.z", "u_const.a" };
+    static const char *oth1[4] = { "v_col.a", "tc.a", "u_const.a", "u_const.a" };
+    uint32_t cc = key[0], ac = key[1], tcb = key[2];
+    const char *la = loc1[ac >> 12 & 3], *oa = oth1[ac >> 16 & 3], *other = oth3[cc >> 16 & 3];
+    char trgb[900], ta[900], crgb[900], ca[900], src[6000];
+    combine(trgb, sizeof trgb, "vec3", tcb & 0x1f, tcb >> 8 & 15, tcb >> 12 & 1, "texel.rgb", "texel.a", "0.0", "0.0", "0.0", "0.0");
+    combine(ta, sizeof ta, "float", tcb >> 16 & 0x1f, tcb >> 24 & 15, tcb >> 28 & 1, "texel.a", "texel.a", "0.0", "0.0", "0.0", "0.0");
+    combine(crgb, sizeof crgb, "vec3", cc & 0x1f, cc >> 8 & 15, cc >> 20 & 1, loc3[cc >> 12 & 3], la, other, oa, "tc.a", "tc.rgb");
+    combine(ca, sizeof ca, "float", ac & 0x1f, ac >> 8 & 15, ac >> 20 & 1, la, la, oa, oa, "tc.a", "tc.a");
+    bool chroma = key[3] >> 16 & 1;
+    bool tex = strstr(crgb, "tc.") || strstr(ca, "tc.") || (chroma && strstr(other, "tc."));
+    uint32_t fog = key[3] >> 4 & 0x3ff;
+    int n = snprintf(src, sizeof src,
+        "precision highp float; varying vec4 v_col; varying highp vec3 v_tex;\n"
+        "uniform sampler2D u_tex, u_fogtab; uniform vec4 u_const; uniform vec3 u_fog, u_key; uniform float u_aref, u_bias;\n"
+        "void main() {\n");
+    if (tex) n += snprintf(src + n, sizeof src - n,
+        " vec4 texel = texture2D(u_tex, v_tex.xy / v_tex.z, u_bias);\n vec4 tc = vec4(%s, %s);\n", trgb, ta);
+    if (chroma) n += snprintf(src + n, sizeof src - n, " vec3 kd = abs(%s - u_key); if (max(kd.r, max(kd.g, kd.b)) < 0.002) discard;\n", other);
+    n += snprintf(src + n, sizeof src - n, " vec4 c = vec4(%s, %s);\n", crgb, ca);
+    static const char *cmp[8] = { "false", "<", "==", "<=", ">", "!=", ">=", "true" };
+    if (atest == 0) n += snprintf(src + n, sizeof src - n, " discard;\n");
+    else if (atest != 7) n += snprintf(src + n, sizeof src - n, " if (!(floor(c.a * 255.0 + 0.5) %s u_aref)) discard;\n", cmp[atest]);
+    if (fog & 0xff) {
+        if ((fog & 0xff) == 1) n += snprintf(src + n, sizeof src - n, " float f = v_col.a;\n");
+        else if ((fog & 0xff) == 3) n += snprintf(src + n, sizeof src - n, " float f = gl_FragCoord.z;\n");
+        // Table entry i stands for w = 2^(3 + i/4) / (8 - i%4), as guFogTableIndexToW has it.
+        else n += snprintf(src + n, sizeof src - n,
+            " float w = clamp(1.0 / v_tex.z, 1.0, 65535.0), e = floor(log2(w) + 0.00001);\n"
+            " float f = texture2D(u_fogtab, vec2((4.0 * e + 8.0 - 8.0 * exp2(e) / w + 0.5) / 64.0, 0.5)).a;\n");
+        n += snprintf(src + n, sizeof src - n, " c.rgb = %s%s;\n", fog & 0x100 ? "vec3(0.0)" : "c.rgb * (1.0 - f)",
+                      fog & 0x200 ? "" : " + u_fog * f");
+    }
+    snprintf(src + n, sizeof src - n, " gl_FragColor = c;\n}\n");
+    memcpy(sh->key, key, sizeof key);
+    sh->used = true;
+    sh->prog = link_prog(vs_main, src);
+    rstats.shaders++;
+    glUseProgram(sh->prog);
+    glUniform1i(glGetUniformLocation(sh->prog, "u_tex"), 0);
+    glUniform1i(glGetUniformLocation(sh->prog, "u_fogtab"), 1);
+    sh->u_size = glGetUniformLocation(sh->prog, "u_size"); sh->u_const = glGetUniformLocation(sh->prog, "u_const");
+    sh->u_fog = glGetUniformLocation(sh->prog, "u_fog"); sh->u_key = glGetUniformLocation(sh->prog, "u_key");
+    sh->u_aref = glGetUniformLocation(sh->prog, "u_aref"); sh->u_bias = glGetUniformLocation(sh->prog, "u_bias");
+    return sh;
+}
+
+// ---------------------------------------------------------------- textures
+// Glide programs manage texture memory by address, so the card's memory is kept as raw bytes
+// and turned into GL textures when they are first drawn with.
+#define PAGE 1024u
+#define TEXTURES 1024
+#define TEX_BUDGET (48u << 20)
+typedef struct { bool used; uint32_t addr, fmt, checked, last, bytes; uint64_t stamp; GLuint id; bool mips; uint32_t mode; } tex_t;
+static uint8_t texmem[GS_TEXMEM_SIZE];
+static uint32_t page_stamp[GS_TEXMEM_SIZE / PAGE], mem_stamp = 1, pal_stamp = 1, frame_no;
+static tex_t texs[TEXTURES];
+static uint32_t tex_bytes, palette[256], ncc[12];
+
+static void tex_dims(uint32_t fmt, uint32_t lod, int *w, int *h) {
+    int size = 256 >> lod, aspect = fmt >> 16 & 7;
+    *w = *h = size;
+    if (aspect < 3) *h = size >> (3 - aspect);
+    if (aspect > 3) *w = size >> (aspect - 3);
+    if (*w < 1) *w = 1;
+    if (*h < 1) *h = 1;
+}
+
+static uint32_t rgba(int r, int g, int b, int a) { return (uint32_t)r | (uint32_t)g << 8 | (uint32_t)b << 16 | (uint32_t)a << 24; }
+static int clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+static int s9(uint32_t v) { v &= 0x1ff; return v & 0x100 ? (int)v - 512 : (int)v; }
+static uint32_t rgb332(int v) { int r = v >> 5, g = v >> 2 & 7, b = v & 3; return rgba(r << 5 | r << 2 | r >> 1, g << 5 | g << 2 | g >> 1, b * 0x55, 255); }
+static uint32_t yiq(int v) {
+    int y = ncc[v >> 6 & 3] >> (8 * (v >> 4 & 3)) & 0xff;
+    uint32_t i = ncc[4 + (v >> 2 & 3)], q = ncc[8 + (v & 3)];
+    return rgba(clamp8(y + s9(i >> 18) + s9(q >> 18)), clamp8(y + s9(i >> 9) + s9(q >> 9)), clamp8(y + s9(i) + s9(q)), 255);
+}
+static uint32_t pal(int v) { uint32_t p = palette[v]; return rgba(p >> 16 & 255, p >> 8 & 255, p & 255, 255); }
+static uint32_t with_a(uint32_t c, int a) { return (c & 0xffffff) | (uint32_t)a << 24; }
+
+static uint32_t texel8(int fmt, int v) {
+    switch (fmt) {
+    case 0x0: return rgb332(v);
+    case 0x1: return yiq(v);
+    case 0x2: return rgba(v, v, v, v);
+    case 0x3: return rgba(v, v, v, 255);
+    case 0x4: { int i = (v & 15) * 17; return rgba(i, i, i, (v >> 4) * 17); }
+    case 0x5: return pal(v);
+    }
+    return 0xffff00ff;
+}
+static uint32_t texel16(int fmt, int v) {
+    int hi = v >> 8, lo = v & 255;
+    switch (fmt) {
+    case 0x8: return with_a(rgb332(lo), hi);
+    case 0x9: return with_a(yiq(lo), hi);
+    case 0xa: { int r = v >> 11, g = v >> 5 & 63, b = v & 31; return rgba(r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2, 255); }
+    case 0xb: { int r = v >> 10 & 31, g = v >> 5 & 31, b = v & 31; return rgba(r << 3 | r >> 2, g << 3 | g >> 2, b << 3 | b >> 2, v >> 15 ? 255 : 0); }
+    case 0xc: return rgba((v >> 8 & 15) * 17, (v >> 4 & 15) * 17, (v & 15) * 17, (v >> 12) * 17);
+    case 0xd: return rgba(lo, lo, lo, hi);
+    case 0xe: return with_a(pal(lo), hi);
+    }
+    return 0xffff00ff;
+}
+
+static uint32_t tex_size(uint32_t fmt, uint32_t small, uint32_t large) {
+    uint32_t n = 0; int w, h;
+    for (uint32_t l = large; l <= small; l++) { tex_dims(fmt, l, &w, &h); n += ((uint32_t)(w * h) * ((fmt & 8) ? 2 : 1) + 3) & ~3u; }
+    return n;
+}
+
+static void tex_free(tex_t *t) { glDeleteTextures(1, &t->id); tex_bytes -= t->bytes; memset(t, 0, sizeof *t); }
+
+static void tex_upload(tex_t *t, uint32_t small, uint32_t large, bool mips) {
+    static uint32_t img[256 * 256];
+    int f = t->fmt & 15, w, h, level = 0;
+    uint32_t addr = t->addr, total = 0, lut[256];
+    if (f < 8) for (int i = 0; i < 256; i++) lut[i] = texel8(f, i);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    for (uint32_t l = large; ; l++, level++) {
+        tex_dims(t->fmt, l, &w, &h);
+        int n = w * h;
+        if (l <= small) {
+            const uint8_t *p = texmem + addr;
+            if (f < 8) for (int i = 0; i < n; i++) img[i] = lut[p[i]];
+            else for (int i = 0; i < n; i++) img[i] = texel16(f, p[2 * i] | p[2 * i + 1] << 8);
+            addr += ((uint32_t)n * (f < 8 ? 1 : 2) + 3) & ~3u;
+        } else {                               // GL needs every level: average the ones Glide left out
+            int pw, ph; tex_dims(t->fmt, l - 1, &pw, &ph);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                int x0 = x * pw / w, y0 = y * ph / h, x1 = pw > w ? x0 + 1 : x0, y1 = ph > h ? y0 + 1 : y0;
+                uint32_t a = img[y0 * pw + x0], b = img[y0 * pw + x1], c = img[y1 * pw + x0], d = img[y1 * pw + x1], o = 0;
+                for (int s = 0; s < 32; s += 8) o |= (((a >> s & 255) + (b >> s & 255) + (c >> s & 255) + (d >> s & 255) + 2) >> 2) << s;
+                img[y * w + x] = o;
+            }
+        }
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
+        total += (uint32_t)n * 4;
+        if (!mips || (w == 1 && h == 1)) break;
+    }
+    tex_bytes += total - t->bytes;
+    t->bytes = total; t->mips = mips;
+    rstats.tex_uploads++;
+}
+
+static void bind_texture(void) {
+    uint32_t addr = reg[GS_R_TEXADDR] & ~3u, fmt = reg[GS_R_TEXFORMAT] & 0x7ff0f, mode = reg[GS_R_TEXMODE];
+    uint32_t small = R(GS_R_TEXFORMAT, 8, 4), large = R(GS_R_TEXFORMAT, 12, 4);
+    glActiveTexture(GL_TEXTURE0);
+    if (small > 8 || large > small || (fmt >> 16 & 7) > 6 || addr >= GS_TEXMEM_SIZE || addr + tex_size(fmt, small, large) > GS_TEXMEM_SIZE) {
+        glBindTexture(GL_TEXTURE_2D, white_tex); return;
+    }
+    fmt |= small << 8 | large << 12;
+    bool mips = (mode >> 4 & 3) != 0 && small > large;
+    uint32_t end = addr + tex_size(fmt, small, large);
+    tex_t *t = NULL, *lru = NULL;
+    uint32_t h = (addr >> 3) * 2654435761u ^ fmt * 40503u;
+    for (int i = 0; i < 16; i++) {
+        tex_t *c = &texs[(h + (uint32_t)i) % TEXTURES];
+        if (c->used && c->addr == addr && c->fmt == fmt) { t = c; break; }
+        if (!lru || (lru->used && (!c->used || c->last < lru->last))) lru = c;
+    }
+    bool fresh = !t;
+    if (fresh) {
+        t = lru;
+        if (t->used) tex_free(t);
+        *t = (tex_t){ .used = true, .addr = addr, .fmt = fmt, .mode = ~0u };
+        glGenTextures(1, &t->id);
+    }
+    glBindTexture(GL_TEXTURE_2D, t->id);
+    t->last = frame_no;
+    uint32_t seen = mem_stamp + pal_stamp, f = fmt & 15;
+    if (fresh || t->checked != seen || (mips && !t->mips)) {
+        uint64_t st = 0;
+        for (uint32_t p = addr / PAGE; p <= (end - 1) / PAGE; p++) if (page_stamp[p] > st) st = page_stamp[p];
+        if (f == 1 || f == 5 || f == 9 || f == 14) st |= (uint64_t)pal_stamp << 32; // depends on the palette or NCC table
+        if (fresh || st != t->stamp || (mips && !t->mips)) tex_upload(t, small, large, mips);
+        t->stamp = st; t->checked = seen;
+    }
+    if (t->mode != (mode & 0x3f) || fresh) {
+        bool lin = mode & 1;
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? (lin ? GL_LINEAR_MIPMAP_NEAREST : GL_NEAREST_MIPMAP_NEAREST) : lin ? GL_LINEAR : GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mode & 2 ? GL_LINEAR : GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, mode & 4 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, mode & 8 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+        t->mode = mode & 0x3f;
+    }
+}
+
+static void trim_textures(void) {              // once a frame
+    while (tex_bytes > TEX_BUDGET) {
+        tex_t *old = NULL;
+        for (int i = 0; i < TEXTURES; i++) if (texs[i].used && texs[i].last != frame_no && (!old || texs[i].last < old->last)) old = &texs[i];
+        if (!old) return;
+        tex_free(old);
+    }
+}
+
+// ---------------------------------------------------------------- drawing
+static void apply_clip(void) {
+    int x0 = s16(reg[GS_R_CLIPMIN]), y0 = s16(reg[GS_R_CLIPMIN] >> 16), x1 = s16(reg[GS_R_CLIPMAX]), y1 = s16(reg[GS_R_CLIPMAX] >> 16);
+    if (R(GS_R_MISC, 6, 1)) { int t = scr_h - y1; y1 = scr_h - y0; y0 = t; }
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > scr_w) x1 = scr_w;
+    if (y1 > scr_h) y1 = scr_h;
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0);
+}
+static void apply_masks(void) {
+    GLboolean rgb = R(GS_R_MISC, 4, 1), a = R(GS_R_MISC, 5, 1);
+    glColorMask(rgb, rgb, rgb, a);
+    glDepthMask(R(GS_R_DEPTH, 8, 1));
+}
+static GLenum blend(uint32_t f, bool src) {
+    static const GLenum s[8] = { GL_ZERO, GL_SRC_ALPHA, GL_DST_COLOR, GL_DST_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_DST_ALPHA };
+    static const GLenum d[8] = { GL_ZERO, GL_SRC_ALPHA, GL_SRC_COLOR, GL_DST_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE_MINUS_SRC_COLOR, GL_ONE_MINUS_DST_ALPHA };
+    if (f == 15) return src ? GL_SRC_ALPHA_SATURATE : GL_SRC_COLOR; // the pre-fog colour is approximated
+    return f < 8 ? (src ? s : d)[f] : GL_ZERO;
+}
+static void col3(GLint u, uint32_t c) { glUniform3f(u, (c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f); }
+static void pointers(const vert_t *v) {
+    glVertexAttribPointer(A_POS, 3, GL_FLOAT, GL_FALSE, sizeof *v, &v->x);
+    glVertexAttribPointer(A_COL, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof *v, v->c);
+    glVertexAttribPointer(A_TEX, 3, GL_FLOAT, GL_FALSE, sizeof *v, &v->s);
+}
+
+static void flush(void) {
+    if (!nbatch) return;
+    shader_t *sh = get_shader();
+    glUseProgram(sh->prog);
+    glUniform2f(sh->u_size, 2.0f / scr_w, 2.0f / scr_h);
+    uint32_t k = reg[GS_R_CONSTCOLOR];
+    glUniform4f(sh->u_const, (k >> 16 & 255) / 255.0f, (k >> 8 & 255) / 255.0f, (k & 255) / 255.0f, (k >> 24) / 255.0f);
+    col3(sh->u_fog, reg[GS_R_FOGCOLOR]); col3(sh->u_key, reg[GS_R_CHROMA]);
+    glUniform1f(sh->u_aref, R(GS_R_ALPHATEST, 8, 8));
+    glUniform1f(sh->u_bias, s16(reg[GS_R_TEXMODE] >> 16) / 4.0f);
+    bind_texture();
+    apply_clip(); apply_masks();
+    uint32_t mode = R(GS_R_DEPTH, 0, 4);
+    if (mode) { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_NEVER + R(GS_R_DEPTH, 4, 3)); } else glDisable(GL_DEPTH_TEST);
+    uint32_t b = reg[GS_R_BLEND] & 0xffff;
+    if (b == 0x0404) glDisable(GL_BLEND);
+    else { glEnable(GL_BLEND); glBlendFuncSeparate(blend(b & 15, true), blend(b >> 4 & 15, false), blend(b >> 8 & 15, true), blend(b >> 12 & 15, false)); }
+    pointers(batch);
+    glDrawArrays(batch_mode, 0, nbatch);
+    rstats.draws++;
+    nbatch = 0;
+}
+
+static float w16(uint32_t v) { return (1.0f + (v & 0xfff) / 4096.0f) * (float)(1u << (v >> 12)); } // 4.12 float
+static float depth_value(uint32_t v) {         // a 16-bit clear or bias value as GL depth
+    uint32_t m = R(GS_R_DEPTH, 0, 4);
+    if (m == 2 || m == 4) return v >= 0xffff ? 1.0f : 1.0f - 1.0f / w16(v);
+    return v / 65535.0f;
+}
+
+static void clear_buf(uint32_t argb, uint32_t depth) {
+    flush(); apply_clip(); apply_masks();
+    glClearColor((argb >> 16 & 255) / 255.0f, (argb >> 8 & 255) / 255.0f, (argb & 255) / 255.0f, (argb >> 24) / 255.0f);
+    glClearDepthf(depth_value(depth & 0xffff));
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+// A plain textured quad: LFB writes (gamma 1) and showing the finished frame.
+static void quad(GLuint tex, float x0, float y0, float x1, float y1, float v0, float v1, bool smooth, float gamma, bool holes) {
+    vert_t q[4] = { { x0, y0, 0, {0}, 0, v0, 1 }, { x1, y0, 0, {0}, 1, v0, 1 }, { x0, y1, 0, {0}, 0, v1, 1 }, { x1, y1, 0, {0}, 1, v1, 1 } };
+    glUseProgram(blit_prog); glUniform2f(blit_gamma, 1.0f / gamma, holes ? 0.5f : -1.0f);
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+    glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST);
+    glColorMask(1, 1, 1, 1); glDepthMask(0);
+    pointers(q);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+static void show(int vsyncs, bool counted) {
+    int w = out_w, h = out_h;                  // 4:3 in the middle, whatever the display
+    if (w * 3 > h * 4) w = h * 4 / 3; else h = w * 3 / 4;
+    glBindFramebuffer(GL_FRAMEBUFFER, out_fbo);
+    glViewport(0, 0, out_w, out_h);
+    glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1);
+    glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
+    glViewport((out_w - w) / 2, (out_h - h) / 2, w, h);
+    quad(fb_tex[back ^ 1], -1, -1, 1, 1, 1, 0, w != scr_w || h != scr_h, gamma_, false);
+    if (present_cb) present_cb(vsyncs, counted);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]);
+    glViewport(0, 0, scr_w, scr_h);
+}
+
+static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len) {
+    static uint32_t img[MAX_SIZE * MAX_SIZE];
+    uint32_t x = p[0] & 0xffff, y = p[0] >> 16, w = p[1] & 0xffff, h = p[1] >> 16, fmt = p[2] & 0xffff, key = p[2] >> 16, row = (w + 1) / 2;
+    if (!w || !h || w > MAX_SIZE || h > MAX_SIZE || fmt > 2 || len != 3 + row * h) { rstats.bad++; return; }
+    flush();
+    for (uint32_t j = 0; j < h; j++) {
+        const uint8_t *s = (const uint8_t *)(p + 3 + j * row);
+        for (uint32_t i = 0; i < w; i++) {
+            uint32_t v = s[2 * i] | (uint32_t)s[2 * i + 1] << 8;
+            img[j * w + i] = flags & 4 && v == key ? 0 : with_a(texel16(fmt ? 0xb : 0xa, (int)v), 255);
+        }
+    }
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, lfb_tex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[flags & 1 ? back ^ 1 : back]);
+    float sx = 2.0f / scr_w, sy = 2.0f / scr_h;
+    quad(lfb_tex, x * sx - 1, y * sy - 1, (x + w) * sx - 1, (y + h) * sy - 1, 0, 1, false, 1.0f, flags & 4);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]);
+    if (flags & 2) show(0, false);
+}
+
+static void add_tri(const vert_t *a, const vert_t *b, const vert_t *c, bool flip) {
+    float area = (b->x - a->x) * (c->y - a->y) - (b->y - a->y) * (c->x - a->x);
+    if (R(GS_R_MISC, 6, 1)) area = -area;      // y was already turned over: judge the PC's coordinates
+    if (flip) area = -area;
+    uint32_t cull = R(GS_R_MISC, 0, 2);
+    rstats.tris++;
+    if (area == 0 || (cull == 1 && area < 0) || (cull == 2 && area > 0)) { rstats.culled++; return; }
+    if (nbatch + 3 > BATCH_MAX) flush();
+    batch[nbatch++] = *a; batch[nbatch++] = *b; batch[nbatch++] = *c;
+}
+
+static void draw(uint32_t flags, const uint32_t *p, uint32_t len) {
+    static vert_t v[65536];
+    uint32_t size = 1 + !!(flags & GS_V_COLOR) + !!(flags & GS_V_OOW) + !!(flags & GS_V_OOZ) + !!(flags & GS_V_ST16) + (flags & GS_V_STF ? 2 : 0);
+    if (len % size || (flags & 0xe0) > GS_P_POINTS) { rstats.bad++; return; }
+    int n = (int)(len / size), aspect = R(GS_R_TEXFORMAT, 16, 3);
+    uint32_t dmode = R(GS_R_DEPTH, 0, 4); int bias = s16(reg[GS_R_DEPTH] >> 16);
+    float su = 1 / 256.0f, sv = 1 / 256.0f;    // Glide counts 0-256 along the longer side
+    if (aspect < 3) sv *= (float)(1 << (3 - aspect));
+    if (aspect > 3) su *= (float)(1 << (aspect - 3));
+    float wscale = bias > -4096 ? 1.0f / (1.0f + bias / 4096.0f) : 1.0f, fixed = depth_value((uint16_t)bias);
+    bool lower = R(GS_R_MISC, 6, 1);
+    for (int i = 0; i < n; i++) {
+        vert_t *o = &v[i];
+        uint32_t c = 0xffffffff; float ooz = 0, s = 0, t = 0;
+        o->x = s16(*p) / 16.0f; o->y = s16(*p >> 16) / 16.0f; p++;
+        if (lower) o->y = scr_h - o->y;
+        o->oow = 1;
+        if (flags & GS_V_COLOR) c = *p++;
+        if (flags & GS_V_OOW) o->oow = clampf(f32(*p++), 1e-6f, 1e6f);
+        if (flags & GS_V_OOZ) ooz = f32(*p++);
+        if (flags & GS_V_ST16) { s = s16(*p) / 16.0f * o->oow; t = s16(*p >> 16) / 16.0f * o->oow; p++; }
+        if (flags & GS_V_STF) { s = f32(p[0]); t = f32(p[1]); p += 2; }
+        o->s = s * su; o->t = t * sv;
+        o->c[0] = c >> 16; o->c[1] = c >> 8; o->c[2] = c; o->c[3] = c >> 24;
+        o->z = dmode == 1 ? (ooz + bias) / 65535.0f : dmode == 2 ? 1.0f - o->oow * wscale : dmode ? fixed : 0;
+        o->z = clampf(o->z, 0, 1);
+    }
+    uint32_t shape = flags & 0xe0;
+    GLenum mode = shape == GS_P_LINES ? GL_LINES : shape == GS_P_POINTS ? GL_POINTS : GL_TRIANGLES;
+    if (mode != batch_mode) { flush(); batch_mode = mode; }
+    switch (shape) {
+    case GS_P_LIST: for (int i = 0; i + 2 < n; i += 3) add_tri(&v[i], &v[i + 1], &v[i + 2], false); break;
+    case GS_P_FAN: for (int i = 1; i + 1 < n; i++) add_tri(&v[0], &v[i], &v[i + 1], false); break;
+    case GS_P_STRIP: for (int i = 0; i + 2 < n; i++) add_tri(&v[i], &v[i + 1], &v[i + 2], i & 1); break;
+    default: {
+        int step = shape == GS_P_LINES ? 2 : 1;
+        for (int i = 0; i + step <= n; i += step) {
+            if (nbatch + step > BATCH_MAX) flush();
+            for (int k = 0; k < step; k++) { batch[nbatch] = v[i + k]; batch[nbatch].x += 0.5f; batch[nbatch++].y += 0.5f; }
+        }
+    } }
+}
+
+// ---------------------------------------------------------------- set-up and decoding
+static GLuint new_tex(int w, int h, GLenum fmt, const void *px, GLenum filter) {
+    GLuint t; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    if (w) glTexImage2D(GL_TEXTURE_2D, 0, fmt, w, h, 0, fmt, GL_UNSIGNED_BYTE, px);
+    return t;
+}
+
+static void set_size(int w, int h) {
+    if (w != scr_w || h != scr_h) {
+        if (scr_w) { glDeleteFramebuffers(2, fbo); glDeleteTextures(2, fb_tex); glDeleteRenderbuffers(1, &fb_depth); }
+        scr_w = w; scr_h = h;
+        const char *ext = (const char *)glGetString(GL_EXTENSIONS);
+        glActiveTexture(GL_TEXTURE0);
+        glGenRenderbuffers(1, &fb_depth); glBindRenderbuffer(GL_RENDERBUFFER, fb_depth);
+        glRenderbufferStorage(GL_RENDERBUFFER, strstr(ext, "GL_OES_depth24") ? GL_DEPTH_COMPONENT24_OES : GL_DEPTH_COMPONENT16, w, h);
+        glGenFramebuffers(2, fbo);
+        for (int i = 0; i < 2; i++) {
+            fb_tex[i] = new_tex(w, h, GL_RGBA, NULL, GL_NEAREST);
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fb_tex[i], 0);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "frame buffer %d is not complete\n", i);
+        }
+    }
+    glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1); glDepthMask(1); glClearColor(0, 0, 0, 1); glClearDepthf(1);
+    for (int i = 0; i < 2; i++) { glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); }
+    back = 1; glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]); glViewport(0, 0, w, h);
+}
+
+static void hello(int w, int h) {
+    memset(reg, 0, sizeof reg);
+    reg[GS_R_COLORCOMBINE] = reg[GS_R_ALPHACOMBINE] = 1;                 // the vertex colour
+    reg[GS_R_TEXCOMBINE] = 1 | 1 << 16;                                  // the texture as it is
+    reg[GS_R_BLEND] = 0x0404; reg[GS_R_ALPHATEST] = 7; reg[GS_R_DEPTH] = 7 << 4;
+    reg[GS_R_CLIPMAX] = (uint32_t)w | (uint32_t)h << 16;
+    reg[GS_R_CONSTCOLOR] = 0xffffffff; reg[GS_R_MISC] = 1 << 4;
+    reg[GS_R_TEXFORMAT] = 0xa | 3 << 16;
+    gamma_ = 1; nbatch = 0;
+    memset(texmem, 0, sizeof texmem);
+    for (int i = 0; i < TEXTURES; i++) if (texs[i].used) tex_free(&texs[i]);
+    set_size(w, h);
+    session = true;
+}
+
+// Payload dwords each command needs, or -1 if it varies.
+static int want_len(uint32_t op) {
+    switch (op) {
+    case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: return 2; case GS_PALETTE: return 256;
+    case GS_NCC: return 12; case GS_FOGTABLE: return 16; case GS_GAMMA: return 1;
+    }
+    return -1;
+}
+
+static void command(uint32_t hdr, const uint32_t *p) {
+    uint32_t op = hdr >> 24, flags = hdr >> 16 & 0xff, len = hdr & 0xffff;
+    if (op != GS_HELLO && !session) return;
+    int want = want_len(op);
+    if (want >= 0 && (uint32_t)want != len) { rstats.bad++; return; }
+    switch (op) {
+    case GS_HELLO: {
+        int w = p[2] & 0xffff, h = p[2] >> 16;
+        if (p[0] != GS_MAGIC || p[1] != GS_VERSION || w < 1 || h < 1 || w > MAX_SIZE || h > MAX_SIZE) {
+            fprintf(stderr, "HELLO not understood: magic %08x, version %u, %dx%d\n", p[0], p[1], w, h);
+            rstats.bad++; session = false; return;
+        }
+        hello(w, h);
+        break; }
+    case GS_SWAP:
+        flush(); back ^= 1; rstats.swaps++; frame_no++;
+        show(p[0] > 8 ? 8 : (int)p[0], true);
+        trim_textures();
+        break;
+    case GS_CLEAR: clear_buf(p[0], p[1]); break;
+    case GS_STATE:
+        if (flags + len > GS_REGS) { rstats.bad++; return; }
+        if (memcmp(&reg[flags], p, len * 4)) { flush(); memcpy(&reg[flags], p, len * 4); }
+        break;
+    case GS_TRIS: draw(flags, p, len); break;
+    case GS_TEXMEM: {
+        if (!len) { rstats.bad++; return; }
+        uint32_t a = p[0], n = (len - 1) * 4;
+        if (a & 3 || a > GS_TEXMEM_SIZE || n > GS_TEXMEM_SIZE - a) { rstats.bad++; return; }
+        if (!n) return;
+        flush();
+        memcpy(texmem + a, p + 1, n);
+        mem_stamp++;
+        for (uint32_t i = a / PAGE; i <= (a + n - 1) / PAGE; i++) page_stamp[i] = mem_stamp;
+        break; }
+    case GS_PALETTE: if (memcmp(palette, p, sizeof palette)) { flush(); memcpy(palette, p, sizeof palette); pal_stamp++; } break;
+    case GS_NCC: if (memcmp(ncc, p, sizeof ncc)) { flush(); memcpy(ncc, p, sizeof ncc); pal_stamp++; } break;
+    case GS_FOGTABLE:
+        flush(); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, fog_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, 64, 1, 0, GL_ALPHA, GL_UNSIGNED_BYTE, p);
+        glActiveTexture(GL_TEXTURE0);
+        break;
+    case GS_LFB: if (len < 3) rstats.bad++; else lfb_write(flags, p, len); break;
+    case GS_GAMMA: gamma_ = clampf(f32(p[0]), 0.1f, 10.0f); break;
+    default: rstats.unknown++;
+    }
+}
+
+static uint32_t cur_hdr, cur_got, cur_len, cur[65536];
+static bool in_cmd;
+
+void render_reset(void) { in_cmd = false; session = false; nbatch = 0; }
+
+void render_feed(const uint32_t *w, size_t n) {
+    rstats.dwords += n;
+    while (n) {
+        if (!in_cmd) {
+            cur_hdr = *w++; n--;
+            if (!cur_hdr) continue;
+            cur_len = cur_hdr & 0xffff; cur_got = 0; in_cmd = true;
+            if (n >= cur_len) { command(cur_hdr, w); w += cur_len; n -= cur_len; in_cmd = false; continue; }
+        }
+        size_t take = cur_len - cur_got;
+        if (take > n) take = n;
+        memcpy(cur + cur_got, w, take * 4);
+        cur_got += (uint32_t)take; w += take; n -= take;
+        if (cur_got == cur_len) { in_cmd = false; command(cur_hdr, cur); }
+    }
+}
+
+bool render_read_front(uint8_t *px, int *w, int *h) {
+    *w = scr_w; *h = scr_h;
+    if (!scr_w) return false;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ 1]);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadPixels(0, 0, scr_w, scr_h, GL_RGBA, GL_UNSIGNED_BYTE, px); // row 0 is the top line
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]);
+    return true;
+}
+
+bool render_init(int ow, int oh, unsigned ofbo, present_fn present) {
+    out_w = ow; out_h = oh; out_fbo = ofbo; present_cb = present;
+    GLint range[2], prec = 0;
+    glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT, range, &prec);
+    if (prec < 16) { fprintf(stderr, "this GPU has no highp fragment floats\n"); return false; }
+    blit_prog = link_prog(vs_blit, fs_blit); blit_gamma = glGetUniformLocation(blit_prog, "u_gamma");
+    static const uint32_t white = 0xffffffff; static const uint8_t nofog[64];
+    glActiveTexture(GL_TEXTURE1); fog_tex = new_tex(64, 1, GL_ALPHA, nofog, GL_LINEAR);
+    glActiveTexture(GL_TEXTURE0); white_tex = new_tex(1, 1, GL_RGBA, &white, GL_NEAREST);
+    lfb_tex = new_tex(0, 0, GL_RGBA, NULL, GL_NEAREST);
+    glEnableVertexAttribArray(A_POS); glEnableVertexAttribArray(A_COL); glEnableVertexAttribArray(A_TEX);
+    glDisable(GL_CULL_FACE); glDisable(GL_DITHER);
+    return glGetError() == GL_NO_ERROR;
+}

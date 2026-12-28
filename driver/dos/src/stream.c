@@ -1,0 +1,103 @@
+/* Staging buffer, flow control and frame pacing.
+ * The card never holds the bus to stop us, so the driver counts what it sends and compares
+ * that with the card's CONSUMED register. */
+#include "drv.h"
+#include "regs.h"
+
+#define STAGE 1024u                 /* dwords */
+#define SLACK 512u                  /* the largest command cmd_begin is asked for */
+#define RING  65536u                /* the card's buffer in dwords */
+#define LIMIT (RING - 64u)
+#define CHUNK 1024u
+#define SPINS 6000000u              /* port reads before giving up: several seconds on any bus */
+
+static u32 stage[STAGE + SLACK], pos;
+static u32 sent, taken;             /* dwords since the reset */
+static u16 last_units, swap_base, swaps;
+static int dead;
+
+static void give_up(const char *why) { if (!dead) { dead = 1; hw_log(why); } }
+
+static void update_taken(void) {
+    u16 now = (u16)hw_in(REG_CONSUMED);
+    taken += (u32)(u16)(now - last_units) * 4;      /* the register counts 16-byte units */
+    last_units = now;
+}
+
+static void send(const u32 *p, u32 n) {
+    while (n && !dead) {
+        u32 k = n > CHUNK ? CHUNK : n, spin = 0;
+        while (sent + k - taken > LIMIT) {
+            update_taken();
+            if (++spin > SPINS) { give_up("The card stopped taking data. Is glide_pi still running?"); return; }
+        }
+        hw_write(p, k);
+        sent += k; p += k; n -= k;
+    }
+}
+
+void out_flush(void) { prim_close(); if (pos) { send(stage, pos); pos = 0; } }
+
+u32 *cmd_begin(int op, int flags, u32 len) {
+    u32 *p;
+    if (pos > STAGE) { send(stage, pos); pos = 0; }
+    p = stage + pos;
+    p[0] = (u32)GS_HDR(op, flags, len);
+    pos += len + 1;
+    return p + 1;
+}
+
+/* The primitive being built sits at the end of the stage and changes size. */
+void stage_trim(u32 *end) { pos = (u32)(end - stage); }
+
+void cmd_bulk(int op, int flags, const u32 *head, u32 nhead, u32 ndata) {
+    u32 *p, i;
+    out_flush();
+    p = cmd_begin(op, flags, nhead);
+    p[-1] = (u32)GS_HDR(op, flags, nhead + ndata);
+    for (i = 0; i < nhead; i++) p[i] = head[i];
+    send(stage, pos); pos = 0;
+}
+void out_data(const void *p, u32 dwords) { send((const u32 *)p, dwords); }
+
+static int control(u32 bits) {
+    static u8 token;
+    u32 spin;
+    token++;
+    hw_out(REG_CONTROL, bits | (u32)token << 8);
+    for (spin = 0; spin < SPINS; spin++) if ((hw_in(REG_STATUS) >> 8 & 0xff) == token) return 1;
+    return 0;
+}
+
+void stream_start(void) {
+    u32 t0 = hw_ticks(), spin = 0;
+    dead = 0; pos = 0; sent = taken = 0;
+    if (!control(CTL_RESET)) { give_up("The card does not answer a reset."); return; }
+    last_units = (u16)hw_in(REG_CONSUMED);
+    /* The Pi may still be starting. The spin count covers a game that has stopped the clock. */
+    while (!(hw_in(REG_STATUS) & ST_PI_READY)) {
+        if (hw_ticks() - t0 > (u32)settings.wait * 18u || ++spin > SPINS * 8u) { give_up("The Pi is not ready. Is glide_pi running?"); return; }
+    }
+    swap_base = (u16)hw_in(REG_SWAPS); swaps = 0;
+}
+int stream_dead(void) { return dead; }
+
+u32 swaps_waiting(void) {
+    u16 n;
+    if (dead) return 0;
+    n = (u16)(swaps - (u16)(hw_in(REG_SWAPS) - swap_base));
+    return n > 32767 ? 0 : n;       /* a late swap from an earlier session */
+}
+void swap_sent(void) {
+    u32 spin = 0;
+    out_flush();
+    swaps++;
+    while (swaps_waiting() > 2) if (++spin > SPINS) { give_up("The Pi stopped showing frames."); return; }
+}
+void wait_idle(void) {
+    u32 spin = 0;
+    out_flush();
+    while (!dead && (!(hw_in(REG_STATUS) & ST_EMPTY) || swaps_waiting())) if (++spin > SPINS) give_up("The card did not finish.");
+}
+int stream_busy(void) { return !dead && (pos || !(hw_in(REG_STATUS) & ST_EMPTY)); }
+u32 stream_sent(void) { return sent; }

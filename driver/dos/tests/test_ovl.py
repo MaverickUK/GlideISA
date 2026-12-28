@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Runs the real GLIDE2X.OVL on an emulated 386 (pip install unicorn) and makes the same calls to a
+PC build of the same source. Both must send the same bytes to the card, give or take the last bit of a rounded number. Also checks the calling
+convention (stack and registers preserved), the exported names, the settings file and the log."""
+import ctypes as C, faulthandler, random, struct, sys; faulthandler.enable()
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_INSN, UC_HOOK_INTR, UC_HOOK_MEM_INVALID
+from unicorn.x86_const import *
+
+OVL, SO = sys.argv[1:3]
+RETAIL = open(__file__.replace('test_ovl.py', 'exports.txt')).read().split()
+
+class Ovl:
+    """A small LE loader, a DOS that knows files and memory, and the card's ports."""
+    def __init__(s, path, files):
+        d = s.d = open(path, 'rb').read(); s.files = files; s.handles = {}; s.stream = bytearray(); s.token = 0; s.half = None
+        s.swaps = s.left = 0; s.heap = 0x4000000; s.u = u = Uc(UC_ARCH_X86, UC_MODE_32)
+        u.mem_map(0, 0x100000); u.mem_map(0x1000000, 0x800000); u.mem_map(0x4000000, 0x1000000)
+        le = struct.unpack_from('<I', d, 0x3c)[0]; w = lambda o: struct.unpack_from('<I', d, le + o)[0]
+        assert d[le:le + 2] == b'LE'
+        page, nobj, objs, pmap = w(0x28), w(0x44), le + w(0x40), le + w(0x48); s.obj = []
+        for i in range(nobj): s.obj.append([0x1000000 + i * 0x100000] + list(struct.unpack_from('<6I', d, objs + 24 * i)))
+        fixtab, fixrec, data = le + w(0x68), le + w(0x6c), w(0x80)
+        for base, size, _, _, first, count, _ in s.obj:
+            for k in range(count):
+                n = int.from_bytes(d[pmap + 4 * (first - 1 + k):][:3], 'big')
+                last = n == w(0x14); u.mem_write(base + k * page, d[data + (n - 1) * page:][:w(0x2c) if last else page])
+        for base, size, _, _, first, count, _ in s.obj:            # after all pages are in
+            for k in range(count):
+                p = fixrec + struct.unpack_from('<I', d, fixtab + 4 * (first - 1 + k))[0]; e = fixrec + struct.unpack_from('<I', d, fixtab + 4 * (first + k))[0]
+                while p < e:
+                    src, fl = d[p], d[p + 1]; p += 2; assert fl & 3 == 0, 'only internal references'
+                    if src & 0x20: n = d[p]; p += 1
+                    else: at = [struct.unpack_from('<h', d, p)[0]]; p += 2
+                    o = d[p]; p += 1; assert not fl & 0x40; toff = 0
+                    if src & 15 != 2:
+                        toff = struct.unpack_from('<I' if fl & 0x10 else '<H', d, p)[0]; p += 4 if fl & 0x10 else 2
+                    if src & 0x20: at = struct.unpack_from('<%dh' % n, d, p); p += 2 * n
+                    t = s.obj[o - 1][0] + toff
+                    for a in at:
+                        a += base + k * page
+                        if src & 15 == 7: u.mem_write(a, struct.pack('<I', t))
+                        elif src & 15 == 8: u.mem_write(a, struct.pack('<I', (t - a - 4) & 0xffffffff))
+                        else: raise SystemExit('fixup type %d' % src)
+        names = {}; r = le + w(0x58)
+        while d[r]: n = d[r]; names[d[r + 1:r + 1 + n].decode()] = struct.unpack_from('<H', d, r + 1 + n)[0]; r += n + 3
+        s.module = next(iter(names)); ordn = {}; r, o = le + w(0x5c), 1
+        while d[r]:
+            n, typ = d[r], d[r + 1]; r += 2
+            if typ == 0: o += n; continue
+            assert typ == 3; ob = struct.unpack_from('<H', d, r)[0]; r += 2
+            for _ in range(n): ordn[o] = s.obj[ob - 1][0] + struct.unpack_from('<I', d, r + 1)[0]; r += 5; o += 1
+        s.proc = {k: ordn[v] for k, v in names.items() if v in ordn}
+        u.hook_add(UC_HOOK_INSN, s.on_in, None, 1, 0, UC_X86_INS_IN); u.hook_add(UC_HOOK_INSN, s.on_out, None, 1, 0, UC_X86_INS_OUT)
+        u.reg_write(UC_X86_REG_FPCW, 0x7f); u.reg_write(UC_X86_REG_FPTAG, 0xffff)
+        u.hook_add(UC_HOOK_INTR, s.on_int); u.hook_add(UC_HOOK_MEM_INVALID, s.on_bad)
+    def on_bad(s, u, kind, addr, size, v, _): print('bad memory access %x at eip %x' % (addr, u.reg_read(UC_X86_REG_EIP))); return False
+    PORT = 0x320
+    def on_in(s, u, port, size, _):
+        r = port - s.PORT
+        if not 0 <= r < 32: return 0xffff
+        assert size == 2, '16-bit reads only'
+        return {0x10: 0x4733, 0x12: 2, 0x14: 5 | s.token << 8, 0x16: len(s.stream) // 16 & 0xffff, 0x18: s.swaps & 0xffff}[r]
+    def on_out(s, u, port, size, v, _):
+        r = port - s.PORT
+        if r == 0x10: s.token = v >> 8 & 255; return
+        assert r == 0 and size == 4, 'stream writes are dwords'; s.stream += struct.pack('<I', v)
+        if s.left: s.left -= 1
+        else: s.left = v & 0xffff; s.swaps += v >> 24 == 2
+    def on_int(s, u, n, _):
+        a, b, c, dx = (u.reg_read(r) for r in (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX)); fl = u.reg_read(UC_X86_REG_EFLAGS); err = 0
+        if n == 0x31:
+            assert a == 0x501; at = s.heap; s.heap += (b & 0xffff) << 16 | c & 0xffff; u.reg_write(UC_X86_REG_EBX, at >> 16); u.reg_write(UC_X86_REG_ECX, at & 0xffff)
+            u.reg_write(UC_X86_REG_ESI, 0xdead); u.reg_write(UC_X86_REG_EDI, 0xdead)
+        elif n == 0x21:
+            f = a >> 8 & 255
+            if f in (0x3d, 0x3c):
+                nm = bytes(u.mem_read(dx, 40)).split(b'\0')[0].decode()
+                if f == 0x3d and nm not in s.files: a, err = 2, 1
+                else:
+                    if f == 0x3c: s.files[nm] = bytearray()
+                    a = 5 + len(s.handles); s.handles[a] = [nm, 0]
+            elif f == 0x3f: h = s.handles[b]; q = s.files[h[0]][h[1]:h[1] + c]; u.mem_write(dx, bytes(q)); h[1] += len(q); a = len(q)
+            elif f == 0x40: h = s.handles[b]; s.files[h[0]][h[1]:] = u.mem_read(dx, c); h[1] += c; a = c
+            elif f == 0x42: h = s.handles[b]; h[1] = len(s.files[h[0]])
+            elif f != 0x3e: raise SystemExit('int 21h %04x' % a)
+            u.reg_write(UC_X86_REG_EAX, a)
+        else: raise SystemExit('int %x' % n)
+        u.reg_write(UC_X86_REG_EFLAGS, fl & ~1 | err)
+    KEEP = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP)
+    def __call__(s, name, *args):
+        up = [k for k in s.proc if k.startswith('_' + name.upper() + '@')][0]; assert int(up.split('@')[1]) == 4 * len(args), up
+        raw = b''.join(struct.pack('<f', a) if isinstance(a, float) else struct.pack('<I', a & 0xffffffff) for a in args); sp = 0xf0000
+        s.u.mem_write(sp, struct.pack('<I', 0x500) + raw); s.u.reg_write(UC_X86_REG_ESP, sp)
+        for i, r in enumerate(s.KEEP): s.u.reg_write(r, 0x11110000 + i)
+        s.u.emu_start(s.proc[up], 0x500)
+        assert s.u.reg_read(UC_X86_REG_ESP) == sp + 4 + len(raw), name + ' leaves the stack wrong'
+        for i, r in enumerate(s.KEEP): assert s.u.reg_read(r) == 0x11110000 + i, name + ' spoils a register'
+        assert s.u.reg_read(UC_X86_REG_FPTAG) == 0xffff, name + ' leaves the FPU stack in use'
+        return s.u.reg_read(UC_X86_REG_EAX)
+    def put(s, at, data): s.u.mem_write(at, data)
+    def texinfo(s, i): s.put(0x20000, struct.pack('<4iI', *i, 0x40000)); return 0x20000
+    def ptr(s, at): return at
+    def lock(s, *a): s.put(0x20100, bytes(20)); r = s('grLfbLock', *a, 0x20100); s.lfb = struct.unpack('<iIIii', s.u.mem_read(0x20100, 20)); return r
+    def lfb_put(s, o, data): s.put(s.lfb[1] + o, data)
+    def bytes(s): return bytes(s.stream)
+
+class Host:
+    def __init__(s, so): s.l = C.CDLL(so); s.mem = C.create_string_buffer(0x100000); s.at = C.addressof(s.mem)
+    def __call__(s, name, *args): return getattr(s.l, name)(*[C.c_float(a) if isinstance(a, float) else C.c_uint64(a if a >= 0 else a & 0xffffffff) for a in args]) & 0xffffffff
+    def put(s, at, data): C.memmove(s.at + at, data, len(data))
+    def ptr(s, at): return s.at + at
+    def texinfo(s, i): s.put(0x20000, struct.pack('<4iQ', *i, s.at + 0x40000)); return s.at + 0x20000
+    def lock(s, *a): r = s('grLfbLock', *a, s.at + 0x20100); s.lfb = struct.unpack('<iiQIii', bytes(s.mem[0x20100:0x20100 + 28])); return r
+    def lfb_put(s, o, data): C.memmove(s.lfb[2] + o, data, len(data))
+    def bytes(s): n = C.c_uint32.in_dll(s.l, 'cap_n').value; return bytes((C.c_uint32 * n).in_dll(s.l, 'cap'))
+
+def close(a, b):
+    """Rounding only: neighbouring floats, or packed fields one apart."""
+    near = lambda bits: all(min((a >> k) - (b >> k) & (1 << bits) - 1, (b >> k) - (a >> k) & (1 << bits) - 1) <= 1 for k in range(0, 32, bits))
+    return abs(a - b) <= 4 or near(16) or near(8)
+
+def scene(g, seed):
+    """Calls with values from the same random sequence for both."""
+    R = random.Random(seed); f = lambda a, b: struct.unpack('<f', struct.pack('<f', R.uniform(a, b)))[0]; out = []
+    out.append(g('grSstWinOpen', 0, R.choice([1, 3, 7, 8]), 0, seed & 3, seed >> 2 & 1, 2, 1))
+    g.put(0x40000, bytes(R.getrandbits(8) for _ in range(60000))); g.put(0x30000, bytes(R.getrandbits(8) for _ in range(1200)))
+    def vertex(at, x, y):
+        w = f(0.5, 300); v = [x, y, 0.0, f(-20, 280), f(0, 255), f(0, 255), 65535 / w, f(0, 255), 1 / w, f(-200, 400) / w, f(0, 256) / w, 1 / w, 0.0, 0.0, 0.0]
+        if R.random() < .02: v[9] = 9000 / w
+        g.put(at, struct.pack('<15f', *v))
+    for _ in range(140):
+        k = R.randrange(24)
+        if k < 9:
+            x, y = f(-50, 700), f(-50, 500)
+            for i in range(9): vertex(0x10000 + 60 * i, x + f(-60, 60) if k < 6 else x + i % 3 * 20.0, y + f(-60, 60) if k < 6 else y + i // 3 * 20.0)
+            p = lambda i: g.ptr(0x10000 + 60 * i)
+            if k < 5: g('grDrawTriangle', p(0), p(1), p(2)); g('grDrawTriangle', p(0), p(2), p(3)); g('grDrawTriangle', p(3), p(2), p(4))
+            elif k < 7: g('grDrawPolygonVertexList', R.randrange(3, 9), p(0))
+            elif k == 7: g('guDrawTriangleWithClip', p(0), p(1), p(5))
+            else: g.put(0x21000, struct.pack('<4i', 0, 1, 4, 3)); g('grDrawPolygon', 4, g.ptr(0x21000), p(0)); g('grDrawLine', p(5), p(6)); g('grDrawPoint', p(7))
+        elif k == 9: g('guColorCombineFunction', R.randrange(17)); g('guAlphaSource', R.randrange(4)); g('grConstantColorValue4', f(0, 255), f(0, 255), f(0, 255), f(0, 255))
+        elif k == 10: g('grColorCombine', R.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16]), R.choice([0, 1, 2, 3, 4, 5, 8, 9, 10, 11]), R.randrange(2), R.randrange(3), R.randrange(2))
+        elif k == 11: g('grAlphaBlendFunction', *[R.randrange(8) for _ in range(4)]); g('grAlphaTestFunction', R.randrange(8)); g('grAlphaTestReferenceValue', R.randrange(256))
+        elif k == 12: g('grDepthBufferMode', R.randrange(5)); g('grDepthBufferFunction', R.randrange(8)); g('grDepthMask', R.randrange(2)); g('grDepthBiasLevel', R.randrange(-300, 300))
+        elif k == 13: g('grBufferClear', R.getrandbits(32), R.randrange(256), R.randrange(65536)); g('grBufferSwap', R.randrange(4))
+        elif k == 14: g('grConstantColorValue', R.getrandbits(32)); g('grChromakeyValue', R.getrandbits(32)); g('grChromakeyMode', R.randrange(2)); g('grCullMode', R.randrange(3)); g('grColorMask', 1, R.randrange(2))
+        elif k in (15, 16):
+            l = R.randrange(1, 9); i = (R.randrange(l, 9), l, R.randrange(7), R.choice([0, 1, 2, 5, 9, 10, 11, 12, 14])); at = R.randrange(0, 400) * 8192; t = g.texinfo(i)
+            out.append(g('grTexTextureMemRequired', 3, t)); g('grTexDownloadMipMap', 0, at, 3, t); g('grTexSource', 0, at, 3, t)
+        elif k == 17: g('grTexDownloadTable', 0, 2, g.ptr(0x30000)); g('grTexDownloadTable', 0, R.randrange(2), g.ptr(0x30000 + 4 * R.randrange(20))); g('grTexNCCTable', 0, R.randrange(2))
+        elif k == 18: g('grTexFilterMode', 0, R.randrange(2), R.randrange(2)); g('grTexClampMode', 0, R.randrange(2), R.randrange(2)); g('grTexMipMapMode', 0, R.randrange(3), 0); g('grTexLodBiasValue', 0, f(-4, 4)); g('guTexCombineFunction', 0, R.randrange(11))
+        elif k == 19: getattr(g, '__call__')('guFogGenerateExp' + R.choice(['', '2']), g.ptr(0x22000), f(0.00001, 0.05)); g('grFogTable', g.ptr(0x22000)); g('grFogMode', R.choice([0, 1, 2, 0x102, 0x202])); g('grFogColorValue', R.getrandbits(32))
+        elif k == 20: g('guFogGenerateLinear', g.ptr(0x22000), 1.0, f(20, 5000)); g('grFogTable', g.ptr(0x22000)); g('grClipWindow', R.randrange(100), R.randrange(100), R.randrange(100, 900), R.randrange(100, 700)); g('grGammaCorrectionValue', f(1, 2))
+        elif k == 21:
+            m = R.choice([0, 1, 2, 4, 5, 12]); out.append(g.lock(1, R.randrange(2), m, R.randrange(2), R.randrange(2)))
+            for _ in range(30): g.lfb_put(R.randrange(200) * (2048 if m < 4 else 4096) + 4 * R.randrange(60), bytes(R.getrandbits(8) for _ in range(4 * R.randrange(1, 20))))
+            b = 0
+            for b in (0, 1): out.append(g('grLfbUnlock', 1, b))
+        elif k == 22: g('grLfbWriteRegion', 1, R.randrange(300), R.randrange(200), R.choice([0, 1, 2, 5]), R.randrange(1, 70), R.randrange(1, 30), 300, g.ptr(0x40000))
+        else:
+            a = g('guTexAllocateMemory', 0, 3, 64, 64, 10, 1, 4, 2, R.randrange(7), 0, 1, 1, 0, f(-2, 2), 0); out.append(a); g('guTexDownloadMipMap', a, g.ptr(0x40000), 0); g('guTexSource', a)
+            out.append(g('guTexMemQueryAvail', 0)); g('grGlideGetState', g.ptr(0x23000)); g('grHints', 0, R.randrange(4)); g('grCullMode', 1); g('grGlideSetState', g.ptr(0x23000))
+    g('grSstWinClose'); return out
+
+ovl = Ovl(OVL, {'GLIDEISA.CFG': bytearray(b'; a comment\r\nport = 320\r\nLog=1\r\n')}); host = Host(SO)
+assert ovl.module == 'glide2x' and set(ovl.proc) == set(RETAIL), set(ovl.proc) ^ set(RETAIL)
+for g in (ovl, host): g('grGlideInit')
+assert ovl('grSstQueryHardware', 0x24000) == 1 and struct.unpack('<8i', ovl.u.mem_read(0x24000, 32)) == (1, 0, 2, 2, 1, 0, 1, 4)
+n = 40; rounded = 0
+for seed in range(n):
+    C.c_uint32.in_dll(host.l, 'cap_n').value = 0; a = len(ovl.stream); r = scene(ovl, seed), scene(host, seed); x, y = bytes(ovl.stream[a:]), host.bytes()
+    assert r[0] == r[1], ('answers differ', seed, r)
+    if x != y:
+        i = next((i for i in range(0, min(len(x), len(y)), 4) if not close(*struct.unpack('<2I', x[i:i + 4] + y[i:i + 4]))), -1)
+        rounded += sum(x[i:i + 4] != y[i:i + 4] for i in range(0, len(x), 4)) if len(x) == len(y) else 0
+        if i < 0 and len(x) == len(y): continue
+        raise SystemExit('scene %d differs at dword %d of %d/%d: dos %s pc %s' % (seed, i // 4, len(x) // 4, len(y) // 4, x[i - 8:i + 16].hex(' ', 4), y[i - 8:i + 16].hex(' ', 4)))
+log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.1\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
+print('ovl: ok, %d scenes, %.1f MB sent, %d dwords rounded differently, %d exports, settings and log work' % (n, len(ovl.stream) / 1e6, rounded, len(ovl.proc)))
+if len(sys.argv) > 3: open(sys.argv[3], 'wb').write(ovl.stream)

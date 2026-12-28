@@ -1,0 +1,17 @@
+// Decodes the command stream and draws it with OpenGL ES 2.
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+typedef struct {
+    uint32_t swaps, tris, culled, draws, unknown, bad, tex_uploads, shaders;
+    uint64_t dwords;
+} render_stats_t;
+extern render_stats_t rstats;
+// Shows the output. counted = a real swap, which the PC is told about.
+typedef void (*present_fn)(int vsyncs, bool counted);
+// A GL context must be current. out_fbo is where finished frames go (0 = the screen).
+bool render_init(int out_w, int out_h, unsigned out_fbo, present_fn present);
+void render_reset(void);                                       // new session: drop a half-received command
+void render_feed(const uint32_t *words, size_t n);
+bool render_read_front(uint8_t *rgba, int *w, int *h);         // last finished frame, top row first

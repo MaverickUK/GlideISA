@@ -1,0 +1,18 @@
+partdown 3
+part "Mini HDMI plug" {
+  // rough: a typical plug body, 20 x 10.5 mm. Slimmer and bulkier ones exist
+  material "PVC"
+  mass 12 g
+  color "#33363b"
+  bought
+  designation "Mini HDMI cable, type C"
+  sketch body_plan on yz { body = rect(10.5 mm, 20 mm, corner: 2.5 mm) }
+  body = extrude(body_plan, 26 mm)
+  sketch shell_plan on yz { shell = rect(2.2 mm, 10.2 mm, corner: 0.7 mm) }
+  shell = extrude(shell_plan, 6 mm, down: true)
+  color shell "#c4c7cc"
+  sketch boot_plan on body.end { boot = circle(d: 7 mm) }
+  boot = extrude(boot_plan, 14 mm)
+  soft = fillet(edges(body.end, body.sides), 2 mm)
+  frame tip = place(origin: [0, 0, 0], z: [-1, 0, 0], x: [0, 1, 0])
+}

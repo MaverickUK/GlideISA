@@ -1,0 +1,22 @@
+partdown 3
+assembly "Glide ISA card bracket" {
+  use bracket = part("bracket.part")
+  use card = part("card.part")
+  use pi = part("pi.part")
+  use plug = part("plug.part")
+  use screws = part("screw.part", copies: 2)
+  use nuts = part("nut.part", copies: 2)
+  joint card_fit = fixed(bracket.zero, card.zero, same_way: true)
+  joint pi_fit = fixed(bracket.zero, pi.zero, same_way: true)
+  // The cable slides out along the socket
+  frame socket = place(origin: [-0.15 mm, -6.9 mm, 22.4 mm], z: [1, 0, 0], x: [0, 1, 0])
+  joint cable = prismatic(socket, plug.tip, limit: 0..40 mm, at: 0 mm)
+  frame heads = place(origin: [-4.35 mm, -5.5 mm, 13.5 mm], z: [0, 0, 1], x: [1, 0, 0])
+  joint low_screw = fixed(heads, screws[0].zero, same_way: true)
+  frame heads_high = place(origin: [-4.35 mm, -5.5 mm, 71.5 mm], z: [0, 0, 1], x: [1, 0, 0])
+  joint high_screw = fixed(heads_high, screws[1].zero, same_way: true)
+  frame nut_low = place(origin: [-4.35 mm, 2 mm, 13.5 mm], z: [0, 0, 1], x: [1, 0, 0])
+  joint low_nut = fixed(nut_low, nuts[0].zero, same_way: true)
+  frame nut_high = place(origin: [-4.35 mm, 2 mm, 71.5 mm], z: [0, 0, 1], x: [1, 0, 0])
+  joint high_nut = fixed(nut_high, nuts[1].zero, same_way: true)
+}

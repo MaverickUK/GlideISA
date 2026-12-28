@@ -1,0 +1,8 @@
+# GLIDE2X.OVL is a DOS/4G DLL in LE format, whatever its name says.
+format os2 le dll initglobal
+option modname=glide2x
+option start=__DLLstart_
+option nocaseexact
+option nodefaultlibs
+option quiet
+option description 'Glide ISA driver'

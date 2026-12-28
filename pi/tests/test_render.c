@@ -1,0 +1,211 @@
+// Draws small cases and compares pixels with values worked out here, separately from the renderer.
+#include <GLES2/gl2.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../src/output.h"
+#include "../src/render.h"
+#include "../tools/demo.h"
+#define W 64
+#define H 48
+static gs_t g; static uint8_t px[1024 * 1024 * 4]; static int fails, checks, pw, ph; static const char *what = "";
+static void run(void) { render_feed(g.d, g.n); g.n = 0; }
+static void grab(void) { gs_swap(&g, 0); run(); render_read_front(px, &pw, &ph); }
+static void begin(const char *n) { what = n; g.n = 0; gs_hello(&g, W, H); }
+static void near4(int x, int y, const float *want, float tol) {
+    const uint8_t *p = px + (y * pw + x) * 4; checks++;
+    for (int i = 0; i < 3; i++) if (fabsf(p[i] - want[i] * 255) > tol) {
+        if (fails++ < 25) printf("FAIL %s at %d,%d: got %d %d %d want %.1f %.1f %.1f\n", what, x, y, p[0], p[1], p[2], want[0] * 255, want[1] * 255, want[2] * 255);
+        return; }
+}
+static void want(int x, int y, uint32_t rgb, float tol) { float f[3] = { (rgb >> 16 & 255) / 255.0f, (rgb >> 8 & 255) / 255.0f, (rgb & 255) / 255.0f }; near4(x, y, f, tol); }
+static void ok(bool c, const char *m) { checks++; if (!c && fails++ < 25) printf("FAIL %s: %s\n", what, m); }
+#define V_ALL (GS_V_COLOR | GS_V_OOW | GS_V_OOZ | GS_V_STF)
+static void vert(float x, float y, uint32_t c, float oow, float ooz, float s, float t) {
+    gs_w(&g, (uint32_t)GS_XY(x, y)); gs_w(&g, c); gs_w(&g, gs_f(oow)); gs_w(&g, gs_f(ooz)); gs_w(&g, gs_f(s * oow)); gs_w(&g, gs_f(t * oow)); }
+static void rect(float x0, float y0, float x1, float y1, uint32_t c, float oow, float ooz, float s1, float t1) {
+    gs_cmd(&g, GS_TRIS, V_ALL | GS_P_FAN, 24);
+    vert(x0, y0, c, oow, ooz, 0, 0); vert(x1, y0, c, oow, ooz, s1, 0); vert(x1, y1, c, oow, ooz, s1, t1); vert(x0, y1, c, oow, ooz, 0, t1); }
+static void full(uint32_t c) { rect(0, 0, W, H, c, 1, 0, 256, 256); }
+static float rnd(void) { return (rand() % 256) / 255.0f; }
+static uint32_t pack(const float *c) { return (uint32_t)lrintf(c[3] * 255) << 24 | (uint32_t)lrintf(c[0] * 255) << 16 | (uint32_t)lrintf(c[1] * 255) << 8 | (uint32_t)lrintf(c[2] * 255); }
+static float cl(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+static void tex1(uint32_t addr, int fmt, const void *p, int bytes) { gs_mem(&g, GS_TEXMEM, addr, p, (uint32_t)bytes); gs_state(&g, GS_R_TEXADDR, addr); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(fmt, 8, 8, 3)); gs_state(&g, GS_R_TEXMODE, 0); }
+
+static void t_cover(void) {
+    begin("coverage"); gs_clear(&g, 0xff000040, 0xffff); rect(10, 5, 20, 9, 0xffff8020, 1, 0, 0, 0); grab();
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, x >= 10 && x < 20 && y >= 5 && y < 9 ? 0xff8020 : 0x000040, 0);
+    begin("lower-left origin and clip"); gs_clear(&g, 0xff000040, 0xffff); gs_state(&g, GS_R_MISC, 1 << 4 | 1 << 6);
+    gs_state(&g, GS_R_CLIPMIN, 12 | 6 << 16); gs_state(&g, GS_R_CLIPMAX, 60 | 40 << 16); rect(10, 5, 20, 9, 0xffff8020, 1, 0, 0, 0); grab();
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, x >= 12 && x < 20 && H - 1 - y >= 6 && H - 1 - y < 9 ? 0xff8020 : 0x000040, 0);
+    begin("clear obeys clip and colour mask"); gs_clear(&g, 0xff112233, 0xffff); gs_state(&g, GS_R_CLIPMIN, 8 | 8 << 16); gs_state(&g, GS_R_CLIPMAX, 16 | 16 << 16); gs_clear(&g, 0xffffffff, 0);
+    gs_state(&g, GS_R_MISC, 0); gs_clear(&g, 0xff00ff00, 0); grab();
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, x >= 8 && x < 16 && y >= 8 && y < 16 ? 0xffffff : 0x112233, 0);
+}
+
+static float factor(int f, float local, float oa, float la, float ta, float trgb) {
+    float v = 0; switch (f & 7) { case 1: v = local; break; case 2: v = oa; break; case 3: v = la; break; case 4: v = ta; break; case 5: v = trgb; break; }
+    return f & 8 ? 1 - v : v; }
+static float unit(int fn, float f, float o, float l, float la) {
+    switch (fn) { case 0: return 0; case 1: return l; case 2: return la; case 3: return cl(f * o); case 4: return cl(f * o + l); case 5: return cl(f * o + la); case 6: return cl(f * (o - l));
+    case 7: return cl(f * (o - l) + l); case 8: return cl(f * (o - l) + la); case 9: return cl(l - f * l); case 16: return cl(la - f * l); } return -1; }
+static void t_combine(void) {
+    static const int fns[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16 }, facs[] = { 0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13 };
+    for (int n = 0; n < 1500; n++) {
+        float it[4] = { rnd(), rnd(), rnd(), rnd() }, k[4] = { rnd(), rnd(), rnd(), rnd() }, tx[4];
+        uint16_t t = (uint16_t)rand(); tx[3] = (t >> 12) / 15.0f; tx[0] = (t >> 8 & 15) / 15.0f; tx[1] = (t >> 4 & 15) / 15.0f; tx[2] = (t & 15) / 15.0f;
+        int cf = fns[n % 11], cx = facs[n / 11 % 12], cl_ = rand() % 2, co = rand() % 3, ci = rand() % 4 == 0, af = fns[rand() % 11], ax = facs[rand() % 12], al = rand() % 2, ao = rand() % 3, ai = rand() % 4 == 0, tfn = rand() % 4 ? 1 : 0, tinv = rand() % 4 == 0;
+        static char nm[160]; snprintf(nm, sizeof nm, "combine colour %d/%d/%d/%d/%d alpha %d/%d/%d/%d/%d tex %d/%d", cf, cx, cl_, co, ci, af, ax, al, ao, ai, tfn, tinv); begin(nm);
+        gs_clear(&g, 0xff000000, 0xffff); tex1(0x1000, 0xc, &t, 2);
+        gs_state(&g, GS_R_TEXCOMBINE, (uint32_t)(tfn | tinv << 12 | tfn << 16 | tinv << 28)); gs_state(&g, GS_R_CONSTCOLOR, pack(k));
+        gs_state(&g, GS_R_COLORCOMBINE, gs_combine(cf, cx, cl_, co, ci)); gs_state(&g, GS_R_ALPHACOMBINE, gs_combine(af, ax, al, ao, ai));
+        gs_state(&g, GS_R_BLEND, gs_blend(4, 0, 4, 0)); full(pack(it));
+        // Then show alpha: draw again as colour x src alpha onto the lower half.
+        gs_state(&g, GS_R_CLIPMIN, 0 | 24 << 16); gs_clear(&g, 0xffffffff, 0xffff); gs_state(&g, GS_R_BLEND, gs_blend(0, 1, 4, 0)); full(pack(it)); grab();
+        for (int i = 0; i < 4; i++) { float v = tfn ? tx[i] : 0; tx[i] = tinv ? 1 - v : v; }
+        const float *L = cl_ ? k : it, *O = co == 0 ? it : co == 1 ? tx : k; float la = al ? k[3] : it[3], oa = ao == 0 ? it[3] : ao == 1 ? tx[3] : k[3], out[3], a;
+        for (int i = 0; i < 3; i++) { out[i] = unit(cf, factor(cx, L[i], oa, la, tx[3], tx[i]), O[i], L[i], la); if (ci) out[i] = 1 - out[i]; }
+        a = unit(af, factor(ax, la, oa, la, tx[3], tx[3]), oa, la, la); if (ai) a = 1 - a;
+        near4(30, 10, out, 1.6f); float aaa[3] = { a, a, a }; near4(30, 40, aaa, 1.6f);
+    }
+}
+
+static void t_formats(void) {
+    static uint32_t pal[256], ncc[12]; int y[16], iq[8][3];
+    for (int i = 0; i < 256; i++) pal[i] = (uint32_t)rand() & 0xffffff;
+    for (int i = 0; i < 16; i++) { y[i] = rand() & 255; ncc[i / 4] |= (uint32_t)y[i] << (8 * (i % 4)); }
+    for (int i = 0; i < 8; i++) for (int c = 0; c < 3; c++) { iq[i][c] = rand() % 511 - 255; ncc[4 + i] |= (uint32_t)(iq[i][c] & 0x1ff) << (18 - 9 * c); }
+    static const int fmts[] = { 0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14 };
+    for (int n = 0; n < 390; n++) {
+        int f = fmts[n % 13]; uint16_t v = (uint16_t)rand(); float c[4]; int lo = v & 255; static char nm[60]; snprintf(nm, sizeof nm, "texture format %d value %04x", f, v); begin(nm);
+        gs_cmd(&g, GS_PALETTE, 0, 256); memcpy(gs_room(&g, 256), pal, 1024); gs_cmd(&g, GS_NCC, 0, 12); memcpy(gs_room(&g, 12), ncc, 48);
+        c[3] = f < 8 ? 1 : (v >> 8) / 255.0f;
+        switch (f & 7) { case 0: c[0] = (lo >> 5) / 7.0f; c[1] = (lo >> 2 & 7) / 7.0f; c[2] = (lo & 3) / 3.0f; break;
+        case 1: for (int i = 0; i < 3; i++) c[i] = cl((y[lo >> 4] + iq[lo >> 2 & 3][i] + iq[4 + (lo & 3)][i]) / 255.0f); break; }
+        if (f == 2) c[0] = c[1] = c[2] = c[3] = lo / 255.0f;
+        if (f == 3 || f == 13) c[0] = c[1] = c[2] = lo / 255.0f;
+        if (f == 4) { c[0] = c[1] = c[2] = (lo & 15) / 15.0f; c[3] = (lo >> 4) / 15.0f; }
+        if (f == 5 || f == 14) for (int i = 0; i < 3; i++) c[i] = (pal[lo] >> (16 - 8 * i) & 255) / 255.0f;
+        if (f == 10) { c[0] = (v >> 11) / 31.0f; c[1] = (v >> 5 & 63) / 63.0f; c[2] = (v & 31) / 31.0f; c[3] = 1; }
+        if (f == 11) { c[0] = (v >> 10 & 31) / 31.0f; c[1] = (v >> 5 & 31) / 31.0f; c[2] = (v & 31) / 31.0f; c[3] = (float)(v >> 15); }
+        if (f == 12) { c[0] = (v >> 8 & 15) / 15.0f; c[1] = (v >> 4 & 15) / 15.0f; c[2] = (v & 15) / 15.0f; c[3] = (v >> 12) / 15.0f; }
+        gs_clear(&g, 0xffffffff, 0xffff); tex1(0x1000, f, &v, 2);
+        gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_state(&g, GS_R_ALPHACOMBINE, gs_combine(3, 8, 0, 1, 0)); full(0xffffffff);
+        gs_state(&g, GS_R_CLIPMIN, 24 << 16); gs_clear(&g, 0xffffffff, 0xffff); gs_state(&g, GS_R_BLEND, gs_blend(0, 1, 4, 0)); full(0xffffffff); grab();
+        near4(30, 10, c, 1.6f); float a[3] = { c[3], c[3], c[3] }; near4(30, 40, a, 1.6f);
+    }
+}
+
+static void t_perspective(void) {                    // s,t and colour against hand interpolation
+    begin("perspective"); static uint8_t t[256 * 256]; for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) t[y * 256 + x] = (uint8_t)x;
+    gs_mem(&g, GS_TEXMEM, 0x10000, t, sizeof t); gs_state(&g, GS_R_TEXADDR, 0x10000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(3, 0, 0, 3));
+    gs_state(&g, GS_R_TEXMODE, 2 | 3 << 2); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff);
+    float w0 = 1, w1 = 0.1f; gs_cmd(&g, GS_TRIS, V_ALL | GS_P_FAN, 24); vert(0, 0, ~0u, w0, 0, 0, 0); vert(W, 0, ~0u, w1, 0, 256, 0); vert(W, H, ~0u, w1, 0, 256, 256); vert(0, H, ~0u, w0, 0, 0, 256); grab();
+    for (int x = 1; x < W - 1; x++) { float k = (x + 0.5f) / W, s = k * 256 * w1 / (w0 + (w1 - w0) * k); float c = (s - 0.5f) / 255; float f[3] = { c, c, c }; near4(x, 20, f, 1.5f); }
+    begin("packed st matches float st"); gs_mem(&g, GS_TEXMEM, 0x10000, t, sizeof t); gs_state(&g, GS_R_TEXADDR, 0x10000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(3, 0, 0, 3));
+    gs_state(&g, GS_R_TEXMODE, 2 | 3 << 2); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff);
+    gs_cmd(&g, GS_TRIS, GS_V_OOW | GS_V_ST16 | GS_P_STRIP, 12); static const int c[4][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
+    for (int i = 0; i < 4; i++) { gs_w(&g, (uint32_t)GS_XY(c[i][0] * W, c[i][1] * H)); gs_w(&g, gs_f(c[i][0] ? w1 : w0)); gs_w(&g, (uint32_t)(c[i][0] * 4096) | (uint32_t)(c[i][1] * 4096) << 16); } grab();
+    for (int x = 1; x < W - 1; x++) { float k = (x + 0.5f) / W, s = k * 256 * w1 / (w0 + (w1 - w0) * k); float v = (s - 0.5f) / 255; float f[3] = { v, v, v }; near4(x, 20, f, 1.5f); }
+    begin("colour is linear on screen"); gs_clear(&g, 0, 0xffff); gs_cmd(&g, GS_TRIS, V_ALL | GS_P_FAN, 24); vert(0, 0, 0xff000000, w0, 0, 0, 0); vert(W, 0, ~0u, w1, 0, 0, 0); vert(W, H, ~0u, w1, 0, 0, 0); vert(0, H, 0xff000000, w0, 0, 0, 0); grab();
+    for (int x = 0; x < W; x++) { float v = (x + 0.5f) / W; float f[3] = { v, v, v }; near4(x, 30, f, 1.5f); }
+}
+
+static void t_aspect_mips(void) {
+    for (int a = 0; a < 7; a++) {                    // a left/right and top/bottom marked texture in every shape
+        static uint16_t t[256 * 256]; static char nm[40]; snprintf(nm, sizeof nm, "aspect %d", a); begin(nm); int w = a > 3 ? 64 >> (a - 3) : 64, h = a < 3 ? 64 >> (3 - a) : 64;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) t[y * w + x] = (uint16_t)((x < w / 2 ? 31 << 11 : 0) | (y < h / 2 ? 31 : 0) | 32 << 5);
+        gs_mem(&g, GS_TEXMEM, 0, t, (uint32_t)(w * h * 2)); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 2, 2, a)); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff);
+        rect(0, 0, W, H, ~0u, 1, 0, a > 3 ? (float)(256 >> (a - 3)) : 256, a < 3 ? (float)(256 >> (3 - a)) : 256); grab();
+        want(5, 5, 0xff82ff, 1); want(60, 5, 0x0082ff, 1); want(5, 43, 0xff8200, 1); want(60, 43, 0x008200, 1);
+    }
+    static const uint8_t lev[9] = { 10, 40, 70, 100, 130, 160, 190, 220, 250 }; static uint8_t t[90000]; uint32_t n = 0;
+    for (int l = 0; l < 9; l++) { int s = 256 >> l, b = (s * s + 3) & ~3; memset(t + n, lev[l], (size_t)b); n += (uint32_t)b; }
+    for (int l = 0; l < 6; l++) {                    // draw at 1:1 for level l
+        static char nm[40]; snprintf(nm, sizeof nm, "mip level %d", l); begin(nm); gs_mem(&g, GS_TEXMEM, 0x20000, t, n); gs_state(&g, GS_R_TEXADDR, 0x20000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(3, 8, 0, 3));
+        gs_state(&g, GS_R_TEXMODE, 1 << 4); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff); float k = (float)(1 << l); rect(0, 0, W, H, ~0u, 1, 0, W * k, H * k); grab(); want(20, 20, lev[l] * 0x10101u, 0);
+        gs_state(&g, GS_R_TEXMODE, 1 << 4 | 4u << 16); rect(0, 0, W, H, ~0u, 1, 0, W * k, H * k); grab(); want(20, 20, lev[l + 1] * 0x10101u, 0);
+    }
+}
+
+static void t_tests(void) {
+    for (int f = 0; f < 8; f++) for (int d = -1; d <= 1; d++) {
+        bool pass = f == 7 || (f & 1 && d < 0) || (f & 2 && d == 0) || (f & 4 && d > 0); static char nm[60];
+        snprintf(nm, sizeof nm, "alpha test %d %+d", f, d); begin(nm); gs_clear(&g, 0xff0000ff, 0xffff); gs_state(&g, GS_R_ALPHATEST, (uint32_t)f | 100u << 8); full((uint32_t)(100 + d) << 24 | 0xff0000); grab(); want(9, 9, pass ? 0xff0000 : 0x0000ff, 0);
+        snprintf(nm, sizeof nm, "z test %d %+d", f, d); begin(nm); gs_state(&g, GS_R_DEPTH, gs_depth(1, 7, 1, 0)); gs_clear(&g, 0xff0000ff, 0); rect(0, 0, W, H, 0xff0000ff, 1, 5000, 0, 0); gs_state(&g, GS_R_DEPTH, gs_depth(1, f, 1, 0)); rect(0, 0, W, H, 0xffff0000, 1, 5000.0f + d, 0, 0); grab(); want(9, 9, pass ? 0xff0000 : 0x0000ff, 0);
+        snprintf(nm, sizeof nm, "z bias %d %+d", f, d); begin(nm); gs_state(&g, GS_R_DEPTH, gs_depth(1, 7, 1, 0)); gs_clear(&g, 0xff0000ff, 0); rect(0, 0, W, H, 0xff0000ff, 1, 5000, 0, 0); gs_state(&g, GS_R_DEPTH, gs_depth(1, f, 1, d)); rect(0, 0, W, H, 0xffff0000, 1, 5000, 0, 0); grab(); want(9, 9, pass ? 0xff0000 : 0x0000ff, 0);
+        for (float w = 1.5f; w < 9000; w *= 7) { snprintf(nm, sizeof nm, "w test %d %+d at w=%g", f, d, w); begin(nm); gs_state(&g, GS_R_DEPTH, gs_depth(2, 7, 1, 0)); gs_clear(&g, 0xff0000ff, 0xffff); rect(0, 0, W, H, 0xff0000ff, 1 / w, 0, 0, 0); gs_state(&g, GS_R_DEPTH, gs_depth(2, f, 1, 0));
+            rect(0, 0, W, H, 0xffff0000, 1 / (w * (1 + d * 0.003f)), 0, 0, 0); grab(); want(9, 9, pass ? 0xff0000 : 0x0000ff, 0); }
+        snprintf(nm, sizeof nm, "w bias %d %+d", f, d); begin(nm); gs_state(&g, GS_R_DEPTH, gs_depth(2, 7, 1, 0)); gs_clear(&g, 0xff0000ff, 0xffff); rect(0, 0, W, H, 0xff0000ff, 1 / 50.0f, 0, 0, 0); gs_state(&g, GS_R_DEPTH, gs_depth(2, f, 1, d * 8)); rect(0, 0, W, H, 0xffff0000, 1 / 50.0f, 0, 0, 0); grab(); want(9, 9, pass ? 0xff0000 : 0x0000ff, 0);
+    }
+    begin("w clear value"); gs_state(&g, GS_R_DEPTH, gs_depth(2, 1, 1, 0)); gs_clear(&g, 0xff0000ff, 5 << 12 | 0x800); rect(0, 0, 32, H, 0xffff0000, 1 / 47.0f, 0, 0, 0); rect(32, 0, W, H, 0xffff0000, 1 / 49.0f, 0, 0, 0); grab(); want(9, 9, 0xff0000, 0); want(50, 9, 0x0000ff, 0); // 0x5800 is w = 48
+    begin("depth mask off"); gs_state(&g, GS_R_DEPTH, gs_depth(2, 1, 0, 0)); gs_clear(&g, 0xff0000ff, 0); rect(0, 0, W, H, 0xffff0000, 0.5f, 0, 0, 0); rect(0, 0, W, H, 0xff00ff00, 0.1f, 0, 0, 0); grab(); want(9, 9, 0x00ff00, 0);
+    for (int c = 0; c < 3; c++) {                    // counter-clockwise with y up is positive
+        static char nm[40]; snprintf(nm, sizeof nm, "cull %d", c); begin(nm); gs_clear(&g, 0xff0000ff, 0xffff); gs_state(&g, GS_R_MISC, (uint32_t)c | 1 << 4);
+        gs_cmd(&g, GS_TRIS, GS_V_COLOR, 12); static const int v[6][2] = { { 0, 0 }, { 30, 0 }, { 0, 40 }, { 34, 0 }, { 34, 40 }, { 64, 0 } }; for (int i = 0; i < 6; i++) { gs_w(&g, (uint32_t)GS_XY(v[i][0], v[i][1])); gs_w(&g, 0xffff0000); } grab();
+        want(5, 5, c == 2 ? 0x0000ff : 0xff0000, 0); want(38, 5, c == 1 ? 0x0000ff : 0xff0000, 0);
+        snprintf(nm, sizeof nm, "cull %d on a strip", c); begin(nm); gs_clear(&g, 0xff0000ff, 0xffff); gs_state(&g, GS_R_MISC, (uint32_t)c | 1 << 4);
+        gs_cmd(&g, GS_TRIS, GS_V_COLOR | GS_P_STRIP, 12); for (int i = 0; i < 6; i++) { gs_w(&g, (uint32_t)GS_XY(i / 2 * 32, i & 1 ? 0 : 48)); gs_w(&g, 0xffff0000); } grab();
+        for (int x = 2; x < 64; x += 6) { want(x, 6, c == 2 ? 0x0000ff : 0xff0000, 0); want(x, 40, c == 2 ? 0x0000ff : 0xff0000, 0); }
+    }
+    begin("chroma key"); uint16_t t[2] = { 0xf81f, 0xf81e }; gs_mem(&g, GS_TEXMEM, 0, t, 4); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 7, 7, 2)); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_state(&g, GS_R_CHROMA, 1u << 24 | 0xff00ff); gs_clear(&g, 0xff00ff00, 0xffff); rect(0, 0, W, H, ~0u, 1, 0, 256, 128); grab(); want(10, 10, 0x00ff00, 0); want(50, 10, 0xff00f7, 0);
+}
+
+static void t_blend(void) {
+    static const int s[] = { 0, 1, 2, 3, 4, 5, 6, 7, 15 }, d[] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+    for (int i = 0; i < 9; i++) for (int j = 0; j < 8; j++) for (int n = 0; n < 3; n++) {
+        float a[4] = { rnd(), rnd(), rnd(), rnd() }, b[4] = { rnd(), rnd(), rnd(), rnd() }, o[3]; static char nm[40]; snprintf(nm, sizeof nm, "blend %d,%d", s[i], d[j]); begin(nm);
+        gs_state(&g, GS_R_MISC, 3 << 4); gs_clear(&g, pack(b), 0xffff); gs_state(&g, GS_R_BLEND, gs_blend(s[i], d[j], 4, 0)); full(pack(a)); grab();
+        for (int c = 0; c < 3; c++) { float sf[8] = { 0, a[3], b[c], b[3], 1, 1 - a[3], 1 - b[c], 1 - b[3] }, df[8] = { 0, a[3], a[c], b[3], 1, 1 - a[3], 1 - a[c], 1 - b[3] };
+            o[c] = cl(a[c] * (s[i] == 15 ? fminf(a[3], 1 - b[3]) : sf[s[i]]) + b[c] * df[d[j]]); } near4(9, 9, o, 1.6f); }
+    begin("frame alpha reads as 1 unless written"); gs_clear(&g, 0x00204060, 0xffff); gs_state(&g, GS_R_BLEND, gs_blend(0, 3, 0, 4)); full(~0u); grab(); want(9, 9, 0x204060, 1);
+}
+
+static void t_fog(void) {
+    uint8_t tab[64]; for (int i = 0; i < 64; i++) tab[i] = (uint8_t)(i * 4 + (i & 1) * 3); float col[3] = { 0.8f, 0.4f, 0.2f }, fc[3] = { 0.2f, 0.6f, 1.0f }; float cc[4] = { 0.8f, 0.4f, 0.2f, 0.25f }, fcc[4] = { 0.2f, 0.6f, 1.0f, 1 };
+    for (int m = 0; m < 4; m++) for (float w = 1; w < 40000; w *= 1.37f) {
+        // independently: find the two table entries whose w values surround this one, and interpolate in 1/w
+        float f = tab[63] / 255.0f; for (int i = 0; i < 63; i++) { float a = powf(2, 3 + (float)(i / 4)) / (float)(8 - i % 4), b = powf(2, 3 + (float)((i + 1) / 4)) / (float)(8 - (i + 1) % 4); if (w >= a && w < b) { float k = (1 / a - 1 / w) / (1 / a - 1 / b); f = (tab[i] + (tab[i + 1] - tab[i]) * k) / 255.0f; } }
+        static char nm[60]; snprintf(nm, sizeof nm, "table fog mode %d w=%g", m, w); begin(nm); gs_cmd(&g, GS_FOGTABLE, 0, 16); memcpy(gs_room(&g, 16), tab, 64); gs_state(&g, GS_R_FOGMODE, 2u | (uint32_t)m << 8); gs_state(&g, GS_R_FOGCOLOR, pack(fcc)); gs_clear(&g, 0, 0xffff); rect(0, 0, W, H, pack(cc), 1 / w, 0, 0, 0); grab();
+        float o[3]; for (int i = 0; i < 3; i++) o[i] = (m & 1 ? 0 : col[i] * (1 - f)) + (m & 2 ? 0 : fc[i] * f); near4(9, 9, o, 2.2f); }
+    begin("fog from vertex alpha"); gs_state(&g, GS_R_FOGMODE, 1); gs_state(&g, GS_R_FOGCOLOR, pack(fcc)); gs_clear(&g, 0, 0xffff); full(pack(cc)); grab(); float o[3]; for (int i = 0; i < 3; i++) o[i] = col[i] * 0.75f + fc[i] * 0.25f; near4(9, 9, o, 1.6f);
+}
+
+static void t_memory(void) {
+    begin("texture changed after use"); uint16_t t = 0xf800; tex1(0x3000, 10, &t, 2); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff); rect(0, 0, 32, H, ~0u, 1, 0, 0, 0); t = 0x07e0; gs_mem(&g, GS_TEXMEM, 0x3000, &t, 2); rect(32, 0, W, H, ~0u, 1, 0, 0, 0); grab(); want(9, 9, 0xff0000, 0); want(50, 9, 0x00ff00, 0);
+    begin("palette changed after use"); uint32_t p[256] = { 0 }; p[7] = 0x123456; gs_cmd(&g, GS_PALETTE, 0, 256); memcpy(gs_room(&g, 256), p, 1024); uint8_t v = 7; tex1(0x3000, 5, &v, 1); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff); rect(0, 0, 32, H, ~0u, 1, 0, 0, 0); p[7] = 0x654321; gs_cmd(&g, GS_PALETTE, 0, 256); memcpy(gs_room(&g, 256), p, 1024); rect(32, 0, W, H, ~0u, 1, 0, 0, 0); grab(); want(9, 9, 0x123456, 0); want(50, 9, 0x654321, 0);
+    begin("2,000 textures in one frame"); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 8, 8, 3)); for (uint32_t i = 0; i < 2000; i++) { uint16_t c = (uint16_t)(i * 29 + 1); gs_mem(&g, GS_TEXMEM, i * 1024, &c, 2); }
+    for (int pass = 0; pass < 2; pass++) { for (uint32_t i = 0; i < 2000; i++) { gs_state(&g, GS_R_TEXADDR, i * 1024); float x = (float)(i % 64), y = (float)(i / 64); rect(x, y, x + 1, y + 1, ~0u, 1, 0, 0, 0); } grab(); for (int i = 0; i < 2000; i++) { uint16_t c = (uint16_t)(i * 29 + 1); float f[3] = { (c >> 11) / 31.0f, (c >> 5 & 63) / 63.0f, (c & 31) / 31.0f }; near4(i % 64, i / 64, f, 1); } }
+}
+
+static void t_lfb(unsigned fbo) {
+    begin("LFB write"); gs_clear(&g, 0xff000040, 0xffff); uint16_t px3[3 * 2] = { 0xf800, 0x07e0, 0x001f, 0xffff, 0x0000, 0xf81f }; gs_cmd(&g, GS_LFB, 0, 3 + 4); gs_w(&g, 5 | 7 << 16); gs_w(&g, 3 | 2 << 16); gs_w(&g, 0); for (int j = 0; j < 2; j++) { gs_w(&g, px3[j * 3] | (uint32_t)px3[j * 3 + 1] << 16); gs_w(&g, px3[j * 3 + 2]); }
+    grab(); static const uint32_t e[6] = { 0xff0000, 0x00ff00, 0x0000ff, 0xffffff, 0, 0xff00ff }; for (int i = 0; i < 6; i++) want(5 + i % 3, 7 + i / 3, e[i], 0); want(4, 7, 0x40, 0); want(8, 7, 0x40, 0); want(5, 9, 0x40, 0);
+    begin("LFB write to the front, shown at once"); gs_clear(&g, 0xff000000, 0xffff); gs_swap(&g, 0); gs_cmd(&g, GS_LFB, 3, 4); gs_w(&g, 0); gs_w(&g, 1 | 1 << 16); gs_w(&g, 0); gs_w(&g, 0xffff); run(); render_read_front(px, &pw, &ph); want(0, 0, 0xffffff, 0); want(1, 0, 0, 0);
+    begin("output: right way up, 4:3, gamma"); gs_cmd(&g, GS_GAMMA, 0, 1); gs_w(&g, gs_f(2.0f)); gs_clear(&g, 0xff404040, 0xffff); rect(0, 0, 32, 24, 0xffff0000, 1, 0, 0, 0); grab();
+    static uint8_t o[320 * 120 * 4]; glBindFramebuffer(GL_FRAMEBUFFER, fbo); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); // GL order: the first row is the bottom one
+    #define O(x, y) (o + ((119 - (y)) * 320 + (x)) * 4)
+    ok(O(100, 20)[0] == 255 && O(100, 20)[1] == 0, "top left is red"); ok(O(200, 20)[1] == 128, "gamma 2 takes 0x40 to 0x80"); ok(O(100, 100)[1] == 128, "bottom left is grey"); ok(O(40, 60)[1] == 0 && O(290, 60)[1] == 0, "black bars"); ok(O(82, 60)[1] || O(82, 30)[0], "picture starts at 80");
+}
+
+static uint32_t crc(void) { uint32_t h = 2166136261u; for (int i = 0; i < pw * ph * 4; i++) h = (h ^ px[i]) * 16777619u; return h; }
+static void t_stream(void) {
+    what = "stream split anywhere"; gs_t s = { 0 }; demo_setup(&s); for (int f = 0; f < 3; f++) demo_frame(&s, f * 40);
+    render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); uint32_t a = crc();
+    for (int n = 0; n < 6; n++) { srand((unsigned)n); render_reset(); for (size_t i = 0; i < s.n; ) { size_t k = 1 + (size_t)(rand() % (n ? 400 : 2)); if (k > s.n - i) k = s.n - i; uint32_t *c = malloc(k * 4); memcpy(c, s.d + i, k * 4); render_feed(c, k); free(c); i += k; } render_read_front(px, &pw, &ph); ok(crc() == a, "the picture differs"); }
+    what = "reset part-way through a command"; render_feed(s.d, s.n / 2 + 3); render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); ok(crc() == a, "the picture differs");
+    what = "damaged streams"; uint32_t bad = rstats.bad; for (int n = 0; n < 300; n++) { srand((unsigned)n + 100); gs_t c = { 0 }; gs_hello(&c, 640, 480); size_t len = 20000, at = (size_t)rand() % (s.n - len); uint32_t *d = gs_room(&c, len); memcpy(d, s.d + at, len * 4); for (int k = 0; k < 40; k++) d[(size_t)rand() % len] ^= 1u << (rand() % 32);
+        for (int k = 0; k < 60; k++) { size_t q = (size_t)rand() % (len - 40); d[q] = (uint32_t)GS_HDR(rand() % 13, rand() & 255, rand() % 40); } render_reset(); render_feed(c.d, c.n); free(c.d); } ok(rstats.bad > bad, "some commands should be refused"); while (glGetError()) { }
+    render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); what = "after damaged streams"; ok(crc() == a, "the picture differs"); free(s.d);
+}
+
+int main(void) {
+    unsigned fbo; setvbuf(stdout, NULL, _IONBF, 0);
+    if (!offscreen_open(320, 120, &fbo) || !render_init(320, 120, fbo, NULL)) return 2;
+    t_cover(); t_combine(); t_formats(); t_perspective(); t_aspect_mips(); t_tests(); t_blend(); t_fog(); t_memory(); t_lfb(fbo);
+    what = "GL"; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
+    t_stream();
+    printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);
+    return fails != 0;
+}

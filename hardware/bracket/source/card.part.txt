@@ -1,0 +1,31 @@
+partdown 3
+part "Glide ISA card" {
+  // rough: the board is exact, and its chips are plain blocks
+  material "FR4" (density: 1850 kg/m3)
+  color "#2f6b4a"
+  bought
+  designation "Glide ISA card, rev A"
+  sketch plan on xz {
+    board = polygon([[-0.85 mm, 3.94 mm], [-23.57 mm, 3.94 mm], [-23.57 mm, -2.8 mm], [-24.58 mm, -3.81 mm], [-103.58 mm, -3.81 mm], [-104.59 mm, -2.8 mm], [-104.59 mm, 3.94 mm], [-109.93 mm, 3.94 mm], [-109.93 mm, -2.8 mm], [-110.94 mm, -3.81 mm], [-156.92 mm, -3.81 mm], [-157.93 mm, -2.8 mm], [-157.93 mm, 75.5 mm], [-156.93 mm, 76.5 mm], [-1.85 mm, 76.5 mm], [-0.85 mm, 75.5 mm]]) - repeat(circle(d: 2.75 mm), at: [[-4.35 mm, 13.5 mm], [-4.35 mm, 71.5 mm], [-27.35 mm, 13.5 mm], [-27.35 mm, 71.5 mm]])
+  }
+  board = extrude(plan, 1.6 mm)
+  sketch chips_plan on xz(1.6 mm) {
+    mcu = rect(10 mm, 10 mm, center: [-73.98 mm, 42 mm])
+    low_buffer = rect(6.5 mm, 4.4 mm, center: [-42.78 mm, 17 mm])
+    high_buffer = rect(6.5 mm, 4.4 mm, center: [-141.98 mm, 15.5 mm])
+    control_buffer = rect(6.5 mm, 4.4 mm, center: [-98.48 mm, 15.5 mm])
+    decoder = rect(9.9 mm, 3.9 mm, center: [-82.48 mm, 14.5 mm])
+    regulator = rect(3.5 mm, 6.5 mm, center: [-41.98 mm, 34 mm])
+  }
+  chip_blocks = extrude(chips_plan, 1.2 mm)
+  color chip_blocks "#2b2d31"
+  let front = [[-25.98 mm, 0], [-28.52 mm, 0], [-31.06 mm, 0], [-33.6 mm, 0], [-36.14 mm, 0], [-38.68 mm, 0], [-41.22 mm, 0], [-43.76 mm, 0], [-46.3 mm, 0], [-48.84 mm, 0], [-51.38 mm, 0], [-53.92 mm, 0], [-56.46 mm, 0], [-59.0 mm, 0], [-61.54 mm, 0], [-64.08 mm, 0], [-66.62 mm, 0], [-69.16 mm, 0], [-71.7 mm, 0], [-74.24 mm, 0], [-76.78 mm, 0], [-79.32 mm, 0], [-81.86 mm, 0], [-84.4 mm, 0], [-86.94 mm, 0], [-89.48 mm, 0], [-92.02 mm, 0], [-94.56 mm, 0], [-97.1 mm, 0], [-99.64 mm, 0], [-102.18 mm, 0]]
+  let rear = [[-112.34 mm, 0], [-114.88 mm, 0], [-117.42 mm, 0], [-119.96 mm, 0], [-122.5 mm, 0], [-125.04 mm, 0], [-127.58 mm, 0], [-130.12 mm, 0], [-132.66 mm, 0], [-135.2 mm, 0], [-137.74 mm, 0], [-140.28 mm, 0], [-142.82 mm, 0], [-145.36 mm, 0], [-147.9 mm, 0], [-150.44 mm, 0], [-152.98 mm, 0], [-155.52 mm, 0]]
+  sketch contacts_plan on xz(1.6 mm) {
+    a = repeat(rect(1.6 mm, 6.5 mm), at: front)
+    c = repeat(rect(1.6 mm, 6.5 mm), at: rear)
+  }
+  contacts = extrude(contacts_plan, 0.05 mm)
+  color contacts "#d8b45a"
+  frame zero = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

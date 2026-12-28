@@ -1,0 +1,62 @@
+/* Shared between the driver's own files. */
+#ifndef DRV_H
+#define DRV_H
+#include "glide2x.h"
+#include "glide_stream.h"
+#include "hw.h"
+
+#define DRIVER_VERSION "Glide ISA 0.1"
+#define MAX_W 1024
+#define MAX_H 768
+
+/* Everything grGlideGetState has to bring back. Must fit GrState. */
+typedef struct {
+    u32 reg[GS_REGS];
+    float delta0[3];
+    int delta0_on, color_format, hints, ncc_sel, mm_current, lfb_format;
+    float lod_bias;
+} state_t;
+
+typedef struct {
+    int found, open, w, h;
+    state_t s;
+    u32 dirty;                 /* registers that may differ from the Pi's */
+    u32 need;                  /* GS_V_* attributes the current state uses */
+    u32 tris_in, tris_out;
+    u32 frames;
+} drv_t;
+extern drv_t drv;
+
+/* stream.c: commands into the staging buffer and out of the port */
+u32 *cmd_begin(int op, int flags, u32 len);          /* room for a whole small command */
+void cmd_bulk(int op, int flags, const u32 *head, u32 nhead, u32 ndata); /* the data follows with out_data */
+void out_data(const void *p, u32 dwords);
+void out_flush(void);
+void stream_start(void);
+void sent_all(void);                                  /* the Pi knows nothing: send every register */
+int  stream_dead(void);
+int  stream_busy(void);
+u32  stream_sent(void);
+u32  swaps_waiting(void);
+void swap_sent(void);
+void wait_idle(void);
+
+/* draw.c */
+void prim_close(void);
+void state_flush(void);
+void set_reg(int r, u32 v);
+void state_changed(void);                             /* after replacing drv.s */
+u32  to_argb(u32 c);
+
+/* tex.c, lfb.c, gu.c */
+void tex_reset(void);
+void tex_flush(void);                                 /* palette or NCC table, if the texture uses one */
+u32  tex_level_offset(int large, int lod, int aspect, int format);
+u32  tex_mem(int small_lod, int large, int aspect, int format, u32 even_odd);
+void tex_set_ncc(const u32 *packed);
+void lfb_reset(void);
+void lfb_push(void);
+void gutex_reset(void);
+
+typedef union { u32 u; float f; } bits_t;
+#endif

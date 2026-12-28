@@ -1,0 +1,14 @@
+partdown 3
+part "M2.5 screw" {
+  material "304 stainless"
+  bought
+  designation "ISO 7045 M2.5 x 8"
+  color "#b9bdc3"
+  sketch head_plan on xz { head = circle(d: 5 mm) }
+  head = extrude(head_plan, 2 mm)
+  sketch shank_plan on xz { shank = circle(d: 2.5 mm) }
+  shank = extrude(shank_plan, 8 mm, down: true)
+  sketch drive_plan on xz(2 mm) { cross = rect(2.6 mm, 0.7 mm) + rect(0.7 mm, 2.6 mm) }
+  drive = cut(drive_plan, depth: 1.1 mm)
+  frame zero = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

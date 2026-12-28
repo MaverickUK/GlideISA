@@ -1,0 +1,59 @@
+; ISA bus programs. All GPIOs 0-31 are visible as "pins" (IN base 0).
+; "wait gpio" numbers: IOR# = 21, IOW# = 22. JMP pin = SEL# (24).
+.pio_version 1
+
+; Command stream: writes with SA4 = 0. Two 16-bit writes make one FIFO word.
+.program isa_data
+.wrap_target
+again:
+    wait 1 gpio 22          ; previous strobe is over
+    wait 0 gpio 22          ; IOW# falls
+    jmp pin again            ; SEL# high: another card's cycle
+    mov osr, pins
+    out null, 20            ; drop D0-15 and SA0-3
+    out x, 1                ; SA4
+    jmp x-- again            ; register write: isa_regs takes it
+    wait 1 gpio 22          ; latch as IOW# rises, when data must be valid
+    in pins, 16             ; autopush at 32
+.wrap
+
+; Register writes: SA4 = 1. Pushes the whole pin snapshot (data and address).
+.program isa_regs
+.wrap_target
+again:
+    wait 1 gpio 22
+    wait 0 gpio 22
+    jmp pin again
+    mov osr, pins
+    out null, 20
+    out x, 1
+    jmp !x again
+    wait 1 gpio 22
+    in pins, 32
+.wrap
+
+; Register reads. The CPU keeps eight 16-bit values in the RX FIFO storage and
+; this program picks one by SA1-SA3, so the reply time is fixed.
+.program isa_read
+.fifo txget
+.side_set 1 opt             ; WAIT
+.wrap_target
+again:
+    wait 1 gpio 21
+    wait 0 gpio 21          ; IOR# falls
+    jmp pin again
+    mov osr, pins   side 1  ; hold IOCHRDY low
+    out null, 17            ; drop D0-15 and SA0
+    out x, 1                ; SA1: which half
+    out y, 2                ; SA2-3: which word
+    mov osr, rxfifo[y]
+    jmp !x low
+    out null, 16
+low:
+    out pins, 16
+    mov osr, ~null
+    out pindirs, 16
+    mov osr, null   [3]     ; data settles through the buffer
+    wait 1 gpio 21  side 0  ; release IOCHRDY, wait for the end of the cycle
+    out pindirs, 16
+.wrap

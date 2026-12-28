@@ -1,0 +1,15 @@
+[Unit]
+Description=Glide card renderer
+DefaultDependencies=no
+After=systemd-udevd.service systemd-udev-trigger.service local-fs.target
+Conflicts=getty@tty1.service shutdown.target
+Before=shutdown.target
+
+[Service]
+ExecStart=/usr/local/bin/glide_pi --card
+Restart=always
+RestartSec=1
+Nice=-10
+
+[Install]
+WantedBy=sysinit.target

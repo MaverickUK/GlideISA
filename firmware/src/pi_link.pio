@@ -1,0 +1,9 @@
+; Card to Pi: 8-bit bus on GPIO32-39, stepped by the Pi's SOE# (GPIO40).
+; Runs in a PIO block with GPIO base 16.
+.pio_version 1
+.program pi_tx
+.wrap_target
+    out pins, 8             ; next byte is ready before the Pi asks for it
+    wait 0 gpio 40
+    wait 1 gpio 40          ; the Pi has sampled it
+.wrap

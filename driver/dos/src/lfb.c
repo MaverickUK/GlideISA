@@ -1,0 +1,160 @@
+/* Direct drawing. Games get a pointer to memory in the PC, filled with a colour nobody uses. On unlock,
+ * whatever is no longer that colour was drawn by the game, and only those parts go to the card.
+ * The card has no way back, so reads see black. */
+#include "drv.h"
+
+#define STRIDE16 2048u              /* as on the real board */
+#define KEY16 0xF81Eu
+#define KEY32 0xF81EF81Eu
+#define TILE_W 16
+#define TILE_H 8
+#define KEYED 4                     /* GS_LFB flag */
+
+static u8 *mem; static u32 mem_size;
+static int clean;                   /* bytes per pixel the memory is ready for, 0 = refill */
+static struct { int on, buffer, mode, origin, pipeline; } wr, rd;
+
+static void fill(u32 *p, u32 n, u32 v) { while (n--) *p++ = v; }
+static int bpp(int mode) { return mode < LFB_888 || mode == LFB_ZA16 ? 2 : 4; }
+static u32 stride_of(int mode) { return bpp(mode) == 2 ? STRIDE16 : STRIDE16 * 2; }
+static u32 swap_rb(u32 c) { return (c & 0xff00ff00u) | (c >> 16 & 0xff) | (c & 0xff) << 16; }
+
+static int need(u32 bytes) {
+    if (mem_size >= bytes) return 1;
+    mem = (u8 *)hw_alloc(bytes); mem_size = mem ? bytes : 0; clean = 0;
+    return mem != NULL;
+}
+void lfb_reset(void) { wr.on = rd.on = 0; clean = 0; }
+
+/* A pixel the pixel pipeline would throw away. */
+static int dropped(u32 c565, int opaque) {
+    const u32 *r = drv.s.reg;
+    u32 fn = r[GS_R_ALPHATEST] & 7;
+    if (!opaque && (fn == 4 || fn == 5 || fn == 6)) return 1;
+    if (r[GS_R_CHROMA] >> 24) { u32 k = r[GS_R_CHROMA]; if (c565 == ((k >> 8 & 0xf800) | (k >> 5 & 0x7e0) | (k >> 3 & 0x1f))) return 1; }
+    return 0;
+}
+
+/* One row to 16-bit pixels in the format the card will be told about. */
+static void convert(u16 *d, const u8 *s, int n, int mode, int pipeline) {
+    int i, bgr = drv.s.lfb_format == 1 || drv.s.lfb_format == 3;
+    for (i = 0; i < n; i++) {
+        u32 v, c; int opaque = 1;
+        if (bpp(mode) == 2) v = ((const u16 *)s)[i]; else v = ((const u32 *)s)[i];
+        if (bpp(mode) == 2 ? v == KEY16 : v == KEY32) { d[i] = KEY16; continue; }
+        if (mode == LFB_888 || mode == LFB_8888) {
+            if (bgr) v = swap_rb(v);
+            c = (v >> 8 & 0xf800) | (v >> 5 & 0x7e0) | (v >> 3 & 0x1f);
+            opaque = mode == LFB_888 || (v >> 24) != 0;
+        } else {
+            v &= 0xffff;                              /* the depth in the upper half is dropped */
+            if (mode == LFB_565 || mode == LFB_565_Z) c = v;
+            else { c = (v << 1 & 0xffc0) | (v >> 4 & 0x20) | (v & 0x1f); opaque = (mode != LFB_1555 && mode != LFB_1555_Z) || (v & 0x8000); }
+            if (bgr) c = (c >> 11) | (c & 0x7e0) | (c & 0x1f) << 11;
+        }
+        if (pipeline && dropped(c, opaque)) c = KEY16;
+        else if (c == KEY16) c = 0xF81F;
+        d[i] = (u16)c;
+    }
+}
+
+static void send_rect(int buffer, int x, int y, int w, int h, const u8 *src, int stride, int mode, int pipeline, int keyed) {
+    static u32 row[MAX_W / 2 + 1];
+    int direct = mode == LFB_565 && !(w & 1) && !(drv.s.lfb_format & 1) && !(pipeline && ((drv.s.reg[GS_R_CHROMA] >> 24) || (drv.s.reg[GS_R_ALPHATEST] & 7) != CMP_ALWAYS));
+    int words = (w + 1) / 2, most = 65000 / words, i;
+    if (pipeline && !direct) keyed = 1;
+    while (h > 0) {
+        int k = h > most ? most : h;
+        u32 head[3];
+        head[0] = (u32)x | (u32)y << 16; head[1] = (u32)w | (u32)k << 16; head[2] = keyed ? (u32)KEY16 << 16 : 0;
+        cmd_bulk(GS_LFB, (buffer == BUF_FRONT ? (h == k ? 3 : 1) : 0) | (keyed ? KEYED : 0), head, 3, (u32)(words * k));
+        for (i = 0; i < k; i++, src += stride) {
+            if (direct) out_data(src, (u32)words);
+            else { row[words - 1] = 0; convert((u16 *)row, src, w, mode, pipeline); out_data(row, (u32)words); }
+        }
+        y += k; h -= k;
+    }
+}
+
+/* Rectangles of tiles, joined with the band above when they line up. */
+typedef struct { int x0, x1, y0, y1, keyed; } rect_t;
+static void emit(const rect_t *r) {
+    u32 stride = stride_of(wr.mode); int b = bpp(wr.mode), y;
+    if (wr.buffer != BUF_AUX && wr.mode != LFB_ZA16) {
+        if (wr.origin == 1) send_rect(wr.buffer, r->x0, drv.h - r->y1, r->x1 - r->x0, r->y1 - r->y0, mem + (r->y1 - 1) * stride + r->x0 * b, -(int)stride, wr.mode, wr.pipeline, r->keyed);
+        else send_rect(wr.buffer, r->x0, r->y0, r->x1 - r->x0, r->y1 - r->y0, mem + r->y0 * stride + r->x0 * b, (int)stride, wr.mode, wr.pipeline, r->keyed);
+    }
+    for (y = r->y0; y < r->y1; y++) fill((u32 *)(mem + y * stride + r->x0 * b), (u32)((r->x1 - r->x0) * b) >> 2, KEY32);
+}
+void lfb_push(void) {
+    rect_t live[MAX_W / TILE_W], now[MAX_W / TILE_W];
+    int nlive = 0, nnow, y, x, i, j, b, shift;
+    u32 stride;
+    if (!wr.on || !mem || stream_dead()) return;
+    b = bpp(wr.mode); shift = b == 2 ? 1 : 0; stride = stride_of(wr.mode);
+    for (y = 0; y < drv.h; y += TILE_H) {
+        int y1 = y + TILE_H > drv.h ? drv.h : y + TILE_H;
+        nnow = 0;
+        for (x = 0; x < drv.w; x += TILE_W) {
+            int x1 = x + TILE_W > drv.w ? drv.w : x + TILE_W, some = 0, holes = 0, r;
+            for (r = y; r < y1; r++) {
+                const u32 *p = (const u32 *)(mem + r * stride + x * b), *e = p + ((x1 - x) >> shift);
+                for (; p < e; p++) {
+                    if (*p != KEY32) { some = 1; if (b == 2 && ((*p & 0xffff) == KEY16 || *p >> 16 == KEY16)) holes = 1; } else holes = 1;
+                }
+            }
+            if (!some) continue;
+            if (nnow && now[nnow - 1].x1 == x && now[nnow - 1].keyed == holes) now[nnow - 1].x1 = x1;
+            else { rect_t *n = &now[nnow++]; n->x0 = x; n->x1 = x1; n->y0 = y; n->y1 = y1; n->keyed = holes; }
+        }
+        for (i = 0; i < nlive; i++) {
+            for (j = 0; j < nnow; j++) if (now[j].y0 == y && now[j].x0 == live[i].x0 && now[j].x1 == live[i].x1 && now[j].keyed == live[i].keyed) break;
+            if (j < nnow) now[j].y0 = live[i].y0; else emit(&live[i]);
+        }
+        for (j = 0; j < nnow; j++) live[j] = now[j];
+        nlive = nnow;
+    }
+    for (i = 0; i < nlive; i++) emit(&live[i]);
+}
+
+FxBool GAPI grLfbLock(u32 type, int buffer, int mode, int origin, FxBool pipeline, GrLfbInfo_t *info) {
+    int write = type & 1; u32 stride;
+    if (!drv.open || buffer < 0 || buffer > BUF_AUX) return 0;
+    if (write ? wr.on : rd.on) return 0;
+    if (!write) mode = LFB_565;
+    else if (mode == LFB_ANY) mode = buffer == BUF_AUX ? LFB_ZA16 : LFB_565;
+    if (mode < 0 || mode > LFB_ZA16 || mode == 3 || (mode > LFB_8888 && mode < LFB_565_Z)) return 0;
+    stride = stride_of(mode);
+    if (!need(stride * (u32)drv.h)) return 0;
+    if (!write && !wr.on) { fill((u32 *)mem, stride * (u32)drv.h >> 2, 0); clean = 0; }
+    if (write && clean != bpp(mode)) { fill((u32 *)mem, stride * (u32)drv.h >> 2, KEY32); clean = bpp(mode); }
+    info->lfbPtr = mem; info->strideInBytes = stride; info->writeMode = mode; info->origin = origin;
+    if (write) { wr.on = 1; wr.buffer = buffer; wr.mode = mode; wr.origin = origin; wr.pipeline = pipeline; }
+    else { rd.on = 1; rd.buffer = buffer; }
+    return 1;
+}
+FxBool GAPI grLfbUnlock(u32 type, int buffer) {
+    if (type & 1) { if (!wr.on || wr.buffer != buffer) return 0; lfb_push(); wr.on = 0; }
+    else { if (!rd.on || rd.buffer != buffer) return 0; rd.on = 0; }
+    return 1;
+}
+FxBool GAPI grLfbWriteRegion(int buffer, u32 x, u32 y, int format, u32 w, u32 h, int stride, void *data) {
+    if (!drv.open || format < 0 || format > LFB_ZA16 || format == 3 || (format > LFB_8888 && format < LFB_565_Z)) return 0;
+    if (x >= (u32)drv.w || y >= (u32)drv.h) return 1;
+    if (w > (u32)drv.w - x) w = (u32)drv.w - x;
+    if (h > (u32)drv.h - y) h = (u32)drv.h - y;
+    if (buffer != BUF_AUX && format != LFB_ZA16 && w && h) send_rect(buffer, (int)x, (int)y, (int)w, (int)h, (const u8 *)data, stride, format, 0, 0);
+    return 1;
+}
+FxBool GAPI grLfbReadRegion(int buffer, u32 x, u32 y, u32 w, u32 h, u32 stride, void *data) {
+    u8 *d = (u8 *)data; u32 i;
+    (void)buffer; (void)x; (void)y;
+    for (; h; h--, d += stride) for (i = 0; i < w; i++) ((u16 *)d)[i] = 0;
+    return 1;
+}
+FxBool GAPI guFbReadRegion(int x, int y, int w, int h, void *d, int stride) { return grLfbReadRegion(BUF_BACK, (u32)x, (u32)y, (u32)w, (u32)h, (u32)stride, d); }
+FxBool GAPI guFbWriteRegion(int x, int y, int w, int h, const void *s, int stride) { return x < 0 || y < 0 || w < 0 || h < 0 ? 0 : grLfbWriteRegion(BUF_BACK, (u32)x, (u32)y, LFB_565, (u32)w, (u32)h, stride, (void *)s); }
+void GAPI grLfbConstantAlpha(u8 a) { (void)a; }
+void GAPI grLfbConstantDepth(u16 d) { (void)d; }
+void GAPI grLfbWriteColorFormat(int f) { drv.s.lfb_format = f; }
+void GAPI grLfbWriteColorSwizzle(FxBool b, FxBool w) { (void)b; (void)w; }

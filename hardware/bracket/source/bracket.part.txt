@@ -1,0 +1,119 @@
+partdown 3
+part "ISA bracket" {
+  material "PETG"
+  color "#c9cfd6"
+  made by print(walls: 4, infill: 40)
+  or made by print(process: "SLS"), material "PA12"
+  or made by print(process: "MJF"), material "PA12"
+
+  param t = 1.6 mm in 1.6..2 mm "Plate thickness"
+  param flange_t = 2 mm in 1.6..3 mm "Top flange thickness"
+  param header_gap = 2.5 mm in 2..4 mm "Gap between card and Pi"
+  param screw_d = 2.9 mm in 2.7..3.2 mm "Clearance hole for M2.5"
+  param window_h = 22 mm in 18..22 mm "HDMI window height"
+  param window_w = 12.4 mm in 9..13 mm "HDMI window width"
+  // why: the stiffener grows at no more than 60 degrees from upright so that it prints with no support
+  param spine = 7.8 mm in 3..8 mm "Depth of the inner stiffener"
+
+  // why: heights count from the middle of the ISA contacts, and x = 0 is the plate's inner face, 25.98 mm from contact A1
+  let hdmi_z = 22.4 mm
+  // rough: the mini HDMI socket's middle, from a 2.5 mm header gap and a 1.4 mm Pi board
+  let hdmi_y = -7.2 mm
+  let ears = [13.5 mm, 71.5 mm]
+  let hole_x = -4.35 mm
+
+  // The side profile: tongue, plate and top flange in one piece
+  sketch profile on xz(-1.6 mm) {
+    outline = polygon([[0, -14.5 mm], [1.1 mm, -23.5 mm], [2 mm, -23.5 mm], [t, -18.4 mm], [t, 96.56 mm], [13 mm, 96.56 mm], [13 mm, 96.56 mm + flange_t], [0, 96.56 mm + flange_t]], corner: [0, 0, 0, 0, 1.2 mm, 0, 0, 0])
+  }
+  body = extrude(profile, 22.4 mm)
+
+  // The standard outline that fits the slot in the case
+  sketch slot_outline on yz {
+    outline = polygon([[1.6 mm, -9.9 mm], [1.6 mm, 90.1 mm], [-2 mm, 93.7 mm], [-2 mm, 105 mm], [-20.8 mm, 105 mm], [-20.8 mm, 93.7 mm], [-18.3 mm, 91.2 mm], [-18.3 mm, -9.9 mm], [-13.4 mm, -14.8 mm], [-13.4 mm, -23.5 mm], [-3.3 mm, -23.5 mm], [-3.3 mm, -14.8 mm]], corner: [0, 0, 0, 0, 0, 0, 0, 0, 3 mm, 1.5 mm, 1.5 mm, 3 mm])
+  }
+  trimmed = cut(slot_outline, outside: true)
+
+  // Open notch for the case screw
+  sketch notch_plan on xy(110 mm) {
+    notch = slot(from: [6.7 mm, -17.65 mm], to: [6.7 mm, -30 mm], width: 4.5 mm)
+  }
+  screw_notch = cut(notch_plan, depth: 20 mm)
+
+  // Stiffens the plate against pushing the cable in
+  sketch spine_plan on xy(-6 mm) {
+    wedge = polygon([[0.2 mm, -12.4 mm], [-spine, -16.9 mm], [-spine, -18.3 mm], [0.2 mm, -18.3 mm]])
+  }
+  inner_spine = extrude(spine_plan, 102 mm)
+
+  spine_ends = chamfer(edges(inner_spine.start + inner_spine.end, inner_spine.side(wedge.edge[1])), 5 mm)
+
+  // Ties the lower ear to the stiffener, just under the Pi
+  sketch low_tie_plan on xy(6.6 mm) {
+    tie = polygon([[0.2 mm, -1.6 mm], [-6 mm, -1.6 mm], [-6 mm, -12 mm], [-spine, -16.9 mm], [-spine, -18.3 mm], [0.2 mm, -18.3 mm]], corner: [0, 0, 1 mm, 0, 0, 0])
+  }
+  low_tie = extrude(low_tie_plan, 2.8 mm)
+
+  // why: it sits between the HDMI and USB sockets, and slopes to print with no support
+  // Stiffens the plate above the window
+  sketch high_tie_plan on xy(34.6 mm) {
+    tie = polygon([[0.2 mm, -5.8 mm], [-spine, -6 mm - spine], [-spine, -18.3 mm], [0.2 mm, -18.3 mm]])
+  }
+  high_tie = extrude(high_tie_plan, 2.4 mm)
+
+  // Doubles the foot's thickness below the card
+  sketch foot_plan on yz {
+    foot = polygon([[1.6 mm, 3 mm], [1.6 mm, -9.9 mm], [-1.6 mm, -13.1 mm], [-15.1 mm, -13.1 mm], [-18.3 mm, -9.9 mm], [-18.3 mm, 3 mm]])
+  }
+  foot = extrude(foot_plan, 1.6 mm, down: true)
+  foot_edge = chamfer(edges(foot.end, foot.side(foot.edge[2])), 1.4 mm)
+
+  // Doubles the plate's thickness above the card, where the case screw bends it
+  sketch head_plan on yz {
+    head = polygon([[1.6 mm, 78 mm], [1.6 mm, 90.1 mm], [-2 mm, 93.7 mm], [-2 mm, 96.56 mm + flange_t], [-18.3 mm, 96.56 mm + flange_t], [-18.3 mm, 78 mm]])
+  }
+  head = extrude(head_plan, 1.6 mm, down: true)
+
+  // why: it slopes to print with no support, and stops above the slot in the case
+  // Stiffens the narrow foot of the plate
+  sketch keel_plan on xy(-12.5 mm) {
+    keel = polygon([[0.3 mm, -4.2 mm], [-4.6 mm, -9.1 mm], [-4.6 mm, -12.4 mm], [0.3 mm, -12.4 mm]])
+  }
+  keel = extrude(keel_plan, 20 mm)
+  keel_end = chamfer(edges(keel.start, keel.side(keel.edge[1])), 3 mm)
+
+  // why: the lower ear joins the plate below the HDMI window, because the window leaves no plate beside the screw
+  // Ears that sit between the card and the Pi
+  sketch ear_plan on xz(1.6 mm) {
+    low = polygon([[0.2 mm, 0], [0.2 mm, 10.7 mm], [-0.9 mm, 10.7 mm], [-0.9 mm, 16.6 mm], [-7.7 mm, 16.6 mm], [-7.7 mm, 7.5 mm]], corner: [0, 0, 0.5 mm, 1.5 mm, 3 mm, 3 mm])
+    high = polygon([[0.2 mm, 68.5 mm], [0.2 mm, 77.4 mm], [-3.5 mm, 74.8 mm], [-7.7 mm, 74.8 mm], [-7.7 mm, 68.5 mm]], corner: [0, 0, 2 mm, 2.8 mm, 2.8 mm])
+  }
+  ears_solid = extrude(ear_plan, header_gap)
+  sketch ear_holes_plan on xz(1 mm) {
+    holes = repeat(circle(d: screw_d), at: [[hole_x, ears[0]], [hole_x, ears[1]]])
+  }
+  ear_holes = cut(ear_holes_plan, both: true, depth: 12 mm)
+
+  // Lets the whole plug body through to the socket
+  sketch window_plan on yz(t + 0.5 mm) {
+    window = polygon([[hdmi_y + window_w / 2, hdmi_z - window_h / 2], [hdmi_y + window_w / 2, hdmi_z + window_h / 2], [hdmi_y - window_w / 2, hdmi_z + window_h / 2], [hdmi_y - window_w / 2, hdmi_z - window_h / 2]], corner: [2 mm, 2 mm, 3.5 mm, 3.5 mm])
+  }
+  hdmi_window = cut(window_plan, depth: t + 0.8 mm)
+
+  // Vents beside the Pi, with pointed ends that print with no support
+  sketch vent_plan on yz(t + 0.5 mm) {
+    vent = polygon([[-2 mm, 40 mm], [-0.7 mm, 41.3 mm], [-2 mm, 42.6 mm], [-9.4 mm, 42.6 mm], [-10.7 mm, 41.3 mm], [-9.4 mm, 40 mm]])
+    vents = repeat(vent, at: row(from: [0, 0], to: [0, 24 mm], count: 5))
+  }
+  vents = cut(vent_plan, depth: t + 1.5 mm)
+
+  // Name on the outside
+  sketch name_plan on yz(t) {
+    name = turn(text("GLIDE ISA", height: 3.4 mm, font: bold, at: [69.5 mm, 4.4 mm], align: left), 90 deg)
+  }
+  name_cut = cut(name_plan, depth: 0.4 mm)
+
+  frame print_bed = place(body.start, at: [0, 0])
+  frame ear_seat = place(origin: [hole_x, -1.6 mm, ears[0]], z: [0, 1, 0], x: [1, 0, 0])
+  frame zero = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

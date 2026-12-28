@@ -1,0 +1,174 @@
+// glide_pi: draws the Glide card's command stream on the Pi's HDMI output.
+#define _GNU_SOURCE
+#include <GLES2/gl2.h>
+#include <pthread.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include "../tools/demo.h"
+#include "gpio.h"
+#include "link.h"
+#include "output.h"
+#include "render.h"
+
+static volatile bool stop;
+static bool screen, card;
+static FILE *record;
+static void on_signal(int s) { (void)s; stop = true; }
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+
+static void present(int vsyncs, bool counted) {
+    if (screen) kms_present(vsyncs);
+    if (counted && card) link_sync();
+}
+
+static void *link_thread(void *arg) {
+    (void)arg;
+    cpu_set_t c; CPU_ZERO(&c); CPU_SET(3, &c);
+    pthread_setaffinity_np(pthread_self(), sizeof c, &c);
+    link_run(&stop);
+    return NULL;
+}
+
+static bool save_ppm(const char *path) {
+    static uint8_t px[1024 * 1024 * 4]; int w, h;
+    if (!render_read_front(px, &w, &h)) return false;
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); return false; }
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (int i = 0; i < w * h; i++) fwrite(px + i * 4, 1, 3, f);
+    return !fclose(f);
+}
+
+static void report(void) {
+    static double last; static render_stats_t r; static link_stats_t l;
+    double t = now();
+    if (!last) last = t;
+    if (t - last < 1) return;
+    double d = t - last;
+    fprintf(stderr, "%5.1f fps  %6.0f tris/s  %5.0f KB/s  draws %u  uploads %u", (rstats.swaps - r.swaps) / d, (rstats.tris - r.tris) / d,
+            (double)(rstats.dwords - r.dwords) / 256 / d, rstats.draws - r.draws, rstats.tex_uploads - r.tex_uploads);
+    if (rstats.bad || rstats.unknown) fprintf(stderr, "  bad %u unknown %u", rstats.bad, rstats.unknown);
+    if (card) fprintf(stderr, "  blocks %llu resent %u errors %u resets %u", (unsigned long long)(lstats.blocks - l.blocks), lstats.resent, lstats.errors, lstats.resets);
+    fputc('\n', stderr);
+    r = rstats; l = lstats; last = t;
+}
+
+static void bench(void) {
+    static const struct { int kind, amount; const char *name; } b[] = {
+        { BENCH_TRIS, 500, "500 triangles, textured, fogged (a busy ISA frame)" },
+        { BENCH_TRIS, 3000, "3,000 triangles (a PCI-class frame)" },
+        { BENCH_TRIS, 10000, "10,000 triangles" },
+        { BENCH_FILL, 2, "2 full-screen blended layers" },
+        { BENCH_FILL, 8, "8 full-screen blended layers" },
+        { BENCH_UPLOAD, 1, "one 256x256 texture changed each frame" } };
+    printf("renderer: %s\n%-52s %8s %8s %10s\n", glGetString(GL_RENDERER), "640x480", "frames/s", "ms", "CPU ms");
+    gs_t g = { 0 };
+    demo_setup(&g); render_reset(); render_feed(g.d, g.n);
+    for (unsigned i = 0; i < sizeof b / sizeof *b && !stop; i++) {
+        double cpu = 0, t0 = 0; int n = 0;
+        for (int f = 0; !stop; f++) {
+            if (f == 20) { glFinish(); t0 = now(); cpu = 0; n = 0; } // the first frames compile shaders
+            g.n = 0; bench_frame(&g, b[i].kind, b[i].amount, f);
+            struct timespec a, z; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &a);
+            render_feed(g.d, g.n);
+            clock_gettime(CLOCK_THREAD_CPUTIME_ID, &z);
+            cpu += (z.tv_sec - a.tv_sec) + (z.tv_nsec - a.tv_nsec) * 1e-9; n++;
+            if (f % 4 == 3) glFinish();              // stay a few frames ahead, as a driver would
+            if (f > 20 && now() - t0 > 3) break;
+        }
+        glFinish();
+        double t = now() - t0;
+        printf("%-52s %8.1f %8.2f %10.2f\n", b[i].name, n / t, t / n * 1000, cpu / n * 1000);
+        fflush(stdout);
+    }
+    free(g.d);
+}
+
+static void usage(void) {
+    puts("glide_pi [mode] [options]\n"
+         "modes:   --card            draw what the card sends (default)\n"
+         "         --demo            built-in test scene\n"
+         "         --play FILE       a recorded stream (- for standard input)\n"
+         "         --bench           measure the GPU, nothing shown\n"
+         "         --link-speed      measure how fast the pins can be read, no card needed\n"
+         "options: --mode WxH        HDMI mode (default 640x480 if the display has it)\n"
+         "         --offscreen       no display\n"
+         "         --frames N        stop after N frames\n"
+         "         --shot FILE.ppm   save the last frame\n"
+         "         --record FILE     also write the stream to a file\n"
+         "         --link-delay N    slow the card link down\n"
+         "         --stats           print speeds once a second");
+}
+
+int main(int argc, char **argv) {
+    enum { CARD, DEMO, PLAY, BENCH } mode = CARD;
+    const char *file = NULL, *shot = NULL; int want_w = 0, want_h = 0, w = 640, h = 480; unsigned frames = 0, fbo = 0;
+    bool offscreen = false, stats = false;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
+        if (!strcmp(a, "--card")) mode = CARD;
+        else if (!strcmp(a, "--demo")) mode = DEMO;
+        else if (!strcmp(a, "--bench")) mode = BENCH;
+        else if (!strcmp(a, "--link-speed")) {
+            if (!gpio_open()) return 1;
+            printf("card link: up to %.1f MB/s\n", link_speed());
+            gpio_close(); return 0; }
+        else if (!strcmp(a, "--offscreen")) offscreen = true;
+        else if (!strcmp(a, "--stats")) stats = true;
+        else if (v && !strcmp(a, "--play")) { mode = PLAY; file = v; i++; }
+        else if (v && !strcmp(a, "--mode") && sscanf(v, "%dx%d", &want_w, &want_h) == 2) i++;
+        else if (v && !strcmp(a, "--frames")) { frames = (unsigned)atoi(v); i++; }
+        else if (v && !strcmp(a, "--shot")) { shot = v; i++; }
+        else if (v && !strcmp(a, "--record")) { if (!(record = fopen(v, "wb"))) { perror(v); return 1; } i++; }
+        else if (v && !strcmp(a, "--link-delay")) { link_extra_reads = atoi(v); i++; }
+        else { usage(); return strcmp(a, "--help") ? 2 : 0; }
+    }
+    signal(SIGINT, on_signal); signal(SIGTERM, on_signal);
+    screen = !offscreen && mode != BENCH;
+    if (screen ? !kms_open(want_w, want_h, &w, &h) : !offscreen_open(want_w ? want_w : w, want_h ? want_h : h, &fbo)) { if (screen) kms_close(); return 1; }
+    if (!screen && want_w) { w = want_w; h = want_h; }
+    if (!render_init(w, h, fbo, present)) { fprintf(stderr, "the renderer did not start\n"); kms_close(); return 1; }
+
+    int rc = 0; pthread_t th;
+    if (mode == BENCH) bench();
+    else if (mode == DEMO) {
+        gs_t g = { 0 }; demo_setup(&g);
+        for (int f = 0; !stop && (!frames || rstats.swaps < frames); f++) {
+            demo_frame(&g, f);
+            render_feed(g.d, g.n);
+            if (record) fwrite(g.d, 4, g.n, record);
+            g.n = 0;
+            if (stats) report();
+        }
+        free(g.d);
+    } else if (mode == PLAY) {
+        FILE *f = strcmp(file, "-") ? fopen(file, "rb") : stdin;
+        static uint32_t buf[1024]; size_t n;
+        if (!f) { perror(file); rc = 1; }
+        while (f && !stop && (!frames || rstats.swaps < frames) && (n = fread(buf, 4, 1024, f)) > 0) { render_feed(buf, n); if (stats) report(); }
+    } else if (!gpio_open()) rc = 1;
+    else {
+        card = true;
+        if (pthread_create(&th, NULL, link_thread, NULL)) { perror("thread"); gpio_close(); kms_close(); return 1; }
+        while (!stop && (!frames || rstats.swaps < frames)) {
+            uint32_t n; bool reset; const uint32_t *d = link_peek(&n, &reset);
+            if (!d) { usleep(100); if (stats) report(); continue; }
+            if (reset) render_reset();
+            render_feed(d, n);
+            if (record) fwrite(d, 4, n, record);
+            link_pop();
+            if (stats) report();
+        }
+        stop = true; pthread_join(th, NULL); gpio_close();
+    }
+    if (shot && !save_ppm(shot)) rc = 1;
+    if (record) fclose(record);
+    if (rstats.bad || rstats.unknown) fprintf(stderr, "%u damaged and %u unknown commands were skipped\n", rstats.bad, rstats.unknown);
+    kms_close();
+    return rc;
+}

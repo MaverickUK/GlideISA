@@ -1,0 +1,64 @@
+# Glide ISA card firmware 0.2
+
+For the rev A card (RP2354B). **Not yet run on real hardware.**
+
+## What it does
+- Takes 16-bit writes from the ISA bus into a 256 KB buffer, using PIO and DMA.
+- Answers register reads with a fixed delay, stretching the cycle with IOCHRDY.
+- Passes the data to the Pi over the 8-bit link in 512-byte blocks.
+- Has a test mode that checks the bus without a Pi.
+
+It does not understand Glide commands: that is the Pi renderer's job (`../pi`).
+
+## Loading it
+J4 has no power pin, so power the card from the 5 V bench supply (or the PC).
+1. Connect J4 (D-, D+, GND) to a USB lead. Leave the lead's 5 V wire unconnected.
+2. A blank RP2354B appears as a USB drive. Copy `glide_isa.uf2` to it.
+3. To load again later, short J5 (BOOT) while you power up.
+SWD on J3 works too, as does the Pi: GPIO22 = SWCLK, GPIO23 = SWDIO, GPIO4 = RUN.
+
+LED: slow blink = running, no Pi. On = Pi ready. Fast blink = the PC sent too much and data was lost.
+
+## First test in a PC, without the Pi
+Run `ISATEST` from DOS (286 or later). For another address, use `ISATEST 320`, for example. It checks the ID,
+every data line, and two seconds of streamed data with a checksum, then shows the speed.
+
+## Ports (offset from the base, 16-bit only)
+| Offset | Read | Write |
+|---|---|---|
+| 0x00-0x0E | - | Command stream, whole dwords |
+| 0x10 | ID, 0x4733 | Control: 1 reset, 2 test mode, 4 clear error, 8 flush; token in bits 15-8 |
+| 0x12 | Firmware version | - |
+| 0x14 | Status: 1 Pi ready, 2 overflow, 4 empty, 8 test mode; last token in bits 15-8 | - |
+| 0x16 | 16-byte units consumed, modulo 65536 | - |
+| 0x18 | Buffer swaps done, modulo 65536 | - |
+| 0x1A | Scratch | Scratch |
+| 0x1C, 0x1E | Test-mode sum, low and high | - |
+
+Rules for the driver:
+- Control writes finish when Status shows the same token. Use a new token each time, and wait for it before the next one.
+- Count what you send. Never have more than 256 KB sent but not yet consumed: the card does not hold the bus to stop you.
+- A reset tells the Pi to drop any half-received command, so start every session with one.
+
+## Pi link
+1. The Pi raises PI_READY (GPIO17).
+2. When DREQ (GPIO24) goes high, it reads exactly 512 bytes from GPIO8-15. For each byte: SOE# (GPIO6) low, sample, SOE# high.
+   Dword 0 is a header: check in bits 31-16, reset flag 15, sequence 14-8, number of data dwords (1-127) in 7-0.
+   The check is the 32-bit sum of all 128 dwords, taken with a check of 0, with its two halves XORed. The data follows, then zeros.
+   The reset flag marks the first block after the PC reset the card.
+3. It raises DACK (GPIO25), waits for DREQ to go low, then lowers DACK.
+4. It pulses PI_SYNC (GPIO27) once for each finished buffer swap.
+If PI_READY drops part-way through a block, its data is sent again. Hold PI_READY low for at least 10 ms on start-up. The Pi does the same to have a damaged block sent again, before it raises DACK.
+
+Changed in 0.2: blocks have a header, so a pause in the middle of a command is safe, and each is sent by one DMA.
+
+## Building
+    git clone --depth 1 -b 2.1.1 https://github.com/raspberrypi/pico-sdk && git -C pico-sdk submodule update --init lib/tinyusb
+    PICO_SDK_PATH=$PWD/pico-sdk cmake -S . -B build -G Ninja && ninja -C build
+
+## Tests (on a PC)
+    python3 tests/sim_isa.py                                  # after building: PIO code against a modelled ISA bus
+    gcc -o /tmp/ts tests/test_stream.c src/stream.c && /tmp/ts # buffer and Pi handshake
+    python3 tests/test_dos.py                                 # ISATEST.COM on an emulated CPU (pip install unicorn)
+    python3 tests/check_pins.py ../hardware/checks/net.xml                       # pin map against the KiCad netlist (kicadxml format)
+The bus timing in `sim_isa.py` is a model, so check IOR#, IOW# and IOCHRDY with a scope or logic analyser on the first board.
