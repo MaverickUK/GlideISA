@@ -2,7 +2,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
-typedef struct { uint64_t blocks, words; uint32_t resets, resent, errors; } link_stats_t;
+typedef struct { uint64_t blocks, words, answered; uint32_t resets, resent, errors; } link_stats_t;
 extern link_stats_t lstats;
 extern int link_extra_reads;                     // slows each byte down if the wiring needs it
 void link_run(volatile bool *stop);              // reader thread: returns when *stop is set
@@ -10,4 +10,7 @@ void link_run(volatile bool *stop);              // reader thread: returns when 
 const uint32_t *link_peek(uint32_t *n, bool *reset);
 void link_pop(void);
 double link_speed(void);                         // MB/s the pins can be read at; needs no card
+// Render thread: sends n dwords to the PC, in the background. Dropped if the PC has started a new session since.
+#define LINK_ANSWER_MAX (1024 * 768 / 2)
+void link_answer(const uint32_t *p, uint32_t n);
 void link_sync(void);                            // tell the card a swap is done

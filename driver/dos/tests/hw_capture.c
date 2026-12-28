@@ -2,7 +2,7 @@
 #include <string.h>
 #include "hw.h"
 #include "regs.h"
-settings_t settings = { 0, 0, 0, 20, 0.0f, 2 };
+settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1 };
 u32 cap[4000000], cap_n; static u32 total, token, swaps; static char arena[8 << 20]; static u32 used;
 u32 hw_in(int r) {
     switch (r) { case REG_ID: return CARD_ID; case REG_STATUS: return ST_PI_READY | ST_EMPTY | token << 8; case REG_CONSUMED: return total / 4 & 0xffff;
@@ -15,6 +15,7 @@ void hw_write(const void *p, u32 n) { memcpy(cap + cap_n, p, n * 4);
     }
     cap_n += n; total += n;
 }
+void hw_take(u16 *p, u32 n) { (void)p; (void)n; }
 u32 hw_seconds(void) { return 0; }
 void *hw_alloc(u32 n) { void *p = arena + used; used += n; return p; }
 int hw_open(const char *n) { (void)n; return -1; }

@@ -29,8 +29,9 @@ static stream_t stream;
 #define SM_REGS  1
 #define SM_READ  0
 #define SM_PI    0
-static uint off_data, off_regs, off_read, off_pi;
-static int rx_dma[2], tx_dma;
+#define SM_BACK  1
+static uint off_data, off_regs, off_read, off_pi, off_back;
+static int rx_dma[2], tx_dma, back_dma, feed_dma;
 static volatile uint32_t halves_done;
 static volatile uint32_t swaps;
 static volatile uint16_t scratch;
@@ -111,13 +112,48 @@ static void hal_link_reset(void) {
     pio_sm_exec(PIO_PI, SM_PI, pio_encode_jmp(off_pi));
     pio_sm_set_enabled(PIO_PI, SM_PI, true);
 }
-static const stream_hal_t hal = { hal_send, hal_send_busy, hal_dreq, hal_dack, hal_link_reset };
-
 // The card must not drive an unpowered or booting Pi.
 static void pi_drive(bool on) {
     pio_sm_set_consecutive_pindirs(PIO_PI, SM_PI, PIN_PI_D_BASE, 8, on);
     gpio_set_dir(PIN_PI_DREQ, on);
 }
+
+// ---------------------------------------------------------------- the picture coming back
+static bool hal_request(void) { return !gpio_get(PIN_PI_SWE_N); }
+static void hal_turn(uint32_t *piece) {
+    pio_sm_set_consecutive_pindirs(PIO_PI, SM_PI, PIN_PI_D_BASE, 8, false);
+    pio_sm_clear_fifos(PIO_PI, SM_BACK);
+    pio_sm_restart(PIO_PI, SM_BACK);
+    pio_sm_exec(PIO_PI, SM_BACK, pio_encode_jmp(off_back));
+    dma_channel_config c = dma_channel_get_default_config(back_dma);
+    channel_config_set_transfer_data_size(&c, DMA_SIZE_32);
+    channel_config_set_read_increment(&c, false);
+    channel_config_set_write_increment(&c, true);
+    channel_config_set_dreq(&c, pio_get_dreq(PIO_PI, SM_BACK, false));
+    dma_channel_configure(back_dma, &c, piece, &PIO_PI->rxf[SM_BACK], PIECE_WORDS, true);
+    pio_sm_set_enabled(PIO_PI, SM_BACK, true);
+}
+static bool hal_turn_done(void) { return !dma_channel_is_busy(back_dma); }
+static void hal_turn_end(bool drive) {
+    pio_sm_set_enabled(PIO_PI, SM_BACK, false);
+    dma_channel_abort(back_dma);
+    hal_link_reset();
+    pio_sm_set_consecutive_pindirs(PIO_PI, SM_PI, PIN_PI_D_BASE, 8, drive);
+}
+static void hal_feed(const uint32_t *p, uint32_t words) {
+    dma_channel_config c = dma_channel_get_default_config(feed_dma);
+    channel_config_set_transfer_data_size(&c, DMA_SIZE_16);
+    channel_config_set_read_increment(&c, true);
+    channel_config_set_write_increment(&c, false);
+    channel_config_set_bswap(&c, true);        // swapped byte lanes
+    channel_config_set_dreq(&c, pio_get_dreq(PIO_RD, SM_READ, true));
+    dma_channel_configure(feed_dma, &c, &PIO_RD->txf[SM_READ], p, words * 2, true);
+}
+static bool hal_feed_busy(void) { return dma_channel_is_busy(feed_dma); }
+// Up to four words stay in the FIFO: the driver reads them away after a reset.
+static void hal_feed_stop(void) { dma_channel_abort(feed_dma); }
+static const stream_hal_t hal = { hal_send, hal_send_busy, hal_dreq, hal_dack, hal_link_reset,
+    hal_request, hal_turn, hal_turn_done, hal_turn_end, hal_feed, hal_feed_busy, hal_feed_stop };
 
 // ---------------------------------------------------------------- interrupts
 static void __not_in_flash_func(gpio_irq)(void) {
@@ -145,7 +181,7 @@ static void publish(bool pi_ready) {
     io_rw_32 *r = PIO_RD->rxf_putget[SM_READ];
     r[0] = bswap16x2(CARD_ID | (FW_VERSION << 16));
     r[2] = bswap16x2((swaps & 0xffff) | ((uint32_t)scratch << 16));
-    r[3] = bswap16x2(stream.sum);
+    r[3] = bswap16x2(stream.test ? stream.sum : stream.readable & 0xffff);
     __dmb();
     r[1] = bswap16x2(st | ((uint32_t)stream_consumed16(&stream) << 16)); // last: the token vouches for the rest
 }
@@ -187,6 +223,8 @@ static void init_hw(void) {
     rx_dma[0] = dma_claim_unused_channel(true);
     rx_dma[1] = dma_claim_unused_channel(true);
     tx_dma = dma_claim_unused_channel(true);
+    back_dma = dma_claim_unused_channel(true);
+    feed_dma = dma_claim_unused_channel(true);
 
     // Reads first: the outputs start undriven and WAIT starts released.
     off_read = pio_add_program(PIO_RD, &isa_read_program);
@@ -213,6 +251,12 @@ static void init_hw(void) {
     sm_config_set_out_shift(&c, true, true, 32);
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
     pio_sm_init(PIO_PI, SM_PI, off_pi, &c);
+    off_back = pio_add_program(PIO_PI, &pi_rx_program);
+    c = pi_rx_program_get_default_config(off_back);
+    sm_config_set_in_pins(&c, PIN_PI_D_BASE);
+    sm_config_set_in_shift(&c, true, true, 32);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
+    pio_sm_init(PIO_PI, SM_BACK, off_back, &c);
     for (uint p = 0; p < 8; p++) pio_gpio_init(PIO_PI, PIN_PI_D_BASE + p);
     pi_drive(false);
 

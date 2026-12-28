@@ -59,7 +59,7 @@ FxBool GAPI grSstWinOpen(u32 hwnd, u32 res, u32 refresh, int color_format, int o
     sent_all(); tex_reset(); lfb_reset(); gutex_reset();
     grGammaCorrectionValue(1.3f);
     out_flush();
-    stat.frames = 0; stat.bytes = stream_sent(); stat.t0 = hw_seconds();
+    stat.frames = 0; stat.bytes = stream_sent(); stat.t0 = hw_seconds(); back_stat.reads = back_stat.pixels = 0;
     return 1;
 }
 static char *put(char *d, const char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
@@ -77,6 +77,7 @@ void GAPI grSstWinClose(void) {
             d = put(d, ", bytes a frame "); d = num(d, (stream_sent() - stat.bytes) / stat.frames * 4);
             d = put(d, ", triangles drawn "); d = num(d, drv.tris_out); d = put(d, " of "); d = num(d, drv.tris_in);
         }
+        if (back_stat.reads) { d = put(d, ", read back "); d = num(d, back_stat.reads); d = put(d, " times, KB "); d = num(d, back_stat.pixels / 512); }
         hw_log(t);
     }
     /* Leave a black screen, not the last frame. */

@@ -1,7 +1,7 @@
 # What has been run
 
 Everything here ran with the real driver files, on DOS (DOSBox 0.74-3) or on Windows (Wine 9 set to act as Windows 98), with a **virtual card**.
-Nothing has run on real hardware yet. 28 December 2026, driver 0.10, renderer 0.8.
+Nothing has run on real hardware yet. 28 December 2026, driver 0.11, renderer 0.9, firmware 0.3. Programs in this table not named under 0.11 below were last looked at with an earlier driver.
 
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|
@@ -13,11 +13,11 @@ Nothing has run on real hardware yet. 28 December 2026, driver 0.10, renderer 0.
 | [Nostalgic Glide demo](https://github.com/efliks/nostalgic-glide-demo) | yes | DOS only | not compared |
 | Grand Theft Auto, official 3dfx demo | yes, unmodified | not tried | not compared |
 | Extreme Assault demo | yes, unmodified | | not compared |
-| Redguard demo | yes, unmodified. World, characters, fog, water, text | | not compared; looks right, except black squares in the menu where it shows a picture of the game |
+| Redguard demo | yes, unmodified. World, characters, fog, water, text | | not compared; looks right, menu included |
 | Burnout: Championship Drag Racing demo | yes, unmodified. A race, the garage and a drive | | not compared; looks right |
 | Archimedean Dynasty demo, 3dfx patch | yes, unmodified: one mission | | not compared; looks right |
-| Tomb Raider, Voodoo Rush patch (1 June 1997) | yes: exploring, shooting, inventory | | not compared; looks right, except the black background of the inventory |
-| Outlaws demo | | yes, unmodified. [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) for its 2D menus, as Wine's DirectDraw crashed on them | by eye: matches, except the in-game menu's background |
+| Tomb Raider, Voodoo Rush patch (1 June 1997) | yes: exploring, shooting, inventory | | not compared; looks right, inventory included |
+| Outlaws demo | | yes, unmodified. [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) for its 2D menus, as Wine's DirectDraw crashed on them | by eye: matches. The in-game menu's background was not compared again since it was fixed |
 | Turok demo | | yes, unmodified | by eye: matches |
 | Need for Speed II SE demo | | yes, unmodified: a drive, about 101 KB a frame | by eye: matches |
 | POD demo, through `glide.dll` (Glide 2.1) | | yes, unmodified: menus and a race, 18 KB a frame (21) | no: the software Voodoo draws no menu. Looks right; how bright the car menu should be is a guess |
@@ -50,7 +50,7 @@ Where the two disagreed, 3dfx's own source and the test's description decided.
 | 20 | It shows a band of noise where the mipmap changes |
 | 21 | **Ours lacks this.** Detail textures: close up, a second texture should take over. We go on showing the first |
 | 22 | It loses the light map when blending with the colour before fog |
-| 11, 26 | The tests read the picture back, which **our card cannot do** |
+| 11, 26 | The tests read the picture back, which our driver could not do then. Not run again since |
 | 28 | **Ours is slightly off.** `grDrawPlanarPolygon` with corner colours that do not lie in one plane. Shapes in games do |
 
 ## What this testing fixed
@@ -60,7 +60,7 @@ Where the two disagreed, 3dfx's own source and the test's description decided.
 - A light map over a fogged wall (`GR_BLEND_PREFOG_COLOR`).
 - 0.4: a polygon that filled a packet half-way through damaged everything after it. Found when GLQuake's third demo stopped.
 - 0.6: Turok gives fog and textures different distances. We used the texture's for both, and everything vanished in fog.
-- 0.6: Outlaws' in-game menu needs more than a screen of kept pieces, so all of it was sent again every frame: 665 KB, now about 8.
+- 0.6: Outlaws' in-game menu needs more than a screen of kept pieces, so all of it was sent again every frame: 665 KB, then about 8. With its real background (0.11) it is about 120.
 
 - 0.7: Redguard's menu sends the same 256 KB of textures every frame. The driver now skips a large texture the card already has: about 9 KB a frame.
 
@@ -74,6 +74,11 @@ The test let each thread finish first. Whether real Windows 95 minds is not know
 
 - 0.10: POD loads its textures, then opens the display again and expects to find them. The Pi renderer cleared them on every opening.
 - 0.10: POD's car menu is written half see-through over the car. Direct writes "through the pixel pipeline" now blend, and obey the depth buffer, masks and clip window. Fog is still left out.
+
+- 0.11: the picture can be read back ([how](status.md#reading-the-picture-back)). That fixed Tomb Raider's inventory, Redguard's menu, Outlaws' in-game menu, and the see-through box behind Archimedean Dynasty's mission text,
+  which had passed for a black one.
+- 0.11: Outlaws holds a lock for writing and one for reading at once, and reads through the first. Both now lead to the same memory, as on a Voodoo. Before that its menu came out purple: the colour our driver marks untouched pixels with.
+- 0.11 was also run with GTA, Extreme Assault, Burnout, Quake II, Unreal Tournament, POD, Carmageddon 2, Die by the Sword and Need for Speed II SE, only to count reads: none while playing. Need for Speed got no further than its first frames that time, and Turok and Formula 1 were left out.
 
 Not run: NHL 98 (will not start without its installer), Ultimate Race Pro (its 3D was not reached) and the Esoteria prequel (black screen, cause not looked into).
 

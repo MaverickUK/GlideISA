@@ -8,4 +8,9 @@ What the PC sends goes to a file or a named pipe, for `glide_pi --play`. Tested 
     autoreconf -fi && ./configure --disable-opengl CXXFLAGS='-O2 -std=gnu++98 -fpermissive -w' && make
     GLIDEISA_STREAM=/tmp/game.gs src/dosbox          # then play /tmp/game.gs with glide_pi
 
+For games that read the picture back, start the renderer first, alongside:
+
+    : > /tmp/game.gs; glide_pi --play /tmp/game.gs --follow --offscreen --answers /tmp/answers &
+    GLIDEISA_STREAM=/tmp/game.gs GLIDEISA_ANSWERS=/tmp/answers src/dosbox
+
 `GLIDEISA_PORT=320` moves the card. DOSBox is GPL-2.0-or-later, and so are these two files.

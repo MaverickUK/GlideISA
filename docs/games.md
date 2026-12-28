@@ -10,13 +10,13 @@ Our driver replaces the file a game loads: `GLIDE2X.OVL` (DOS), or `glide2x.dll`
 | Should be possible | Notes |
 |---|---|
 | Grand Theft Auto | **The demo runs in DOSBox** ([details](status.md)). Uses the simple `guTex` texture manager and direct drawing |
-| Tomb Raider | Only the later "Voodoo Rush" patch: `tumbrush.exe`, copied over `TOMB.EXE`. Tested with the demo's level: 27 KB a frame. The inventory has a black background. `BOARD=rush` is not needed |
+| Tomb Raider | Only the later "Voodoo Rush" patch: `tumbrush.exe`, copied over `TOMB.EXE`. Tested with the demo's level: 27 KB a frame. `BOARD=rush` is not needed |
 | Descent II | The D2_3DFX patch, not D2VOODOO |
 | Extreme Assault | **The demo runs in DOSBox**: menus, briefing and flight. 43 KB a frame in flight (busiest tenth 72), much of it the cockpit's radar and scrolling text |
 | Carmageddon Splat Pack | The full game only. Its demo has Glide 2.11 built in and cannot work |
 | Archimedean Dynasty | Tested with its demo: a mission plays and looks right, about 28 KB a frame |
 | Screamer 2, Blood | The December 1996 Screamer 2 demo has no 3dfx support |
-| Redguard | Tested with its demo: plays and looks right, about 52 KB a frame. The menu shows black where a picture of the game belongs |
+| Redguard | Tested with its demo: plays and looks right, about 52 KB a frame. Needs driver 0.11 for the picture in its menu |
 
 ## Free demos to test with
 Playable demos their publishers gave away, from the [DOS Games Archive](https://www.dosgamesarchive.com/related-games/3dfx).
@@ -40,7 +40,7 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 | Candidates | Notes |
 |---|---|
 | Quake (GLQuake) | **id's Windows source runs under Wine** with our `opengl32.dll` ([details](status.md)) |
-| Outlaws | **[The demo](https://archive.org/details/outdemo_v2) runs**: choose "3Dfx Glide 2.3" in `OLCFG.EXE`. Matches the software Voodoo by eye, except the in-game menu's background, which is plain purple: the game reads the screen back, and our card cannot. About 30 KB a frame |
+| Outlaws | **[The demo](https://archive.org/details/outdemo_v2) runs**: choose "3Dfx Glide 2.3" in `OLCFG.EXE`. Matches the software Voodoo by eye. Its in-game menu needs driver 0.11. About 30 KB a frame |
 | Turok: Dinosaur Hunter | **[The 3dfx demo](https://archive.org/details/TUROK_201402) runs** into the first level. Matches the software Voodoo by eye. About 26 KB a frame (busiest tenth 42) |
 | Need for Speed II SE | **The demo runs** and looks right. Heavy: about 101 KB a frame |
 | Carmageddon 2 | **The 3dfx demo runs**: a race, about 56 KB a frame |

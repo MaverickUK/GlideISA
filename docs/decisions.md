@@ -30,6 +30,7 @@
 - **Measure before choosing what to speed up.** Sending Quake's walls once was meant to halve the data. In the busiest demo it saved 9%: that scene is mostly monsters. Packing every triangle saved far more.
 - **Count the processor's cost too.** The first packing code would have eaten most of its own gain on a Pentium 100.
 - **A test must check that a new picture arrived.** One passed with a broken driver, because the picture before it looked the same.
+- **A Voodoo has one memory.** Games may read through the pointer they were given for writing. Outlaws does.
 - **Real games find what test programs do not.** Turok's fog and Outlaws' menu were both missed by 3dfx's own tests and by ours.
 - **Check that the reference is the reference.** Outlaws quietly falls back to software drawing after a crash, and that was compared for a while.
 - **A vertex can be 6 dwords**, not 5: position, colour, 1/w, 1/z, s, t. The tests caught that one.

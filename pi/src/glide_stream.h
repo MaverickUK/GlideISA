@@ -48,6 +48,10 @@
  * The PC decides what goes where in the keep, and overwrites it as it likes (renderer 0.5 and later). */
 #define GS_LFBAGAIN 0x0F
 #define GS_KEEP     0x80000ul                   /* dwords: 2 MB */
+/* READ: x | y << 16, w | h << 16, y counting down from the top. Flags: 1 = the front buffer, 0 = the back one.
+ * The answer goes back to the PC: w * h pixels as 565, lowest half first, with a zero at the end if they are odd
+ * (renderer 0.9 and later; the card needs firmware 0.3). */
+#define GS_READ     0x10
 /* GAMMA: float. */
 #define GS_GAMMA    0x0B
 /* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the

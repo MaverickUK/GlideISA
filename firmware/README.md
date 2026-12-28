@@ -1,4 +1,4 @@
-# Glide ISA card firmware 0.2
+# Glide ISA card firmware 0.3
 
 For the rev A card (RP2354B). **Not yet run on real hardware.**
 
@@ -26,18 +26,19 @@ every data line, and two seconds of streamed data with a checksum, then shows th
 ## Ports (offset from the base, 16-bit only)
 | Offset | Read | Write |
 |---|---|---|
-| 0x00-0x0E | - | Command stream, whole dwords |
+| 0x00-0x0E | The picture coming back, 16 bits at a time. 0 when there is none | Command stream, whole dwords |
 | 0x10 | ID, 0x4733 | Control: 1 reset, 2 test mode, 4 clear error, 8 flush; token in bits 15-8 |
 | 0x12 | Firmware version | - |
 | 0x14 | Status: 1 Pi ready, 2 overflow, 4 empty, 8 test mode; last token in bits 15-8 | - |
 | 0x16 | 16-byte units consumed, modulo 65536 | - |
 | 0x18 | Buffer swaps done, modulo 65536 | - |
 | 0x1A | Scratch | Scratch |
-| 0x1C, 0x1E | Test-mode sum, low and high | - |
+| 0x1C, 0x1E | Test mode: sum, low and high. Otherwise 0x1C = 16-bit words of the picture made ready since the reset, modulo 65536 | - |
 
 Rules for the driver:
 - Control writes finish when Status shows the same token. Use a new token each time, and wait for it before the next one.
 - Count what you send. Never have more than 256 KB sent but not yet consumed: the card does not hold the bus to stop you.
+- Never read more of the picture than 0x1C allows. After a reset, read the port eight times: up to four words of an earlier picture may be left in it.
 - A reset tells the Pi to drop any half-received command, so start every session with one.
 
 ## Pi link
@@ -48,8 +49,13 @@ Rules for the driver:
    The reset flag marks the first block after the PC reset the card.
 3. It raises DACK (GPIO25), waits for DREQ to go low, then lowers DACK.
 4. It pulses PI_SYNC (GPIO27) once for each finished buffer swap.
+5. To send something back, the Pi holds SWE# (GPIO7) low while idle. The card answers with a block whose header says 0 data dwords. The Pi raises SWE#, then DACK, and waits for DREQ to go low:
+   the data lines are now its own. It sends 1025 dwords, lowest byte first: byte on the lines, SWE# low, SWE# high. Dword 0 is a header: check in 31-16 (made as above), number 15-11, data dwords 10-0.
+   It lets go of the lines and waits for DREQ to go high, which means the piece arrived whole. Then it lowers DACK and waits for DREQ to go low. If DREQ does not come, it drops PI_READY and starts again.
+
 If PI_READY drops part-way through a block, its data is sent again. Hold PI_READY low for at least 10 ms on start-up. The Pi does the same to have a damaged block sent again, before it raises DACK.
 
+Changed in 0.3: the way back.
 Changed in 0.2: blocks have a header, so a pause in the middle of a command is safe, and each is sent by one DMA.
 
 ## Building

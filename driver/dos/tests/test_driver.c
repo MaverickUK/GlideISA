@@ -186,6 +186,57 @@ static void t_lfb_pipe(void) {
 
 // The old calls in glide.dll: a pointer asked for once and used again, settings that change half-way, and texture memory that outlives an opening.
 FxBool grSstOpen(u32, u32, int, int, int, int); void grLfbBegin(void); void grLfbEnd(void); void *grLfbGetWritePtr(int); const u32 *grLfbGetReadPtr(int); void grLfbWriteMode(int); void grLfbBypassMode(int); void grLfbOrigin(int); void grSstPassthruMode(int);
+// Reading the picture back.
+static void t_read(void) {
+    static u16 d[640 * 480 + 1]; GrLfbInfo_t i; i.size = sizeof i;
+    open_("reading back", 7, 0); grColorCombine(1, 0, 0, 2, 0);
+    static const struct { int x, y; u32 c; } box[4] = { { 0, 0, 0xffff0000 }, { 620, 0, 0xff00ff00 }, { 0, 460, 0xff0000ff }, { 300, 200, 0xffffffff } };
+    static const u16 c565[4] = { 0xf800, 0x07e0, 0x001f, 0xffff };
+    #define SCENE grBufferClear(0x080808, 0, 0); for (int k = 0; k < 4; k++) rect(box[k].x, box[k].y, box[k].x + 20, box[k].y + 20, box[k].c)
+    #define EXPECT(X, Y) ({ u16 e = 0x0841; for (int k = 0; k < 4; k++) if ((X) >= box[k].x && (X) < box[k].x + 20 && (Y) >= box[k].y && (Y) < box[k].y + 20) e = c565[k]; e; })
+    SCENE;
+    ok(grLfbLock(0, 1, 0, 0, 0, &i), "lock"); ok(i.writeMode == 0 && i.origin == 0, "said to be 565");
+    int bad = 0; for (int y = 0; y < 480; y++) for (int x = 0; x < 640; x++) bad += ((u16 *)((u8 *)i.lfbPtr + y * i.strideInBytes))[x] != EXPECT(x, y);
+    ok(!bad, "the back buffer, every pixel"); ok(!grLfbLock(0, 1, 0, 0, 0, &i), "only once"); grLfbUnlock(0, 1);
+    int n = host.answers; ok(grLfbLock(0, 1, 0, 0, 0, &i), "again"); grLfbUnlock(0, 1); ok(host.answers == n, "not fetched again when nothing has been drawn");
+    { static u16 art[64]; GrTexInfo t = { 5, 5, 3, 10, art }; for (int k = 0; k < 64; k++) art[k] = (u16)(k * 77); grTexDownloadMipMap(0, 0, 3, &t); grTexSource(0, 0, 3, &t); ok(grLfbLock(0, 1, 0, 0, 0, &i), "again"); grLfbUnlock(0, 1); ok(host.answers == n, "nor when only a texture was sent"); }
+    ok(grLfbLock(0, 1, 0, 1, 0, &i), "from the bottom"); ok(host.answers == n && *(u16 *)i.lfbPtr == 0x001f && ((u16 *)((u8 *)i.lfbPtr + 479 * i.strideInBytes))[0] == 0xf800, "upside down"); grLfbUnlock(0, 1);
+    grBufferSwap(1); grBufferClear(0, 0, 0);
+    ok(grLfbLock(0, 0, 0, 0, 0, &i) && *(u16 *)i.lfbPtr == 0xf800, "the front buffer"); grLfbUnlock(0, 0);
+    ok(grLfbLock(0, 1, 0, 0, 0, &i) && *(u16 *)i.lfbPtr == 0, "the back buffer is another"); grLfbUnlock(0, 1);
+    what = "reading what was drawn directly"; ok(grLfbLock(1, 1, 0, 0, 0, &i), "write lock"); ((u16 *)i.lfbPtr)[7] = 0x1234; u16 *w = i.lfbPtr;
+    ok(grLfbLock(0, 1, 0, 0, 0, &i) && ((u16 *)i.lfbPtr)[7] == 0x1234 && ((u16 *)i.lfbPtr)[8] == 0, "seen at once"); ok(i.lfbPtr == w, "in the same memory"); w[9] = 0x4321; grLfbUnlock(0, 1); grLfbUnlock(1, 1);
+    ok(grLfbReadRegion(1, 7, 0, 3, 1, 640, d) && d[0] == 0x1234 && d[1] == 0 && d[2] == 0x4321, "the write lock went on working");
+    what = "changing what is there"; { // Outlaws' menu: every pixel read and written darker through one pointer, twice a frame
+        for (int o = 0; o < 2; o++) for (int first = 0; first < 2; first++) { SCENE; grBufferSwap(1); SCENE; n = host.answers; GrLfbInfo_t j; j.size = sizeof j;
+            for (int f = 0; f < 5; f++) {
+                ok(grLfbLock(first, 1, 0, o, 0, &i) && grLfbLock(!first, 1, 0, o, 0, &j), "both locks"); u16 *a = first ? i.lfbPtr : j.lfbPtr; u32 st = i.strideInBytes / 2;
+                bad = 0; for (int y = 0; y < 480; y++) for (int x = 0; x < 640; x++) { u16 e = EXPECT(x, o ? 479 - y : y); for (int g = 0; g < f / 2; g++) e = e >> 1 & 0x7bef; if (a[y * st + x] != e) bad++; a[y * st + x] = e >> 1 & 0x7bef; }
+                ok(!bad, "reads what is there"); grLfbUnlock(0, 1); grLfbUnlock(1, 1); grBufferSwap(1); }
+            ok(host.answers == n + 2, "each buffer fetched only once"); grSstIdle(); render_read_front(px, &pw, &ph); want(10, 10, 0x210000, 9); want(310, 210, 0x1c1c1c, 9); want(100, 100, 0x000000, 9);
+            grLfbLock(1, 1, 0, o, 0, &i); grLfbLock(0, 1, 0, o, 0, &j); uint64_t q = host.dwords; grLfbUnlock(0, 1); grLfbUnlock(1, 1); grSstIdle(); ok(host.dwords == q, "nothing sent when nothing changed"); }
+        grBufferClear(0, 0, 0); ok(grLfbReadRegion(1, 0, 0, 1, 1, 2, d) && !d[0], "a clear makes it unknown again"); }
+    what = "reading pieces"; SCENE;
+    for (int t = 0; t < 60; t++) {
+        int x = rand() % 640, y = rand() % 480, ww = 1 + rand() % 300, hh = 1 + rand() % 200, cw = ww > 640 - x ? 640 - x : ww, ch = hh > 480 - y ? 480 - y : hh; bad = 0;
+        if (rand() % 2) { SCENE; }                   // sometimes a new picture, sometimes the same one again
+        host.speed = 1 + (uint32_t)rand() % 3000; memset(d, 0xee, sizeof d);
+        ok(grLfbReadRegion(1, x, y, ww, hh, ww * 2, d), "region");
+        for (int q = 0; q < hh; q++) for (int p = 0; p < ww; p++) bad += d[q * ww + p] != (p < cw && q < ch ? EXPECT(x + p, y + q) : 0);
+        ok(!bad, "the right pixels"); ok(d[ww * hh] == 0xeeee, "and no more");
+    }
+    host.speed = 0;
+    what = "row by row"; SCENE; n = host.answers; bad = 0; for (int y = 0; y < 300; y++) { grLfbReadRegion(1, 290, y, 40, 1, 80, d); for (int x = 0; x < 40; x++) bad += d[x] != EXPECT(290 + x, y); } ok(!bad, "right"); ok(host.answers == n + 3, "the whole picture after the second");
+    what = "a box darkened row by row"; SCENE; n = host.answers; bad = 0;
+    for (int pass = 0; pass < 2; pass++) for (int y = 190; y < 230; y++) { grLfbReadRegion(1, 290, y, 40, 1, 80, d); for (int x = 0; x < 40; x++) { u16 e = EXPECT(290 + x, y); if (pass) e = e >> 1 & 0x7bef; bad += d[x] != e; d[x] = d[x] >> 1 & 0x7bef; } grLfbWriteRegion(1, 290, y, 0, 40, 1, 80, d); }
+    ok(!bad, "reads what it wrote"); ok(host.answers == n + 3, "one whole picture"); grab(); want(310, 210, 0x393c39, 9); want(280, 210, 0x080808, 1);
+    what = "a Pi that does not answer"; SCENE; host.no_answer = 1; host.log[0] = 0; d[0] = 5; ok(grLfbReadRegion(1, 0, 0, 1, 1, 2, d) && !d[0], "black"); ok(strstr(host.log, "did not come back"), "and says so");
+    n = host.answers; ok(grLfbLock(0, 1, 0, 0, 0, &i) && !*(u16 *)i.lfbPtr, "black from then on"); ok(host.answers == n, "without asking"); grLfbUnlock(0, 1); host.no_answer = 0;
+    what = "an old card"; host.old_card = 1; open_("an old card", 7, 0); SCENE; ok(grLfbLock(0, 1, 0, 0, 0, &i) && !*(u16 *)i.lfbPtr, "black"); grLfbUnlock(0, 1); host.old_card = 0;
+    what = "switched off"; settings.readback = 0; open_("switched off", 7, 0); SCENE; ok(grLfbReadRegion(1, 0, 0, 1, 1, 2, d) && !d[0], "black"); ok(host.answers == n, "without asking"); settings.readback = 1;
+    open_("works again", 7, 0); SCENE; ok(grLfbReadRegion(1, 0, 0, 1, 1, 2, d) && d[0] == 0xf800, "red");
+}
+
 static void t_glide21(void) {
     static u16 art[64]; for (int k = 0; k < 64; k++) art[k] = 0x07e0; GrTexInfo t = { 5, 5, 3, 10, art };
     open_("Glide 2.1", 7, 0); grTexDownloadMipMap(0, 8192, 3, &t); ok(grSstOpen(7, 0, 0, 0, 1, 2), "grSstOpen"); grSstPassthruMode(1);
@@ -197,7 +248,7 @@ static void t_glide21(void) {
     grLfbBypassMode(1); r = grLfbGetWritePtr(1); for (int x = 200; x < 260; x++) r[1024 * 20 + x] = 0x7c00; grLfbEnd(); grab();                                                 // all of them, whatever the alpha
     want(450, 350, 0x00ff00, 0); want(30, 20, 0xff0000, 0); want(30, 459, 0xffffff, 0); want(30, 40, 0x000080, 0); want(101, 20, 0xff0000, 0); want(102, 20, 0x000080, 0); want(201, 20, 0xff0000, 0); want(202, 20, 0xff0000, 0);
     grBufferClear(0x000080, 0, 0); grLfbWriteMode(0); grLfbBegin(); for (int x = 10; x < 60; x++) p[1024 * 30 + x] = 0xf800; grLfbEnd(); grab(); want(30, 30, 0xff0000, 0); want(30, 20, 0x000080, 0);   // the first pointer again
-    const u32 *b = grLfbGetReadPtr(0); ok(b && !b[512 * 30 + 10], "reads are black"); grGlideShutdown(); ok(!grLfbGetWritePtr(1), "no pointer when closed");
+    const u32 *b = grLfbGetReadPtr(0); ok(b && b[512 * 30 + 10] == 0xf800f800u && b[512 * 20 + 10] == 0x00100010u, "reads"); grGlideShutdown(); ok(!grLfbGetWritePtr(1), "no pointer when closed");
 }
 
 static void t_lfb(void) {
@@ -218,7 +269,7 @@ static void t_lfb(void) {
     what = "render to the front buffer"; grBufferClear(0x0000ff, 0, 0); grBufferSwap(0); grBufferClear(0x00ff00, 0, 0); grRenderBuffer(0); grConstantColorValue(0xffffff); grColorCombine(1, 0, 1, 2, 0); rect(100, 100, 150, 150, 0); grRenderBuffer(1); grSstIdle(); render_read_front(px, &pw, &ph); want(120, 120, 0xffffff, 0); want(50, 50, 0x0000ff, 0); grab(); want(120, 120, 0x00ff00, 0);
     what = "write region"; static u16 s[37 * 21]; for (int k = 0; k < 37 * 21; k++) s[k] = 0x07ff; grBufferClear(0, 0, 0); ok(grLfbWriteRegion(1, 500, 370, 0, 37, 21, 74, s), "call"); grab(); want(505, 380, 0x00ffff, 1); want(499, 380, 0, 0);
     what = "pipeline with chroma key"; grChromakeyMode(1); grChromakeyValue(0x00ffff); grBufferClear(0xff0000, 0, 0); grLfbLock(1, 1, 0, 0, 1, &i); for (int x = 0; x < 64; x++) ((u16 *)i.lfbPtr)[x] = x & 1 ? 0x07ff : 0xffff; grLfbUnlock(1, 1); grab(); want(10, 0, 0xffffff, 0); want(11, 0, 0xff0000, 0);
-    what = "reads"; ok(grLfbLock(0, 1, 0, 0, 0, &i) && *(u16 *)i.lfbPtr == 0, "black"); grLfbUnlock(0, 1); u16 d[4] = { 1, 1, 1, 1 }; ok(grLfbReadRegion(1, 0, 0, 2, 2, 4, d) && !d[3], "region");
+    what = "reading the depth buffer"; ok(grLfbLock(0, 2, 0, 0, 0, &i) && *(u16 *)i.lfbPtr == 0, "black"); grLfbUnlock(0, 2);
     what = "write after read"; grChromakeyMode(0); grBufferClear(0x00ff00, 0, 0); grLfbLock(1, 1, 0, 0, 0, &i); ((u16 *)i.lfbPtr)[5] = 0xffff; grLfbUnlock(1, 1); grab(); want(5, 0, 0xffffff, 0); want(6, 0, 0x00ff00, 0); want(200, 200, 0x00ff00, 0);
 }
 
@@ -403,7 +454,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

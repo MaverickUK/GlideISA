@@ -8,31 +8,46 @@ static unsigned char buf[65536]; static DWORD fill;
 static DWORD got, left_in_cmd, swaps, sum, partial, token;
 static int have_low, in_cmd, is_swap, test;
 
+static HANDLE answers = INVALID_HANDLE_VALUE; static char answers_path[MAX_PATH];
+static DWORD wanted, came, taken, first, offered, reset_at, args[2]; static int is_read; static WORD back[1024 * 1024];      /* 16-bit words; back[0] is number 'first' */
 static void flush(void) { DWORD n; if (fill) WriteFile(out, buf, fill, &n, 0); fill = 0; }
 static void put(DWORD v) { *(DWORD *)(buf + fill) = v; if ((fill += 4) == sizeof buf) flush(); }
 static void dword(DWORD v) {
     got++;
     if (test) { sum += v; return; }
     put(v);
-    if (!in_cmd) { if (!v) return; left_in_cmd = v & 0xffff; is_swap = v >> 24 == 2; in_cmd = left_in_cmd != 0; return; }
-    if (!--left_in_cmd) { in_cmd = 0; if (is_swap) { swaps++; flush(); } }
+    if (!in_cmd) { if (!v) return; left_in_cmd = v & 0xffff; is_swap = v >> 24 == 2; is_read = v >> 24 == 0x10; in_cmd = left_in_cmd != 0; return; }
+    if (is_read) { args[0] = args[1]; args[1] = v; }
+    if (!--left_in_cmd) { in_cmd = 0; if (is_read) wanted += ((args[1] & 0xffff) * (args[1] >> 16) + 1) & ~1u; if (is_swap) { swaps++; flush(); } }
 }
 static void reset(void) {
     while (in_cmd) { put(0); if (!--left_in_cmd) in_cmd = 0; }
-    have_low = 0; got = sum = 0; flush();
+    have_low = 0; got = sum = 0; taken = offered = reset_at = came; flush();
 }
 static void write16(DWORD r, DWORD v) {
     if (r < 0x10) { if (!have_low) { partial = v; have_low = 1; } else { have_low = 0; dword(partial | v << 16); } }
     else if (r == 0x10) { if (v & 1) reset(); test = (v & 2) != 0; token = v >> 8; }
 }
+/* Waits for the renderer, which runs alongside: glide_pi --play STREAM --follow --offscreen --answers ANSWERS */
+static DWORD readable(void) {
+    DWORD n, i;
+    if (answers == INVALID_HANDLE_VALUE) answers = CreateFileA(answers_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0);
+    flush();
+    for (i = 0; answers != INVALID_HANDLE_VALUE && taken == came && came < wanted && i < 300000; i++) {
+        if (ReadFile(answers, back, (wanted - came) * 2, &n, 0) && n) { first = came; came += n / 2; if (n & 1) SetFilePointer(answers, -1, 0, FILE_CURRENT); } else Sleep(1);
+    }
+    if (taken == offered) offered = came - taken > 2048 ? taken + 2048 : came;      /* like the real card, a piece at a time */
+    return offered - reset_at & 0xffff;
+}
 static DWORD read16(DWORD r) {
+    if (r < 0x10) return taken < came ? back[taken++ - first] : 0;
     switch (r) {
     case 0x10: return 0x4733;
-    case 0x12: return 2;
+    case 0x12: return answers_path[0] ? 3 : 2;
     case 0x14: return 1 | 4 | (test ? 8 : 0) | token << 8;
     case 0x16: return got >> 2 & 0xffff;
     case 0x18: return swaps & 0xffff;
-    case 0x1C: return sum & 0xffff;
+    case 0x1C: return test || !answers_path[0] ? sum & 0xffff : readable();
     case 0x1E: return sum >> 16;
     }
     return 0xffff;
@@ -62,6 +77,10 @@ static LONG CALLBACK trap(EXCEPTION_POINTERS *e) {
         DWORD n = rep ? c->Ecx : 1; unsigned char *s = (unsigned char *)c->Esi;
         for (; n; n--, s += size) port_out(port, size == 4 ? *(DWORD *)s : size == 2 ? *(WORD *)s : *s, size);
         c->Esi = (DWORD)s; if (rep) c->Ecx = 0; break; }
+    case 0x6C: case 0x6D: {
+        DWORD n = rep ? c->Ecx : 1; unsigned char *d = (unsigned char *)c->Edi;
+        for (; n; n--, d += size) { DWORD v = port_in(port, size); if (size == 4) *(DWORD *)d = v; else if (size == 2) *(WORD *)d = (WORD)v; else *d = (unsigned char)v; }
+        c->Edi = (DWORD)d; if (rep) c->Ecx = 0; break; }
     default: return EXCEPTION_CONTINUE_SEARCH;
     }
     c->Eip = (DWORD)(p + (*p >= 0xE4 && *p <= 0xE7 ? 2 : 1));
@@ -73,6 +92,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
     if (why == DLL_PROCESS_ATTACH) DisableThreadLibraryCalls(h);
     if (why == DLL_PROCESS_ATTACH && GetEnvironmentVariableA("GLIDEISA_STREAM", path, MAX_PATH)) {
         out = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
+        GetEnvironmentVariableA("GLIDEISA_ANSWERS", answers_path, MAX_PATH);
         add = (add_t)GetProcAddress(GetModuleHandleA("kernel32"), "AddVectoredExceptionHandler");
         if (add) add(1, trap);
     }

@@ -5,7 +5,7 @@
 #include "glide_stream.h"
 #include "hw.h"
 
-#define DRIVER_VERSION "Glide ISA 0.10"
+#define DRIVER_VERSION "Glide ISA 0.11"
 #define MAX_W 1024
 #define MAX_H 768
 
@@ -44,6 +44,8 @@ u32  stream_sent(void);
 u32  swaps_waiting(void);
 void swap_sent(void);
 void wait_idle(void);
+int  back_works(void);                                /* the card can send the picture back */
+int  back_take(u16 *d, u32 n);                        /* the next n pixels of it. 0 = they never came, and none ever will */
 
 /* draw.c */
 void prim_close(void);
@@ -60,7 +62,11 @@ u32  tex_mem(int small_lod, int large, int aspect, int format, u32 even_odd);
 void tex_set_ncc(int tmu, const u32 *packed);
 void lfb_reset(void);
 void lfb_push(void);
+void lfb_changed(int buffer);                         /* something is drawn to it */
+void lfb_swapped(void);
 extern int lfb_region_pipe;
+typedef struct { u32 reads, pixels; } back_stat_t;    /* what games read back */
+extern back_stat_t back_stat;
 void gutex_reset(void);
 
 typedef union { u32 u; float f; } bits_t;

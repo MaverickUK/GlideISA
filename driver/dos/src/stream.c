@@ -15,6 +15,8 @@ static u32 stage[STAGE + SLACK], pos;
 static u32 sent, taken;             /* dwords since the reset */
 static u16 last_units, swap_base, swaps;
 static int dead;
+static u16 last_ready; static u32 ready;             /* pixels waiting in the card */
+static int back_dead;
 
 static void give_up(const char *why) { if (!dead) { dead = 1; hw_log(why); } }
 
@@ -41,6 +43,9 @@ void out_flush(void) { prim_close(); if (pos) { send(stage, pos); pos = 0; } }
 u32 *cmd_begin(int op, int flags, u32 len) {
     u32 *p;
     if (pos > STAGE) { send(stage, pos); pos = 0; }
+    if (op == GS_CLEAR || op == GS_TRIS || op == GS_TRIS2 || op == GS_PACKED) lfb_changed(drv.to_front ? BUF_FRONT : BUF_BACK);
+    else if ((op == GS_LFB || op == GS_LFBAGAIN) && !(flags & GS_LFB_DEPTH)) lfb_changed(flags & 1 ? BUF_FRONT : BUF_BACK);
+    else if (op == GS_SWAP) lfb_swapped();
     p = stage + pos;
     p[0] = (u32)GS_HDR(op, flags, len);
     pos += len + 1;
@@ -81,6 +86,28 @@ void stream_start(void) {
         if (elapsed(t0) > (u32)settings.wait || ++spin > SPINS * 8u) { give_up("The Pi is not ready. Is glide_pi running?"); return; }
     }
     swap_base = (u16)hw_in(REG_SWAPS); swaps = 0;
+    /* The card may still hold the last few pixels a program before us never fetched. */
+    ready = 0; back_dead = !settings.readback || (spin = hw_in(REG_VERSION)) < 3 || spin == 0xffff;
+    if (!back_dead) { u16 junk[8]; hw_take(junk, 8); last_ready = (u16)hw_in(REG_READABLE); }
+}
+int back_works(void) { return !dead && !back_dead; }
+int back_take(u16 *d, u32 n) {
+    u32 spin = 0, t0 = 0;
+    while (n) {
+        u16 now; u32 k;
+        if (!back_works()) return 0;
+        if (!ready) { now = (u16)hw_in(REG_READABLE); ready = (u16)(now - last_ready); last_ready = now; }
+        if (!ready) {
+            if (!spin) t0 = hw_seconds();
+            if ((++spin & 1023) == 0 && (elapsed(t0) > 3 || spin > SPINS)) { back_dead = 1; hw_log("The picture did not come back. That needs card firmware 0.3 and glide_pi 0.9."); }
+            continue;
+        }
+        spin = 0;
+        k = ready > n ? n : ready;
+        hw_take(d, k);
+        d += k; n -= k; ready -= k;
+    }
+    return 1;
 }
 int stream_dead(void) { return dead; }
 

@@ -721,9 +721,28 @@ static void hello(int w, int h) {
 }
 
 // Payload dwords each command needs, or -1 if it varies.
+answer_fn render_answer;
+static void read_back(int front, int x, int y, int w, int h) {
+    static uint8_t rgba[1024 * 768 * 4]; static uint32_t out[1024 * 768 / 2 + 1];
+    if (w < 1 || h < 1 || x + w > scr_w || y + h > scr_h || w * h > 1024 * 768) { rstats.bad++; return; }
+    if (!render_answer) return;
+    flush();
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[front ? back ^ 1 : back]);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);        // row 0 is the top line
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ to_front]);
+    int n = w * h;
+    out[n / 2] = 0;
+    for (int i = 0; i < n; i++) {
+        const uint8_t *p = rgba + i * 4; uint32_t c = (uint32_t)(p[0] >> 3) << 11 | (uint32_t)(p[1] >> 2) << 5 | p[2] >> 3;
+        if (i & 1) out[i / 2] |= c << 16; else out[i / 2] = c;
+    }
+    render_answer(out, (uint32_t)(n + 1) / 2);
+}
+
 static int want_len(uint32_t op) {
     switch (op) {
-    case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: return 2; case GS_PALETTE: return 256;
+    case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: case GS_READ: return 2; case GS_PALETTE: return 256;
     case GS_NCC: return 12; case GS_FOGTABLE: return 16; case GS_GAMMA: case GS_TARGET: return 1;
     }
     return -1;
@@ -775,6 +794,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
         break;
     case GS_LFB: if (len < 3) rstats.bad++; else lfb_write(flags, p, len, false); break;
     case GS_LFBAGAIN: if (len != 4) rstats.bad++; else lfb_write(flags, p, len, true); break;
+    case GS_READ: read_back(flags & 1, p[0] & 0xffff, p[0] >> 16, p[1] & 0xffff, p[1] >> 16); break;
     case GS_GAMMA: gamma_ = clampf(f32(p[0]), 0.1f, 10.0f); break;
     case GS_TARGET:
         flush();

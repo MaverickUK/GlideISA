@@ -15,7 +15,7 @@ class SM:
     def __init__(s, code, side_bits=0, autopush=0, regs=None):
         s.c, s.side, s.ap, s.regs = code, side_bits, autopush, regs
         s.pc = s.x = s.y = s.osr = s.isr = s.icnt = s.delay = 0
-        s.fifo, s.out, s.oe, s.wait = [], 0, 0, 0
+        s.fifo, s.out, s.oe, s.wait, s.tx = [], 0, 0, 0, []
     def step(s, pins):
         if s.delay: s.delay -= 1; return
         i = s.c[s.pc]; op = i >> 13; f = (i >> 8) & 31; a = (i >> 5) & 7; n = i & 31; d = f
@@ -42,7 +42,8 @@ class SM:
             elif a == 4: s.oe = v
             else: assert a == 3
         elif op == 4:
-            assert i & 0xf0f8 == 0x8090 or i & 0xe0ff == 0x8090, hex(i); s.osr = s.regs[s.y & 3]
+            if i & 0xe0ff == 0x8080: s.osr = s.tx.pop(0) if s.tx else s.x          # pull noblock
+            else: assert i & 0xf0f8 == 0x8090 or i & 0xe0ff == 0x8090, hex(i); s.osr = s.regs[s.y & 3]
         elif op == 5:
             v = {0: pins, 3: 0}[n & 7]
             if (n >> 3) == 1: v = ~v & M32
@@ -63,6 +64,7 @@ def run(bclk_mhz, sys_mhz, seed, n=400, wait_ok=True):
         while h[i][0] > t: i -= 1
         del h[:max(0, i - 4)]
         return h[max(0, min(i, len(h)-1))][1] if h else 0
+    back = [r.getrandbits(16) for _ in range(n)]; taken = 0; rd.tx = [sw(v) * 0x10001 for v in back[:n // 20]]   # runs dry: then zeros
     exp_d, exp_r, res = [], [], dict(lat=0, waitlat=0, hold=1e9, pulse=0, bad=0, reads=0)
     now = [r.random() * tc]; sync = [0, 0, 0]; noise = r.getrandbits
     def pins(t):
@@ -84,11 +86,11 @@ def run(bclk_mhz, sys_mhz, seed, n=400, wait_ok=True):
         while now[0] + tc <= t: tick()
     t = 200.0
     for _ in range(n):
-        kind = r.choice(['data', 'data', 'data', 'reg', 'read', 'read', 'other_w', 'other_r'])
+        kind = r.choice(['data', 'data', 'data', 'reg', 'read', 'read', 'back', 'other_w', 'other_r'])
         cnt = 2 if kind == 'data' else 1
         for k in range(cnt):
-            sa = {'data': r.choice([0, 0 if k == 0 else 2]), 'reg': r.choice([0x10, 0x1a]), 'read': 0x10 + 2*r.randrange(8)}.get(kind, r.randrange(32))
-            v = r.getrandbits(16); mine = kind in ('data', 'reg', 'read'); wr = kind in ('data', 'reg', 'other_w')
+            sa = {'data': r.choice([0, 0 if k == 0 else 2]), 'reg': r.choice([0x10, 0x1a]), 'read': 0x10 + 2*r.randrange(8), 'back': 2*r.randrange(8)}.get(kind, r.randrange(32))
+            v = r.getrandbits(16); mine = kind in ('data', 'reg', 'read', 'back'); wr = kind in ('data', 'reg', 'other_w')
             setv(t, 'A', sa); setv(t, 'sel', 0 if mine else 1)
             cs = t + 0.75 * T; ce = cs + 1.5 * T                 # 3-clock 16-bit cycle
             if wr:
@@ -108,7 +110,9 @@ def run(bclk_mhz, sys_mhz, seed, n=400, wait_ok=True):
                     until(ce)
                     res['reads'] += 1
                     res['lat'] = max(res['lat'], (ev['oe'] or 1e9) + BUF - cs); res['pulse'] = max(res['pulse'], ce - cs)
-                    if not rd.oe or sw(rd.out) != vals[(sa >> 1) & 7] or (ev['oe'] + BUF + 25 > ce): res['bad'] += 1
+                    if kind == 'back': want = back[taken] if taken < n // 20 else 0; taken += 1
+                    else: want = vals[(sa >> 1) & 7]
+                    if not rd.oe or sw(rd.out) != want or (ev['oe'] + BUF + 25 > ce): res['bad'] += 1
                 else: until(ce)
                 setv(ce, 'ior', 1)
                 until(ce + 0.6*T)

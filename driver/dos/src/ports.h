@@ -11,4 +11,6 @@ void outw_(int port, u32 v);
 #pragma aux outw_ = "out dx,ax" __parm [__edx] [__eax]
 void outsd_(int port, const void *p, u32 n);
 #pragma aux outsd_ = "cld" "rep outsd" __parm [__edx] [__esi] [__ecx] __modify [__esi __ecx]
+void insw_(int port, void *p, u32 n);
+#pragma aux insw_ = "cld" "rep insw" __parm [__edx] [__edi] [__ecx] __modify [__edi __ecx]   /* ES is flat, as the compiler assumes too */
 #endif

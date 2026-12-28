@@ -28,6 +28,8 @@ static void present(int vsyncs, bool counted) {
     if (screen) kms_present(vsyncs);
     if (counted && card) link_sync();
 }
+static FILE *answers;
+static void answer_file(const uint32_t *p, uint32_t n) { fwrite(p, 4, n, answers); fflush(answers); }
 
 static void *link_thread(void *arg) {
     (void)arg;
@@ -97,6 +99,8 @@ static void usage(void) {
          "modes:   --card            draw what the card sends (default)\n"
          "         --demo            built-in test scene\n"
          "         --play FILE       a recorded stream (- for standard input)\n"
+         "         --follow          with --play: wait for more at the end of the file\n"
+         "         --answers FILE    with --play: write what goes back to the PC to a file\n"
          "         --bench           measure the GPU, nothing shown\n"
          "         --link-speed      measure how fast the pins can be read, no card needed\n"
          "options: --mode WxH        HDMI mode (default 640x480 if the display has it)\n"
@@ -112,7 +116,7 @@ static void usage(void) {
 int main(int argc, char **argv) {
     enum { CARD, DEMO, PLAY, BENCH } mode = CARD;
     const char *file = NULL, *shot = NULL; int want_w = 0, want_h = 0, w = 640, h = 480; unsigned frames = 0, fbo = 0;
-    bool offscreen = false, stats = false;
+    bool offscreen = false, stats = false, follow = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(a, "--card")) mode = CARD;
@@ -124,6 +128,8 @@ int main(int argc, char **argv) {
             gpio_close(); return 0; }
         else if (!strcmp(a, "--offscreen")) offscreen = true;
         else if (!strcmp(a, "--stats")) stats = true;
+        else if (!strcmp(a, "--follow")) follow = true;
+        else if (v && !strcmp(a, "--answers")) { if (!(answers = fopen(v, "wb"))) { perror(v); return 1; } render_answer = answer_file; i++; }
         else if (v && !strcmp(a, "--play")) { mode = PLAY; file = v; i++; }
         else if (v && !strcmp(a, "--mode") && sscanf(v, "%dx%d", &want_w, &want_h) == 2) i++;
         else if (v && !strcmp(a, "--frames")) { frames = (unsigned)atoi(v); i++; }
@@ -155,10 +161,17 @@ int main(int argc, char **argv) {
         FILE *f = strcmp(file, "-") ? fopen(file, "rb") : stdin;
         static uint32_t buf[1024]; size_t n;
         if (!f) { perror(file); rc = 1; }
-        while (f && !stop && (!frames || rstats.swaps < frames) && (n = fread(buf, 4, frames && rstats.swaps + 1 >= frames ? 1 : 1024, f)) > 0) { render_feed(buf, n); if (stats) report(); }
+        while (f && !stop && (!frames || rstats.swaps < frames)) {
+            if (follow) {                        // only whole dwords, as the file may end anywhere
+                long at = ftell(f); n = fread(buf, 1, sizeof buf, f) / 4;
+                if (!n) { fseek(f, at, SEEK_SET); clearerr(f); usleep(200); continue; }
+                fseek(f, at + (long)n * 4, SEEK_SET);
+            } else if (!(n = fread(buf, 4, frames && rstats.swaps + 1 >= frames ? 1 : 1024, f))) break;
+            render_feed(buf, n); if (stats) report();
+        }
     } else if (!gpio_open()) rc = 1;
     else {
-        card = true;
+        card = true; render_answer = link_answer;
         if (pthread_create(&th, NULL, link_thread, NULL)) { perror("thread"); gpio_close(); kms_close(); return 1; }
         for (unsigned quiet = 0; !stop && (!frames || rstats.swaps < frames);) {
             uint32_t n; bool reset; const uint32_t *d = link_peek(&n, &reset);

@@ -10,8 +10,56 @@ static void snd(const uint32_t *p) { assert(!busy && !have); memcpy(link_, p, si
 static bool bsy(void) { if (busy) busy--; return busy; }
 static void sdreq(bool o) { dreq = o; } static bool gdack(void) { return dack; }
 static void lrst(void) { have = false; busy = 0; }
-static const stream_hal_t h = { snd, bsy, sdreq, gdack, lrst };
+// the picture coming back
+static bool swe, lines_pi, armed, arrived, fed_on; static uint32_t *slot; static const uint32_t *fp; static uint32_t fleft;
+static uint32_t rd_want, rd_got; static uint32_t rbase; static bool rlive;
+static bool greq(void) { return swe; }
+static void turn(uint32_t *p) { assert(!armed && !lines_pi); slot = p; armed = true; arrived = false; }
+static bool tdone(void) { return arrived; }
+static void tend(bool drive) { (void)drive; assert(armed && !lines_pi); armed = false; }
+static void feed(const uint32_t *p, uint32_t n) { assert(!fed_on && n); fp = p; fleft = n; fed_on = true; }
+static bool fbusy(void) { if (fed_on && !fleft) fed_on = false; return fed_on; }
+static void fstop(void) { fed_on = false; fleft = 0; }
+static const stream_hal_t h = { snd, bsy, sdreq, gdack, lrst, greq, turn, tdone, tend, feed, fbusy, fstop };
+static unsigned long back_words, twice, spoiled, lost_old;
+static void back_test(void) {
+    for (int seed = 0; seed < 40; seed++) {
+        srand(seed); dreq = dack = have = swe = armed = lines_pi = false; busy = 0; fstop(); stream_init(&s, ring, &h);
+        uint32_t w = 0, now = 0, sess = 1, pi_sess = 0, next = 0, total = 0, no = 0, read_ = 0, taken = 0; uint16_t last = 0; int state = 0; bool again = false; (void)rbase; (void)rlive; (void)rd_want; (void)rd_got;
+        ring[0] = sess; w = 1; bool ready = true; unsigned guard = 0; int sessions = 0;
+        while (sessions < 30) {
+            assert(++guard < 20000000); now += rand() % 50; stream_poll(&s, w, ready, now);
+            if (!ready) { ready = true; continue; }
+            // the PC: reads what is ready, in order, and now and then starts again
+            uint16_t r = (uint16_t)s.readable; taken += (uint16_t)(r - last); last = r;
+            for (int k = rand() % 900; k-- && read_ < taken; ) { assert(fleft); uint32_t v = *fp++; fleft--; assert(v == (sess << 20 | (read_ / 2))); read_ += 2; back_words++; }
+            if (rand() % 60000 == 0 || (total && pi_sess == sess && read_ >= total * 2 && rand() % 50 == 0)) { stream_reset(&s); sess++; sessions++; ring[0] = sess; w = 1; read_ = taken = 0; last = 0; lost_old += armed; continue; }
+            // the Pi
+            if (rand() % 3) continue;
+            if (state == 0 && dreq && have) {
+                uint32_t n = link_[0] & 0xff; have = false; busy = 0; swe = false; dack = true;
+                if (n) { if (link_[0] >> 15 & 1) { pi_sess = link_[1]; next = 0; total = 1 + rand() % 40000; } state = 1; } else state = 2;
+            } else if (state == 1 && !dreq) { dack = false; state = 0; }
+            else if (state == 2 && !dreq) {
+                assert(armed); lines_pi = true; uint32_t n = pi_sess && next < total ? total - next : 0; if (n > PIECE_DATA) n = PIECE_DATA;
+                uint32_t sum = PIECE_HEADER(0, no, n); for (uint32_t i = 0; i < PIECE_DATA; i++) sum += slot[1 + i] = i < n ? pi_sess << 20 | (next + i) : 0;
+                slot[0] = PIECE_HEADER(block_check(sum), no, n); lines_pi = false; state = 3; again = false;
+                if (rand() % 30 == 0) { slot[rand() % PIECE_WORDS] ^= 1u << rand() % 32; again = true; spoiled++; }
+                arrived = true;
+            } else if (state == 3 && again) { assert(!dreq); if (rand() % 50 == 0) { dack = false; ready = false; have = false; state = 0; } }
+            else if (state == 3 && dreq) {
+                if (rand() % 30 == 0) { dack = false; ready = false; have = false; state = 0; twice++; continue; }        // the Pi missed the answer: it sends the same one again
+                dack = false; state = 4; }
+            else if (state == 4 && !dreq) { uint32_t n = slot[0] & 0x7ff; no++; next += n; state = 0; }
+            if (state == 0 && !swe && pi_sess && next < total) swe = true;
+        }
+    }
+    assert(twice > 20 && spoiled > 20 && lost_old > 5);
+    printf("read-back: ok, %lu words in order, %lu pieces damaged, %lu sent twice, %lu cut off by a reset\n", back_words, spoiled, twice, lost_old);
+}
 int main(void) {
+    back_test();
+    swe = false; fstop(); armed = false;
     unsigned long total = 0, drops = 0, blocks = 0, shorts = 0, resets = 0, midblock = 0;
     for (int seed = 0; seed < 60; seed++) {
         srand(seed); dreq = dack = have = false; busy = 0; stream_init(&s, ring, &h);

@@ -6,11 +6,13 @@
 #include "regs.h"
 #include "render.h"
 
-settings_t settings = { 0, 0, 0, 20, 0.0f, 2 };
+settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1 };
 host_t host = { .present = 1 };
 static uint32_t ring[65536], token, swaps, reads;
 static uint64_t wr, rd, reset_wr;
 
+static u16 back[2 * 1024 * 768]; static uint32_t back_n, back_at, offered, shown;     // the picture coming back, a piece at a time
+static void answer(const uint32_t *p, uint32_t n) { if (back_n != back_at) printf("CARD: a second picture was asked for before the first was taken\n"), abort(); memcpy(back, p, n * 4); back_n = n * 2; back_at = offered = 0; host.answers++; }
 static void die(const char *m) { printf("CARD: %s\n", m); fflush(stdout); abort(); }
 // The card and the Pi get on with it a little each time the PC looks, so waiting really happens.
 static void work(uint64_t n) {
@@ -27,13 +29,17 @@ static void work(uint64_t n) {
     }
 }
 u32 hw_in(int reg) {
-    reads++;
+    reads++; render_answer = answer;
     if (!host.present) return 0xffff;
     work(host.speed ? host.speed : 700);
     uint64_t c = rd - reset_wr;
     switch (reg) {
     case REG_ID: return CARD_ID;
-    case REG_VERSION: return FW_VERSION;
+    case REG_VERSION: return host.old_card ? 2 : FW_VERSION;
+    case REG_READABLE:
+        if (host.old_card) die("an old card has no such register");
+        if (back_at == offered && !host.no_answer) { uint32_t k = back_n - back_at < 2048 ? back_n - back_at : 2048; offered += k; shown += k; }
+        return shown & 0xffff;
     case REG_STATUS: return (host.no_pi ? 0 : ST_PI_READY) | (rd == wr ? ST_EMPTY : 0) | token << 8;
     case REG_CONSUMED: return (u32)(c / 4) & 0xffff;
     case REG_SWAPS: return swaps & 0xffff;
@@ -43,13 +49,18 @@ u32 hw_in(int reg) {
 void hw_out(int reg, u32 v) {
     if (reg != REG_CONTROL) die("write to an unknown register");
     token = v >> 8 & 0xff;
-    if (v & CTL_RESET) { rd = wr; reset_wr = wr; render_reset(); }
+    if (v & CTL_RESET) { rd = wr; reset_wr = wr; render_reset(); back_n = back_at = offered = shown = 0; }
 }
 void hw_write(const void *p, u32 n) {
     host.writes++; host.dwords += n;
     if (wr + n - rd > 65536) die("the PC sent more than the buffer holds");
     for (u32 i = 0; i < n; i++) memcpy(&ring[(wr + i) % 65536], (const char *)p + 4 * i, 4);
     wr += n;
+}
+void hw_take(u16 *p, u32 n) {
+    if (back_at == back_n) { memset(p, 0, n * 2); return; }      // an empty port gives zeros
+    if (n > offered - back_at) die("read more than there is");
+    memcpy(p, back + back_at, n * 2); back_at += n;
 }
 u32 hw_seconds(void) { return (86390 + reads / 2000) % 86400; }   // passes midnight during the tests
 void *hw_alloc(u32 n) { return malloc(n); }

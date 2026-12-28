@@ -64,20 +64,20 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Formula 1 (1997) | 3dfx demo | Windows | 🟡 Menu draws; no race tried yet | Not yet | – |
 | Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 3 |
 | Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
-| Outlaws | Demo | Windows | 🟡 Plays; wrong background in the in-game menu | Not yet | 30 |
+| Outlaws | Demo | Windows | ✅ Plays, looks right | Not yet | 30 |
 | POD | 3dfx demo, uses the older `glide.dll` | Windows | ✅ Menus and a race, look right | Not yet | 18 |
 | Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound or mouse | Not yet | 19-78 |
 | Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet | – |
 | Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | Not yet | 35 |
-| Redguard | 3dfx demo | DOS | 🟡 Plays; black squares in the menu | Not yet | 52 |
-| Tomb Raider | With the Voodoo Rush patch (see below) | DOS | 🟡 Plays; black behind the inventory | Not yet | 27 |
+| Redguard | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 52 |
+| Tomb Raider | With the Voodoo Rush patch (see below) | DOS | ✅ Plays, looks right | Not yet | 27 |
 | Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | Not yet | 26 |
 | Unreal Tournament | Demo | Windows | ✅ Bot match runs, looks right. Needs a faster PC | Not yet | 20 |
 | Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | Will not work | – |
 
 **Tomb Raider needs the later "Voodoo Rush" 3dfx patch.** The first 3dfx version, which is also the 3dfx demo, has Glide built in and cannot use our driver. We ran the patch with the demo's level, converted for it.
 
-The demos ran unmodified (apart from that conversion), for minutes rather than hours, and without checking sound. Outlaws, Redguard and Tomb Raider read the picture back, which this card cannot do.
+The demos ran unmodified (apart from that conversion), for minutes rather than hours, and without checking sound. Outlaws, Redguard, Tomb Raider and Archimedean Dynasty copy the picture back into the PC for their menus. That works since driver 0.11, with an estimated pause of 0.2 to 0.3 seconds for each full picture.
 More detail, and test programs: [docs/compatibility.md](docs/compatibility.md). Games that should work but are untested: [docs/games.md](docs/games.md).
 
 ## How it fits together

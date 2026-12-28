@@ -8,6 +8,7 @@ int   hw_find(void);                           /* reads the settings, looks for 
 u32   hw_in(int reg);
 void  hw_out(int reg, u32 v);
 void  hw_write(const void *p, u32 dwords);     /* to the stream port, no checks */
+void  hw_take(u16 *p, u32 n);                  /* 16-bit words of the picture coming back, no checks */
 u32   hw_seconds(void);                        /* time of day; the BIOS tick is no use, as games speed it up */
 void *hw_alloc(u32 bytes);                     /* never freed: the system does that when the game ends */
 int   hw_claim(void);                          /* 0 = another program is using the card */
@@ -18,7 +19,7 @@ int   hw_read(int file, void *p, u32 bytes);
 void  hw_close(int file);
 void  hw_log(const char *text);                /* GLIDEISA.LOG */
 
-typedef struct { int port, rush, log, wait; float gamma; int tmus; } settings_t;
+typedef struct { int port, rush, log, wait; float gamma; int tmus, readback; } settings_t;
 extern settings_t settings;
 
 /* float to int, rounded to nearest. The compiler's own conversion calls a library routine. */

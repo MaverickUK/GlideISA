@@ -7,3 +7,11 @@
     wait 0 gpio 40
     wait 1 gpio 40          ; the Pi has sampled it
 .wrap
+
+; Pi to card, for reading the picture back: the same eight lines, stepped by the Pi's SWE# (GPIO41).
+.program pi_rx
+.wrap_target
+    wait 1 gpio 41
+    wait 0 gpio 41          ; the byte is on the lines before SWE# falls, and stays until after it rises
+    in pins, 8
+.wrap

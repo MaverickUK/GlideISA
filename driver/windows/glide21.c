@@ -41,7 +41,7 @@ void GAPI grSstPassthruMode(int m) { (void)m; }
 void GAPI grLfbBegin(void) { if (drv.open && last != NONE) lock(last); }
 void GAPI grLfbEnd(void) { unlock(); }
 void *GAPI grLfbGetWritePtr(int buffer) { return drv.open ? lock(buffer) : 0; }
-/* Reads see black, as everywhere in this driver. */
+/* The picture as it is now: a game that goes on using the pointer later sees that same one. */
 const u32 *GAPI grLfbGetReadPtr(int buffer) {
     GrLfbInfo_t i;
     if (!drv.open) return 0;

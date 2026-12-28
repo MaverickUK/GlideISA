@@ -16,7 +16,16 @@ static void nap(long us) { struct timespec t = { 0, us * 1000 }; nanosleep(&t, N
 void nap(long us);
 #endif
 
+/* What goes back to the PC. The render thread fills it when free (0); the reader thread sends it and frees it. */
+#define PIECE 1024                               // data dwords, always sent whole
+static uint32_t ans[LINK_ANSWER_MAX];
+static uint32_t ans_n, ans_at, ans_session, ans_no;
+static atomic_uint ans_ready;
+static unsigned session, seen, seen_at;          // session: reader thread. seen: render thread
+static bool asking;
+
 static void restart(void) {                      // the card then offers the same data again
+    gpio_set(P_SWE); asking = false;
     gpio_clr(P_DACK); gpio_clr(P_READY);
     nap(12000);
     gpio_set(P_READY);
@@ -35,12 +44,62 @@ static void read_block(uint8_t *p) {
     }
 }
 
+static bool wait_dreq(bool high, int tries) {    // a register read takes 40 ns or more
+    for (int i = 0; (gpio_lev() >> P_DREQ & 1) != high; i++) if (i > tries) return false;
+    return true;
+}
+static void put_dword(uint32_t v) {
+    for (int k = 0; k < 4; k++, v >>= 8) {
+        gpio_byte((uint8_t)v);
+        gpio_clr(P_SWE);                         // the card samples just after this edge
+        (void)gpio_lev();
+        for (int e = 0; e < link_extra_reads; e++) (void)gpio_lev();
+        gpio_set(P_SWE);
+        (void)gpio_lev();
+    }
+}
+/* The card has offered the lines: its block had no data. DREQ is still high. False = start the link again. */
+static bool send_piece(void) {
+    uint32_t n = atomic_load_explicit(&ans_ready, memory_order_acquire) ? ans_n - ans_at : 0, sum;
+    const uint32_t *p = ans + ans_at;
+    if (n > PIECE) n = PIECE;
+    gpio_set(P_SWE); asking = false;
+    gpio_set(P_DACK);
+    if (!wait_dreq(false, 200000)) return false;
+    gpio_bus(true);
+    sum = (ans_no & 31) << 11 | n;
+    for (uint32_t i = 0; i < n; i++) sum += p[i];
+    put_dword(((sum ^ sum >> 16) & 0xffff) << 16 | (ans_no & 31) << 11 | n);
+    for (uint32_t i = 0; i < PIECE; i++) put_dword(i < n ? p[i] : 0);
+    gpio_bus(false);
+    if (!wait_dreq(true, 200000)) return false;  // it did not arrive whole
+    gpio_clr(P_DACK);
+    if (!wait_dreq(false, 200000)) return false;
+    ans_no++; ans_at += n; lstats.answered += n;
+    if (n && ans_at == ans_n) atomic_store_explicit(&ans_ready, 0, memory_order_release);
+    return true;
+}
+void link_answer(const uint32_t *p, uint32_t n) {
+    for (int i = 0; atomic_load_explicit(&ans_ready, memory_order_acquire); i++) { if (i > 1000) return; nap(100); }
+    if (!n || n > LINK_ANSWER_MAX) return;
+    memcpy(ans, p, n * 4);
+    ans_n = n; ans_at = 0; ans_session = seen;
+    atomic_store_explicit(&ans_ready, 1, memory_order_release);
+}
+
 void link_run(volatile bool *stop) {
     int idle = 0, last_seq = -1;
     gpio_clr(P_READY);
     nap(12000);
     gpio_set(P_READY);
     while (!*stop) {
+        if (atomic_load_explicit(&ans_ready, memory_order_acquire)) {
+            idle = 0;
+            if (ans_session != session) {        // for a game that has gone
+                gpio_set(P_SWE); asking = false;
+                atomic_store_explicit(&ans_ready, 0, memory_order_release);
+            } else if (!asking) { gpio_clr(P_SWE); asking = true; }
+        }
         unsigned h = atomic_load_explicit(&head, memory_order_relaxed);
         if (h - atomic_load_explicit(&tail, memory_order_acquire) >= QUEUE) { nap(50); continue; }
         if (!(gpio_lev() >> P_DREQ & 1)) { if (++idle > 2000) nap(50); continue; }
@@ -52,24 +111,28 @@ void link_run(volatile bool *stop) {
         for (int i = 1; i < WORDS; i++) sum += b[i];
         sum ^= sum >> 16;
         uint32_t hd = b[0], n = hd & 0xff;
-        if (n < 1 || n >= WORDS || hd >> 16 != (sum & 0xffff) || !(gpio_lev() >> P_DREQ & 1)) {
+        if (n >= WORDS || hd >> 16 != (sum & 0xffff) || !(gpio_lev() >> P_DREQ & 1)) {
             lstats.resent++;
             restart();
             continue;
         }
+        int seq = hd >> 8 & 0x7f;
+        if (last_seq >= 0 && seq != ((last_seq + 1) & 0x7f) && !(hd >> 15 & 1)) lstats.errors++;
+        last_seq = seq;
+        if (!n) { if (!send_piece()) { gpio_set(P_SWE); gpio_bus(false); lstats.resent++; restart(); last_seq = -1; } continue; }
+        if (hd >> 15 & 1) { gpio_set(P_SWE); asking = false; }     // before the card can look
         gpio_set(P_DACK);
         int waited = 0;
         while (gpio_lev() >> P_DREQ & 1) {
             if (++waited > 100000) { nap(100); if (waited > 101000 || *stop) break; }
         }
         gpio_clr(P_DACK);
-        if (waited > 100000) { lstats.errors++; restart(); continue; } // hung or gone: it will offer this again
-        int seq = hd >> 8 & 0x7f;
-        if (last_seq >= 0 && seq != ((last_seq + 1) & 0x7f) && !(hd >> 15 & 1)) lstats.errors++;
-        last_seq = seq;
+        if (waited > 100000) { lstats.errors++; restart(); last_seq = -1; continue; } // hung or gone: it will offer this again
+        if (hd >> 15 & 1) session++;
         lstats.blocks++; lstats.words += n; lstats.resets += hd >> 15 & 1;
         atomic_store_explicit(&head, h + 1, memory_order_release);
     }
+    gpio_set(P_SWE); asking = false;
     gpio_clr(P_READY);
 }
 
@@ -78,6 +141,7 @@ const uint32_t *link_peek(uint32_t *n, bool *reset) {
     if (t == atomic_load_explicit(&head, memory_order_acquire)) return NULL;
     const uint32_t *b = queue[t % QUEUE];
     *n = b[0] & 0xff; *reset = b[0] >> 15 & 1;
+    if (*reset && seen_at != t + 1) { seen_at = t + 1; seen++; }     // once a block, however often it is looked at
     return b + 1;
 }
 void link_pop(void) { atomic_fetch_add_explicit(&tail, 1, memory_order_release); }

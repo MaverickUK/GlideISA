@@ -3,13 +3,14 @@
 #include "regs.h"
 #include "ports.h"
 
-settings_t settings = { 0, 0, 0, 20, 0.0f, 2 };
+settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1 };
 static int base;
 
 u32  hw_in(int reg) { return inw_(base + reg); }
 void hw_out(int reg, u32 v) { outw_(base + reg, v); }
 /* A 32-bit OUT to a 16-bit card becomes two cycles, at +0 and +2: exactly one dword of the stream. */
 void hw_write(const void *p, u32 n) { outsd_(base, p, n); }
+void hw_take(u16 *p, u32 n) { insw_(base, p, n); }
 
 /* ------------------------------------------------------------------ GLIDEISA.CFG */
 static int up(int c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
@@ -38,6 +39,7 @@ static void read_settings(void) {
     if ((p = value(t, "LOG")) != 0) settings.log = (int)number(p, 10);
     if ((p = value(t, "WAIT")) != 0) settings.wait = (int)number(p, 10);
     if ((p = value(t, "TMUS")) != 0) settings.tmus = number(p, 10) == 1 ? 1 : 2;
+    if ((p = value(t, "READBACK")) != 0) settings.readback = (int)number(p, 10);
     if (settings.rush) settings.tmus = 1;
     if ((p = value(t, "GAMMA")) != 0) {
         settings.gamma = (float)number(p, 10);

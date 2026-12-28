@@ -6,25 +6,36 @@ Last updated 28 December 2026.
 |---|---|---|---|
 | Board | Rev A | Design rules, every pad against the schematic, ISA and Pi pinouts against separate tables | Never built. KiCad's electrical rules check was not run |
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
-| Firmware | 0.2 | PIO code against a modelled ISA bus; buffer and Pi handshake | Real bus timing |
-| Pi renderer | 0.8 | 17,944 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
-| DOS driver | 0.10 | 258,110 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
-| Windows driver | 0.10 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD and Carmageddon 2 demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
+| Firmware | 0.3 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways | Real bus timing |
+| Pi renderer | 0.9 | 17,944 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
+| DOS driver | 0.11 | 258,385 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Windows driver | 0.11 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD and Carmageddon 2 demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
 
 ## Open questions, most important first
 1. **Can the Pi read its pins fast enough?** `./glide_pi --link-speed` on a bare Pi Zero 2 W answers it. ISA needs up to 4 MB/s.
    If it is too slow, use the Pi's SMI hardware: the board already has its two strobe pins wired.
 2. **How fast are real games on a real PC?** DOSBox does not imitate ISA speed. GTA's byte counts below are encouraging.
 
-## Reading the picture back: possible, not done
-Some games copy the picture back into the PC (`grLfbLock` for reading, `grLfbReadRegion`). Ours see black. Known so far: Tomb Raider's inventory, and the menus of Redguard and Outlaws.
-The rev A board can do it. The eight Pi data lines run straight from the Pi to the RP2354B, the Pi's write strobe (`PI_SWE#`) is wired, and the ISA buffers already turn round for register reads.
-What is missing is software in three places:
-1. A stream command that asks for a rectangle, and the Pi sending it (`glReadPixels`, 565) with `PI_SWE#`, once the card has let go of the data lines.
-2. Firmware that turns the link round, holds the pixels in a small buffer, and gives them out through a new port.
-3. The driver reading that port with `rep insw`.
+## Reading the picture back
+Some games copy the picture back into the PC (`grLfbLock` for reading, `grLfbReadRegion`). It works in simulation since firmware 0.3, renderer 0.9 and driver 0.11, all three together.
+**The link turning round has only been simulated.** It uses the Pi's write strobe (`PI_SWE#`), which nothing used before. Watch it on the first board.
 
-It will never be quick: a 640x480 picture is 614 KB, so 0.2 to 0.3 seconds at 2 to 3 MB/s, and a 256x256 piece about 0.05. Good for a menu, no use for effects that read back every frame.
+1. The driver sends `GS_READ` with a rectangle. The Pi reads it from the GPU as 565.
+2. The Pi pulls `SWE#` low. The card answers with a block that has no data, lets go of the eight data lines, and lowers DREQ. Only then does the Pi drive them.
+3. The Pi sends 4 KB pieces, each with a check. A damaged one is sent again.
+4. The card gives the pixels out at the stream port, and says in a register how many are ready. An empty port gives zeros: it never holds the PC's bus.
+
+A 640x480 picture is 614 KB: an estimated 0.2 to 0.3 seconds at 2 to 3 MB/s. So the driver keeps a copy of both pictures, follows what the game writes directly, and fetches only when triangles or a clear have changed one.
+
+| | Full pictures fetched |
+|---|---|
+| Tomb Raider, opening the inventory | 1 (the game asks 6 times) |
+| Redguard, opening the menu | 3 |
+| Outlaws, for as long as the menu is open | 2 (the game asks twice a frame) |
+| Archimedean Dynasty, opening the mission text | 1, and two single rows (the game asks for 280 rows) |
+
+None of the other games tried read the picture while playing. One that did so every frame would be slow: `READBACK=0` in `GLIDEISA.CFG` turns it off, and reads are black again.
+The depth buffer cannot be read, and gives black.
 
 ## Grand Theft Auto runs in DOSBox
 The official 3dfx demo, unchanged, with our `GLIDE2X.OVL` in its folder. Its own DOS/4GW Professional loaded our driver, and the Pi renderer
@@ -89,7 +100,7 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 ![Cube and torus](dosbox-demo.png)
 
 ## Known limits
-- The PC cannot read the picture back. Reads give black.
+- The PC cannot read the depth buffer back. Reads give black.
 - `grAlphaControlsITRGBLighting`, detail textures, smoothed edges and split even/odd mipmaps are accepted but do nothing.
 - All 5 V comes through one ISA contact (B3). B29 and D16 are spare: add a wire if the Pi reports low voltage.
 

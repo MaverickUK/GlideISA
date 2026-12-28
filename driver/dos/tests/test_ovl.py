@@ -13,7 +13,7 @@ class Ovl:
     """A small LE loader, a DOS that knows files and memory, and the card's ports."""
     def __init__(s, path, files):
         d = s.d = open(path, 'rb').read(); s.files = files; s.handles = {}; s.stream = bytearray(); s.token = 0; s.half = None
-        s.swaps = s.left = s.clock = 0; s.heap = 0x4000000; s.u = u = Uc(UC_ARCH_X86, UC_MODE_32)
+        s.swaps = s.left = s.clock = s.taken = s.ready = 0; s.version = 2; s.heap = 0x4000000; s.u = u = Uc(UC_ARCH_X86, UC_MODE_32)
         u.mem_map(0, 0x100000); u.mem_map(0x1000000, 0x800000); u.mem_map(0x4000000, 0x1000000)
         le = struct.unpack_from('<I', d, 0x3c)[0]; w = lambda o: struct.unpack_from('<I', d, le + o)[0]
         assert d[le:le + 2] == b'LE'
@@ -60,7 +60,9 @@ class Ovl:
         r = port - s.PORT
         if not 0 <= r < 32: return 0xffff
         assert size == 2, '16-bit reads only'
-        return {0x10: 0x4733, 0x12: 2, 0x14: 5 | s.token << 8, 0x16: len(s.stream) // 16 & 0xffff, 0x18: s.swaps & 0xffff}[r]
+        if r == 0: s.taken += 1; return s.taken * 7 & 0xffff if s.taken > 8 else 0      # the first eight: what an earlier program left
+        if r == 0x1C: s.ready += 1000; return s.ready & 0xffff
+        return {0x10: 0x4733, 0x12: s.version, 0x14: 5 | s.token << 8, 0x16: len(s.stream) // 16 & 0xffff, 0x18: s.swaps & 0xffff}[r]
     def on_out(s, u, port, size, v, _):
         if port == 0x70: s.reg = v; return
         r = port - s.PORT
@@ -177,7 +179,14 @@ for seed in range(n):
         rounded += sum(x[i:i + 4] != y[i:i + 4] for i in range(0, len(x), 4)) if len(x) == len(y) else 0
         if i < 0 and len(x) == len(y): continue
         raise SystemExit('scene %d differs at dword %d of %d/%d: dos %s pc %s' % (seed, i // 4, len(x) // 4, len(y) // 4, x[i - 8:i + 16].hex(' ', 4), y[i - 8:i + 16].hex(' ', 4)))
+# reading the picture back: a card with firmware 0.3 that answers with a count
+ovl.version = 3; assert ovl('grSstWinOpen', 0, 7, 0, 0, 0, 2, 1); a = len(ovl.stream)
+assert ovl('grLfbReadRegion', 1, 10, 20, 101, 33, 256, ovl.ptr(0x40000)) == 1
+assert struct.pack('<3I', 0x10000002, 10 | 20 << 16, 101 | 33 << 16) == bytes(ovl.stream[-12:]), 'the request'
+for y in range(33): assert struct.unpack('<101H', ovl.u.mem_read(0x40000 + 256 * y, 202)) == tuple((9 + y * 101 + x) * 7 & 0xffff for x in range(101)), y
+assert ovl.lock(0, 1, 0, 0, 0) and struct.unpack('<2H', ovl.u.mem_read(ovl.lfb[1] + 2048 * 479 + 1276, 4))[1] == (8 + 101 * 33 + 1 + 640 * 480) * 7 & 0xffff
+ovl('grLfbUnlock', 0, 1); ovl('grSstWinClose'); ovl.version = 2; n += 1
 assert ovl.clock, 'the clock was read'
-log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.10\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
+log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.11\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
 print('ovl: ok, %d scenes, %.1f MB sent, %d dwords rounded differently, %d exports, settings and log work' % (n, len(ovl.stream) / 1e6, rounded, len(ovl.proc)))
 if len(sys.argv) > 3: open(sys.argv[3], 'wb').write(ovl.stream)

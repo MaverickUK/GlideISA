@@ -32,8 +32,9 @@ again:
     in pins, 32
 .wrap
 
-; Register reads. The CPU keeps eight 16-bit values in the RX FIFO storage and
+; Register reads (SA4 = 1). The CPU keeps eight 16-bit values in the RX FIFO storage and
 ; this program picks one by SA1-SA3, so the reply time is fixed.
+; SA4 = 0 reads the picture back: DMA keeps the TX FIFO full. An empty one gives 0 and never holds the bus.
 .program isa_read
 .fifo txget
 .side_set 1 opt             ; WAIT
@@ -43,6 +44,10 @@ again:
     wait 0 gpio 21          ; IOR# falls
     jmp pin again
     mov osr, pins   side 1  ; hold IOCHRDY low
+    out null, 20
+    out x, 1                ; SA4
+    jmp !x data
+    mov osr, pins           ; the address is still there
     out null, 17            ; drop D0-15 and SA0
     out x, 1                ; SA1: which half
     out y, 2                ; SA2-3: which word
@@ -56,4 +61,8 @@ low:
     mov osr, null   [3]     ; data settles through the buffer
     wait 1 gpio 21  side 0  ; release IOCHRDY, wait for the end of the cycle
     out pindirs, 16
+    jmp again
+data:
+    pull noblock            ; x is 0 here
+    jmp low
 .wrap

@@ -1,6 +1,6 @@
-# DOS Glide driver 0.10
+# DOS Glide driver 0.11
 
-`GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.8 or later.
+`GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.8 or later; to read the picture back, firmware 0.3 and `glide_pi` 0.9.
 **Not yet run with a real card.** The Grand Theft Auto 3dfx demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
 
 ## Using it
@@ -15,6 +15,7 @@
 | `GAMMA=1.3` | Use this brightness, whatever the game asks for |
 | `TMUS=1` | Say there is one texture unit, like a Voodoo 1. Normally two, like a Voodoo 2. For games that misbehave with two |
 | `WAIT=20` | Seconds to wait for the Pi to start |
+| `READBACK=0` | Never read the picture back: reads are black. For a game that does it all the time and becomes slow |
 | `LOG=1` | Write speed figures to `GLIDEISA.LOG` when the game closes. Errors are always written |
 
 ## How it works
@@ -38,6 +39,7 @@ Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) fo
 
 `tests/dosbox/run_demo.sh` runs a real 3dfx program under DOS/4GW, in DOSBox with a [virtual card](../../tools/dosbox/README.md).
 
+New in 0.11: games can read the picture back ([how](../../docs/status.md#reading-the-picture-back)).
 New in 0.10: direct writes through the pixel pipeline blend, and obey depth and the clip window (POD).
 New in 0.9: games that wait until the card is not busy no longer wait for ever (Formula 1).
 New in 0.8: writing to the depth buffer directly (Archimedean Dynasty's cockpit).

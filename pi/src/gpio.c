@@ -9,6 +9,7 @@ static void mode(int pin, int out) {
     int s = pin % 10 * 3;
     *r = (*r & ~(7u << s)) | (uint32_t)out << s;
 }
+void gpio_bus(bool out) { for (int i = 0; i < 8; i++) mode(P_D0 + i, out); }
 bool gpio_open(void) {
     int fd = open("/dev/gpiomem", O_RDWR | O_SYNC);
     if (fd < 0) { perror("/dev/gpiomem"); return false; }
@@ -27,7 +28,8 @@ bool gpio_open(void) {
 }
 void gpio_close(void) {
     if (!gpio_regs) return;
-    gpio_clr(P_READY); gpio_clr(P_DACK); gpio_clr(P_SYNC); gpio_set(P_SOE);
+    gpio_clr(P_READY); gpio_clr(P_DACK); gpio_clr(P_SYNC); gpio_set(P_SOE); gpio_set(P_SWE);
+    gpio_bus(false);
     usleep(1000);
     static const int pins[] = { P_READY, P_DACK, P_SYNC, P_SOE, P_SWE };
     for (unsigned i = 0; i < sizeof pins / sizeof *pins; i++) mode(pins[i], 0);
