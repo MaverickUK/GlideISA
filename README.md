@@ -50,25 +50,25 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 "Simulation" is the real driver file on a PC emulator with a virtual card, and the real Pi renderer drawing the result. It shows whether a game works and looks right, not how fast it is.
 "KB a frame" is the median of what the PC sends over ISA while playing. The bus carries about 3 MB/s, so 30 KB allows at most 100 frames a second and 100 KB at most 30; the PC's processor may be slower.
 
-| Game | Version | System | Simulation | KB a frame | Real hardware |
+| Game | Version | System | Simulation | Real hardware | KB a frame |
 |---|---|---|---|---|---|
-| Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | 28 | Not yet |
-| Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | 24 | Not yet |
-| Die by the Sword | Demo | Windows | ✅ Tutorial plays, looks right | 17 | Not yet |
-| Extreme Assault | Demo | DOS | ✅ Plays, looks right | 43 | Not yet |
-| Formula 1 (1997) | 3dfx demo | Windows | 🟡 Starts and draws its menu; no race tried yet, as the test could not get key presses to it | – | Not yet |
-| Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | 3 | Not yet |
-| Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | 101 | Not yet |
-| Outlaws | Demo | Windows | 🟡 Plays; wrong background in the in-game menu | 30 | Not yet |
-| Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound or mouse | 19-78 | Not yet |
-| Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | – | Not yet |
-| Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | 35 | Not yet |
-| Redguard | 3dfx demo | DOS | 🟡 Plays; black squares in the menu | 52 | Not yet |
-| Tomb Raider | Voodoo Rush patch, with the demo's level | DOS | 🟡 Plays; black behind the inventory | 27 | Not yet |
-| Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | 26 | Not yet |
-| Unreal Tournament | Demo | Windows | ✅ Bot match runs, looks right. Needs a faster PC than most ISA ones | 20 | Not yet |
-| Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | – | Will not work |
-| Tomb Raider | 3dfx demo as it comes | DOS | ❌ Glide is built in. Use the Voodoo Rush patch instead | – | Will not work |
+| Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | Not yet | 28 |
+| Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | Not yet | 24 |
+| Die by the Sword | Demo | Windows | ✅ Tutorial plays, looks right | Not yet | 17 |
+| Extreme Assault | Demo | DOS | ✅ Plays, looks right | Not yet | 43 |
+| Formula 1 (1997) | 3dfx demo | Windows | 🟡 Menu draws; no race tried yet | Not yet | – |
+| Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 3 |
+| Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
+| Outlaws | Demo | Windows | 🟡 Plays; wrong background in the in-game menu | Not yet | 30 |
+| Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound or mouse | Not yet | 19-78 |
+| Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet | – |
+| Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | Not yet | 35 |
+| Redguard | 3dfx demo | DOS | 🟡 Plays; black squares in the menu | Not yet | 52 |
+| Tomb Raider | Voodoo Rush patch, with the demo's level | DOS | 🟡 Plays; black behind the inventory | Not yet | 27 |
+| Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | Not yet | 26 |
+| Unreal Tournament | Demo | Windows | ✅ Bot match runs, looks right. Needs a faster PC | Not yet | 20 |
+| Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | Will not work | – |
+| Tomb Raider | 3dfx demo as it comes | DOS | ❌ Glide is built in. Use the Voodoo Rush patch instead | Will not work | – |
 
 The demos ran unmodified (Tomb Raider's level files had to be converted for the patch), for minutes rather than hours, and without checking sound. Outlaws, Redguard and Tomb Raider read the picture back, which this card cannot do.
 More detail, and test programs: [docs/compatibility.md](docs/compatibility.md). Games that should work but are untested: [docs/games.md](docs/games.md).
