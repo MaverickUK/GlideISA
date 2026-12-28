@@ -278,6 +278,8 @@ static void validate(void) {
     if (dirty & DIRTY_STATE) {
         int loc = varies ? ITERATED : CONSTANT;
         if (!t) { G(grColorCombine)(FN_LOCAL, 0, loc, OTHER_CONSTANT, 0); G(grAlphaCombine)(FN_LOCAL, 0, loc, OTHER_CONSTANT, 0); }
+        /* 3dfx's own MiniGL leaves a plain colour out when it combines two textures. Half-Life sets two thirds grey there and counts on that. */
+        else if (both && !varies && envs[0] == GL_MODULATE) { G(grColorCombine)(FN_SCALE, FAC_ONE, CONSTANT, OTHER_TEXTURE, 0); G(grAlphaCombine)(FN_SCALE, FAC_LOCAL, loc, OTHER_TEXTURE, 0); }
         else if (envs[one] == GL_MODULATE) { G(grColorCombine)(FN_SCALE, FAC_LOCAL, loc, OTHER_TEXTURE, 0); G(grAlphaCombine)(FN_SCALE, FAC_LOCAL, loc, OTHER_TEXTURE, 0); }
         else { G(grColorCombine)(FN_SCALE, FAC_ONE, CONSTANT, OTHER_TEXTURE, 0); G(grAlphaCombine)(FN_SCALE, FAC_ONE, CONSTANT, OTHER_TEXTURE, 0); }
         if (units > 1) {
@@ -482,7 +484,7 @@ void mgl_close(void) { if (opened) { opened = 0; G(grGlideShutdown)(); } }
 void mgl_swap(int interval) { G(grBufferSwap)(interval); }
 #define EXTENSIONS "GL_EXT_paletted_texture GL_EXT_shared_texture_palette GL_EXT_compiled_vertex_array GL_3DFX_set_global_palette"
 const GLubyte *APIENTRY glGetString(GLenum n) {
-    return (const GLubyte *)(n == GL_VENDOR ? "Glide ISA" : n == GL_RENDERER ? "3Dfx Glide ISA MiniGL" : n == GL_VERSION ? "1.1" :
+    return (const GLubyte *)(n == GL_VENDOR ? "Glide ISA, 3Dfx compatible" /* Half-Life looks for the name here */ : n == GL_RENDERER ? "3Dfx Glide ISA MiniGL" : n == GL_VERSION ? "1.1" :
         n == GL_EXTENSIONS ? (units > 1 ? "GL_SGIS_multitexture GL_ARB_multitexture " EXTENSIONS : EXTENSIONS) : "");
 }
 void APIENTRY glReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, GLvoid *p) { (void)x; (void)y; (void)t; memset(p, 0, w * h * (f == GL_RGB ? 3 : 4)); }

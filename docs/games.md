@@ -1,7 +1,7 @@
 # Games
 
 Our driver replaces the file a game loads: `GLIDE2X.OVL` (DOS), or `glide2x.dll` or the older `glide.dll` (Windows 95/98). Games with Glide built in talk straight to a Voodoo's registers and cannot work.
-**None of these has been tried with a real card yet.** With the virtual card, Quake and the demos of 15 commercial games run: the [README](../README.md#games-tested) has the list and [compatibility.md](compatibility.md) the details. The split comes from
+**None of these has been tried with a real card yet.** With the virtual card, Quake and the demos of 16 commercial games run: the [README](../README.md#games-tested) has the list and [compatibility.md](compatibility.md) the details. The split comes from
 [James Mackenzie's list](https://www.jamesfmackenzie.com/reference/dos-glide-games/),
 [VOGONS](https://www.vogons.org/viewtopic.php?t=886) and [Glidulator's compatibility list](https://github.com/ElTentakel/Glidulator).
 
@@ -45,6 +45,7 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 | Need for Speed II SE | **The demo runs** and looks right. Heavy: about 101 KB a frame |
 | Carmageddon 2 | **The 3dfx demo runs**: a race, about 56 KB a frame |
 | Die by the Sword | **The demo runs**: the tutorial, about 17 KB a frame |
+| Half-Life: Uplink | **The demo runs**, on 3dfx's mini OpenGL or ours, and looks right. About 55 KB a frame. The game itself is heavy: expect it to be playable, not smooth, on a Pentium 200 |
 | Unreal Tournament | **The demo runs**: a bot match, about 20 KB a frame. The game wants a much faster PC than a Pentium 200 |
 | Formula 1 (1997) | The 3dfx demo's menu draws. No race tried yet |
 | Need for Speed III, Unreal, FreeSpace | Not tried. Expected to be heavy for ISA, Unreal most of all |

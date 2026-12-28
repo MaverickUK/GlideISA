@@ -25,8 +25,13 @@
 #define GS_TRIS     0x05
 /* TEXMEM: byte address (multiple of 4), then the data. Unit 1's memory follows unit 0's. */
 #define GS_TEXMEM   0x06
-/* PALETTE: 256 dwords, 0x00RRGGBB. Flags: which texture unit (0 or 1). */
+/* PALETTE: 256 dwords, 0x00RRGGBB. Flags: which texture unit (0 or 1). 2 = also keep it: one more dword, before them, says in which
+ * of GS_PALETTES places (renderer 0.10 and later). */
 #define GS_PALETTE  0x07
+#define GS_PAL_KEEP 2
+#define GS_PALETTES 128
+/* PALAGAIN: the place of a kept palette. Flags: the unit it is for now, which need not be the one it was sent for (renderer 0.10 and later). */
+#define GS_PALAGAIN 0x11
 /* NCC: the 12 packed_data dwords of a GuNccTable. Flags: which texture unit. */
 #define GS_NCC      0x08
 /* FOGTABLE: 64 bytes in 16 dwords, entry 0 in the lowest byte. */

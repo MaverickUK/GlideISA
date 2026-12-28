@@ -186,6 +186,21 @@ static void t_lfb_pipe(void) {
 
 // The old calls in glide.dll: a pointer asked for once and used again, settings that change half-way, and texture memory that outlives an opening.
 FxBool grSstOpen(u32, u32, int, int, int, int); void grLfbBegin(void); void grLfbEnd(void); void *grLfbGetWritePtr(int); const u32 *grLfbGetReadPtr(int); void grLfbWriteMode(int); void grLfbBypassMode(int); void grLfbOrigin(int); void grSstPassthruMode(int);
+// Many textures with a palette each, more palettes than the Pi keeps, on both units.
+static void t_palettes(void) {
+    static u8 one[64]; static u32 p[200][256]; memset(one, 9, sizeof one); GrTexInfo t = { 5, 5, 3, 5, one }; srand(4);
+    for (int k = 0; k < 200; k++) for (int c = 0; c < 256; c++) p[k][c] = (u32)rand() & 0xffffff;
+    open_("palettes", 7, 0); guColorCombineFunction(4); grTexDownloadMipMap(0, 0, 3, &t); grTexSource(0, 0, 3, &t); grTexCombine(0, 1, 0, 1, 0, 0, 0);
+    for (int f = 0; f < 24; f++) {
+        int k[16], n = f < 12 ? 40 : 200; uint64_t d; grBufferClear(0, 0, 0); grSstIdle(); d = host.dwords;
+        for (int c = 0; c < 16; c++) { k[c] = f < 12 ? c * 2 : rand() % n; grTexDownloadTable(0, 2, p[k[c]]);
+            GrVertex q[4]; for (int e = 0; e < 4; e++) { q[e] = T((float)(c * 40 + (e == 1 || e == 2 ? 40 : 0)), e > 1 ? 40 : 0, 1, 0, 0); q[e].tmuvtx[0].oow = 1; } grDrawPolygonVertexList(4, q); }
+        grSstIdle(); d = host.dwords - d; if (f && f < 12) ok(d < 16 * 30, "known palettes are only named");
+        grab(); for (int c = 0; c < 16; c++) want(c * 40 + 20, 20, p[k[c]][9], 1);
+    }
+    open_("palettes after a new start", 7, 0); guColorCombineFunction(4); grTexDownloadMipMap(0, 0, 3, &t); grTexSource(0, 0, 3, &t); grTexCombine(0, 1, 0, 1, 0, 0, 0); grTexDownloadTable(0, 2, p[3]); grBufferClear(0, 0, 0); { GrVertex q[4]; for (int e = 0; e < 4; e++) { q[e] = T(e == 1 || e == 2 ? 40 : 0, e > 1 ? 40 : 0, 1, 0, 0); q[e].tmuvtx[0].oow = 1; } grDrawPolygonVertexList(4, q); } grab(); want(20, 20, p[3][9], 1);
+}
+
 // Reading the picture back.
 static void t_read(void) {
     static u16 d[640 * 480 + 1]; GrLfbInfo_t i; i.size = sizeof i;
@@ -454,7 +469,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

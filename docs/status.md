@@ -7,9 +7,9 @@ Last updated 28 December 2026.
 | Board | Rev A | Design rules, every pad against the schematic, ISA and Pi pinouts against separate tables | Never built. KiCad's electrical rules check was not run |
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | Firmware | 0.3 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways | Real bus timing |
-| Pi renderer | 0.9 | 17,944 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
-| DOS driver | 0.11 | 258,385 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
-| Windows driver | 0.11 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD and Carmageddon 2 demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
+| Pi renderer | 0.10 | 17,964 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
+| DOS driver | 0.12 | 258,808 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Windows driver | 0.12 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
 
 ## Open questions, most important first
 1. **Can the Pi read its pins fast enough?** `./glide_pi --link-speed` on a bare Pi Zero 2 W answers it. ISA needs up to 4 MB/s.

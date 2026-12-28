@@ -57,19 +57,34 @@ static int already_there(u32 addr, const u32 *p, u32 n) {
     return 0;
 }
 
+/* Palettes the Pi keeps, known by the same two checksums. Half-Life switches between fifty of them, 65 times a frame. */
+static struct { u32 a, b, used; } keep[GS_PALETTES];
+static u32 nkeep, uses;
+static void send_palette(int u) {
+    u32 a = 256, b = 0, k, old = 0, *p = pal[u];
+    for (k = 0; k < 256; k++) { a = (a ^ p[k]) * 0x9E3779B1u; a = a << 15 | a >> 17; b += a; }
+    prim_close(); uses++;
+    for (k = 0; k < nkeep; k++) {
+        if (keep[k].a == a && keep[k].b == b) { keep[k].used = uses; *cmd_begin(GS_PALAGAIN, u, 1) = k; return; }
+        if (uses - keep[k].used > uses - keep[old].used) old = k;
+    }
+    if (nkeep < GS_PALETTES) old = nkeep++;
+    keep[old].a = a; keep[old].b = b; keep[old].used = uses;
+    p = cmd_begin(GS_PALETTE, u | GS_PAL_KEEP, 257);
+    *p++ = old;
+    for (k = 0; k < 256; k++) p[k] = pal[u][k];
+}
+
 void tex_multi_reset(void);
 void tex_reset(void) {
-    int i, u; tex_multi_reset(); nsent = 0;
+    int i, u; tex_multi_reset(); nsent = 0; nkeep = 0;
     for (u = 0; u < 2; u++) { pal_dirty[u] = ncc_dirty[u] = 1; for (i = 0; i < 12; i++) ncc_on_pi[u][i] = 0; }
 }
 
 static void flush_unit(int u) {
     int f = drv.s.reg[REG(u, GS_R_TEXFORMAT)] & 15, i, diff = 0;
     if ((f == FMT_P8 || f == FMT_AP88) && pal_dirty[u]) {
-        u32 *p;
-        prim_close();
-        p = cmd_begin(GS_PALETTE, u, 256);
-        for (i = 0; i < 256; i++) p[i] = pal[u][i];
+        send_palette(u);
         pal_dirty[u] = 0;
     } else if ((f == FMT_YIQ || f == FMT_AYIQ) && ncc_dirty[u]) {
         const u32 *t = ncc[u][drv.s.ncc_sel[u] & 1];

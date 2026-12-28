@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" role="img" aria-labelledby="t d">
+<title id="t">How a triangle gets from the game to the screen</title>
+<desc id="d">1: the PC's processor runs the game and works out where each triangle goes, and our driver packs it small. 2: over the ISA bus at 3 to 4 MB/s, the RP2354B on the card catches and buffers it. 3: over an 8-bit link, the Pi Zero 2 W's processor unpacks it and its graphics chip draws it. 4: the picture goes out over HDMI to the monitor. For some game menus the finished picture is also sent back to the PC.</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d9a93f"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9db4bd"/></marker>
+<pattern id="tex" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#b5532f"/><path d="M0 0H16M0 8H16M4 0V8M12 8V16" stroke="#e8b08c" stroke-width="1.6"/></pattern>
+</defs>
+<rect width="1200" height="640" rx="14" fill="#15191c"/>
+<text x="40" y="52" fill="#f4f3ea" font-size="28" font-weight="bold">How a triangle gets from the game to the screen</text>
+
+<!-- the card -->
+<rect x="372" y="84" width="532" height="424" rx="14" fill="none" stroke="#d9a93f" stroke-width="2.5" stroke-dasharray="9 6"/>
+<rect x="388" y="70" width="202" height="28" fill="#15191c"/>
+<text x="398" y="91" fill="#d9a93f" font-size="20" font-weight="bold">The Glide ISA card</text>
+
+<!-- 1 PC -->
+<g fill="#f4f3ea">
+<rect x="40" y="118" width="232" height="372" rx="10" fill="#242b30"/>
+<text x="58" y="152" font-size="22" font-weight="bold">1  Your PC</text>
+<text x="58" y="177" font-size="15" fill="#9db4bd">DOS or Windows 95/98</text>
+<path d="M156 206L98 304L222 282Z" fill="none" stroke="#f4f3ea" stroke-width="2" stroke-dasharray="4 5"/>
+<circle cx="156" cy="206" r="6" fill="#d9a93f"/><circle cx="98" cy="304" r="6" fill="#d9a93f"/><circle cx="222" cy="282" r="6" fill="#d9a93f"/>
+<text x="168" y="211" font-size="14" fill="#9db4bd">x, y, depth</text>
+<text x="58" y="346" font-size="18"><tspan font-weight="bold">The game</tspan> works out</text>
+<text x="58" y="369" font-size="18">where the corners go</text>
+<path d="M58 390H254" stroke="#46525a" stroke-width="1.5"/>
+<text x="58" y="420" font-size="18"><tspan font-weight="bold">Our driver</tspan> packs</text>
+<text x="58" y="443" font-size="18">them into as few</text>
+<text x="58" y="466" font-size="18">bytes as it can</text>
+</g>
+
+<!-- ISA -->
+<path d="M280 262H386" stroke="#d9a93f" stroke-width="7" marker-end="url(#a)"/>
+<text x="322" y="212" fill="#d9a93f" font-size="18" font-weight="bold" text-anchor="middle">ISA bus</text>
+<text x="322" y="235" fill="#f4f3ea" font-size="15" text-anchor="middle">3-4 MB/s</text>
+<text x="322" y="300" fill="#9db4bd" font-size="15" text-anchor="middle">the tight</text>
+<text x="322" y="319" fill="#9db4bd" font-size="15" text-anchor="middle">spot</text>
+
+<!-- 2 RP2354B -->
+<g fill="#f4f3ea">
+<rect x="396" y="118" width="196" height="372" rx="10" fill="#242b30"/>
+<text x="414" y="152" font-size="22" font-weight="bold">2  RP2354B</text>
+<text x="414" y="177" font-size="17" fill="#9db4bd">microcontroller</text>
+<g fill="#d9a93f"><rect x="418" y="210" width="16" height="16"/><rect x="440" y="210" width="16" height="16"/><rect x="462" y="210" width="16" height="16"/><rect x="484" y="210" width="16" height="16"/><rect x="506" y="210" width="16" height="16"/><rect x="528" y="210" width="16" height="16"/><rect x="550" y="210" width="16" height="16"/>
+<rect x="418" y="232" width="16" height="16"/><rect x="440" y="232" width="16" height="16"/><rect x="462" y="232" width="16" height="16"/><rect x="484" y="232" width="16" height="16"/><rect x="506" y="232" width="16" height="16"/></g>
+<g fill="none" stroke="#5d6b74" stroke-width="1.5"><rect x="528" y="232" width="16" height="16"/><rect x="550" y="232" width="16" height="16"/><rect x="418" y="254" width="16" height="16"/><rect x="440" y="254" width="16" height="16"/><rect x="462" y="254" width="16" height="16"/><rect x="484" y="254" width="16" height="16"/><rect x="506" y="254" width="16" height="16"/><rect x="528" y="254" width="16" height="16"/><rect x="550" y="254" width="16" height="16"/></g>
+<text x="418" y="295" font-size="15" fill="#9db4bd">256 KB queue</text>
+<text x="414" y="346" font-size="18"><tspan font-weight="bold">Catches</tspan> what the</text>
+<text x="414" y="369" font-size="18">PC sends, holds it</text>
+<text x="414" y="392" font-size="18">and passes it on</text>
+<text x="414" y="443" font-size="18" fill="#9db4bd">Does no drawing</text>
+</g>
+
+<!-- link -->
+<path d="M598 262H650" stroke="#d9a93f" stroke-width="7" marker-end="url(#a)"/>
+<text x="625" y="212" fill="#d9a93f" font-size="16" font-weight="bold" text-anchor="middle">8-bit</text>
+<text x="625" y="230" fill="#d9a93f" font-size="16" font-weight="bold" text-anchor="middle">link</text>
+
+<!-- 3 Pi -->
+<g fill="#f4f3ea">
+<rect x="660" y="118" width="228" height="372" rx="10" fill="#242b30"/>
+<text x="678" y="152" font-size="22" font-weight="bold">3  Pi Zero 2 W</text>
+<text x="678" y="177" font-size="17" fill="#9db4bd">plugged into the card</text>
+<rect x="672" y="194" width="204" height="86" rx="8" fill="#323c43"/>
+<text x="686" y="220" font-size="17" font-weight="bold">Its processor</text>
+<text x="686" y="243" font-size="16">unpacks the commands,</text>
+<text x="686" y="264" font-size="16">gets textures ready</text>
+<path d="M774 281V302" stroke="#d9a93f" stroke-width="3" marker-end="url(#a)"/>
+<rect x="672" y="306" width="204" height="172" rx="8" fill="#323c43" stroke="#d9a93f" stroke-width="2.5"/>
+<text x="686" y="332" font-size="17" font-weight="bold" fill="#d9a93f">Its graphics chip</text>
+<text x="686" y="354" font-size="16" fill="#9db4bd">VideoCore IV</text>
+<path d="M756 366L700 436L822 422Z" fill="url(#tex)" stroke="#f4f3ea" stroke-width="1.5"/>
+<text x="686" y="465" font-size="16"><tspan font-weight="bold">draws the triangle</tspan></text>
+</g>
+
+<!-- HDMI -->
+<path d="M894 392H954" stroke="#d9a93f" stroke-width="7" marker-end="url(#a)"/>
+<text x="930" y="366" fill="#d9a93f" font-size="18" font-weight="bold" text-anchor="middle" stroke="#15191c" stroke-width="7" paint-order="stroke">HDMI</text>
+
+<!-- 4 monitor -->
+<g>
+<text x="966" y="152" font-size="22" font-weight="bold" fill="#f4f3ea">4  Your monitor</text>
+<text x="966" y="177" font-size="17" fill="#9db4bd">640x480, sharp</text>
+<rect x="964" y="298" width="200" height="156" rx="10" fill="#f4f3ea"/>
+<svg x="974" y="308" width="180" height="136" viewBox="0 0 180 136"><rect width="180" height="136" fill="#4b7fa8"/><circle cx="142" cy="28" r="13" fill="#f0cf6b"/><path d="M0 86L52 40L98 86Z" fill="#6c5a86"/><path d="M60 86L118 50L180 86Z" fill="#57486f"/><rect y="84" width="180" height="52" fill="#3f6b45"/><path d="M90 38L34 118L156 102Z" fill="url(#tex)"/></svg>
+<path d="M1040 454H1088L1096 480H1032Z" fill="#c9c7ba"/><rect x="1012" y="478" width="104" height="9" rx="4" fill="#c9c7ba"/>
+<text x="966" y="222" font-size="16" fill="#9db4bd">Several hundred triangles</text>
+<text x="966" y="243" font-size="16" fill="#9db4bd">like this make one frame</text>
+</g>
+
+<!-- the way back -->
+<path d="M774 508V560H156V500" fill="none" stroke="#9db4bd" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#b)"/>
+<text x="465" y="592" fill="#f4f3ea" font-size="18" text-anchor="middle">Some game menus ask for the finished picture back.</text>
+<text x="465" y="615" fill="#9db4bd" font-size="16" text-anchor="middle">It returns the same way: about 0.2 to 0.3 seconds for a whole screen (estimate).</text>
+</svg>

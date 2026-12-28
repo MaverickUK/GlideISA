@@ -1,7 +1,7 @@
 # What has been run
 
 Everything here ran with the real driver files, on DOS (DOSBox 0.74-3) or on Windows (Wine 9 set to act as Windows 98), with a **virtual card**.
-Nothing has run on real hardware yet. 28 December 2026, driver 0.11, renderer 0.9, firmware 0.3. Programs in this table not named under 0.11 below were last looked at with an earlier driver.
+Nothing has run on real hardware yet. 28 December 2026, driver 0.12, renderer 0.10, firmware 0.3. Programs in this table not named under 0.11 or 0.12 below were last looked at with an earlier driver.
 
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|
@@ -23,6 +23,7 @@ Nothing has run on real hardware yet. 28 December 2026, driver 0.11, renderer 0.
 | POD demo, through `glide.dll` (Glide 2.1) | | yes, unmodified: menus and a race, 18 KB a frame (21) | no: the software Voodoo draws no menu. Looks right; how bright the car menu should be is a guess |
 | Carmageddon 2 demo | | yes, unmodified: a race, 56 KB a frame (90) | not compared; looks right |
 | Quake II test release, with 3dfx's `3dfxgl.dll` | | yes: a recorded demo, 35 KB a frame (busiest tenth 70) | console screen matches by eye; the levels look right but were not compared at the same spot |
+| Half-Life: Uplink demo | | yes, unmodified: the first rooms, with 3dfx's own `3dfxgl.dll` (about 60 KB a frame) and with our `opengl32.dll` (about 53) | not with a software Voodoo. The two drivers give the same picture of the first room: 92 of 307,200 pixels are off by more than 6% |
 | Unreal Tournament demo | | yes: a bot match, 20 KB a frame (43) | not compared; looks right |
 | Die by the Sword demo | | yes, unmodified: the tutorial | not compared; looks right |
 | Formula 1 demo | | menu only | by eye: menu matches |
@@ -79,6 +80,13 @@ The test let each thread finish first. Whether real Windows 95 minds is not know
   which had passed for a black one.
 - 0.11: Outlaws holds a lock for writing and one for reading at once, and reads through the first. Both now lead to the same memory, as on a Voodoo. Before that its menu came out purple: the colour our driver marks untouched pixels with.
 - 0.11 was also run with GTA, Extreme Assault, Burnout, Quake II, Unreal Tournament, POD, Carmageddon 2, Die by the Sword and Need for Speed II SE, only to count reads: none while playing. Need for Speed got no further than its first frames that time, and Turok and Formula 1 were left out.
+
+- 0.12: Half-Life's textures each have a palette, and it switches between fifty of them up to 65 times a frame. Every switch sent 1 KB, a third of all its data. The Pi now keeps 128 palettes and the driver only names them.
+  The Pi also made each texture again whenever a palette changed; now it knows a palette that comes back.
+- 0.12: with our `opengl32.dll` Half-Life was a third too dark. It sets a grey drawing colour that 3dfx's MiniGL leaves out when it combines two textures. Ours now does the same, and says "3Dfx" in its vendor name, where Half-Life looks for it.
+
+### How Half-Life was run
+Its launcher's choice of driver is `EngineType` 2 (OpenGL) and `EngineGLDriver` in the registry under `HKCU\Software\Valve\HLDemo\Settings`. The mode is `EngineMode`: 3 is 640x480. Mode 0, 400x300, comes out in a corner of a 640x480 picture.
 
 Not run: NHL 98 (will not start without its installer), Ultimate Race Pro (its 3D was not reached) and the Esoteria prequel (black screen, cause not looked into).
 

@@ -15,7 +15,7 @@ Glide games see our driver in place of 3dfx's.
 <tr>
 <td width="33%" align="center"><img src="docs/games/tomb-raider.jpg" alt="Tomb Raider drawn by Glide ISA"><br>Tomb Raider</td>
 <td width="33%" align="center"><img src="docs/games/need-for-speed-2-se.jpg" alt="Need for Speed II SE drawn by Glide ISA"><br>Need for Speed II SE</td>
-<td width="33%" align="center"><img src="docs/games/redguard.jpg" alt="Redguard drawn by Glide ISA"><br>Redguard</td>
+<td width="33%" align="center"><img src="docs/games/half-life-uplink.jpg" alt="Half-Life: Uplink drawn by Glide ISA"><br>Half-Life: Uplink</td>
 </tr>
 <tr>
 <td width="33%" align="center"><img src="docs/games/turok.jpg" alt="Turok: Dinosaur Hunter drawn by Glide ISA"><br>Turok: Dinosaur Hunter</td>
@@ -35,6 +35,7 @@ Glide games see our driver in place of 3dfx's.
 <tr>
 <td width="33%" align="center"><img src="docs/games/extreme-assault.jpg" alt="Extreme Assault drawn by Glide ISA"><br>Extreme Assault</td>
 <td width="33%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing</td>
+<td width="33%" align="center"><img src="docs/games/redguard.jpg" alt="Redguard drawn by Glide ISA"><br>Redguard</td>
 </tr>
 </table>
 
@@ -63,6 +64,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Extreme Assault | Demo | DOS | ✅ Plays, looks right | Not yet | 43 |
 | Formula 1 (1997) | 3dfx demo | Windows | 🟡 Menu draws; no race tried yet | Not yet | – |
 | Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 3 |
+| Half-Life: Uplink | Demo, with 3dfx's mini OpenGL or ours | Windows | ✅ Plays, looks right. Needs a faster PC to be smooth | Not yet | 55 |
 | Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
 | Outlaws | Demo | Windows | ✅ Plays, looks right | Not yet | 30 |
 | POD | 3dfx demo, uses the older `glide.dll` | Windows | ✅ Menus and a race, look right | Not yet | 18 |
@@ -80,7 +82,11 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 The demos ran unmodified (apart from that conversion), for minutes rather than hours, and without checking sound. Outlaws, Redguard, Tomb Raider and Archimedean Dynasty copy the picture back into the PC for their menus. That works since driver 0.11, with an estimated pause of 0.2 to 0.3 seconds for each full picture.
 More detail, and test programs: [docs/compatibility.md](docs/compatibility.md). Games that should work but are untested: [docs/games.md](docs/games.md).
 
-## How it fits together
+## How it works
+
+![How a triangle gets from the game to the screen: the game works out the corners, our driver packs them, the RP2354B on the card buffers them, and the Pi's graphics chip draws them and sends the picture out over HDMI](docs/how-it-works.svg)
+
+The 3D is drawn by the Pi's own graphics chip, through OpenGL ES 2. The PC only says what to draw, as it did with a Voodoo.
 
 | Step | Part | Folder |
 |---|---|---|

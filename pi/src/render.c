@@ -192,11 +192,22 @@ static shader_t *get_shader(void) {
 #define TEX_BUDGET (48u << 20)
 typedef struct { bool used; uint32_t addr, fmt, checked, last, bytes; uint64_t stamp; GLuint id; bool mips; uint32_t mode; } tex_t;
 static uint8_t texmem[GS_TEXMEM_TOTAL];
-static uint32_t page_stamp[GS_TEXMEM_TOTAL / PAGE], mem_stamp = 1, pal_stamp = 1, frame_no;
+static uint32_t page_stamp[GS_TEXMEM_TOTAL / PAGE], mem_stamp = 1, table_stamp = 1, frame_no;
 static tex_t texs[TEXTURES];
-static uint32_t tex_bytes, palettes[2][256], nccs[2][12];
+static uint32_t tex_bytes, palettes[2][256], nccs[2][12], kept_pals[GS_PALETTES][256];
+static uint32_t pal_id[2] = { 1, 1 }, ncc_id[2] = { 1, 1 };      // made from the contents, so a palette that comes back is known
 static const uint32_t *palette = palettes[0], *ncc = nccs[0];   // those of the unit being bound
 
+static uint32_t content_id(const uint32_t *p, int n) {
+    uint64_t h = 1469598103934665603u;
+    for (int i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211u;
+    return (uint32_t)(h ^ h >> 32) | 1;
+}
+static void flush(void);
+static void set_palette(int unit, const uint32_t *p) {
+    if (!memcmp(palettes[unit], p, sizeof palettes[0])) return;
+    flush(); memcpy(palettes[unit], p, sizeof palettes[0]); pal_id[unit] = content_id(p, 256); table_stamp++;
+}
 static void tex_dims(uint32_t fmt, uint32_t lod, int *w, int *h) {
     int size = 256 >> lod, aspect = fmt >> 16 & 7;
     *w = *h = size;
@@ -310,11 +321,12 @@ static void bind_texture(int unit) {
     }
     glBindTexture(GL_TEXTURE_2D, t->id);
     t->last = frame_no;
-    uint32_t seen = mem_stamp + pal_stamp, f = fmt & 15;
+    uint32_t seen = mem_stamp + table_stamp, f = fmt & 15;
     if (fresh || t->checked != seen || (mips && !t->mips)) {
         uint64_t st = 0;
         for (uint32_t p = addr / PAGE; p <= (end - 1) / PAGE; p++) if (page_stamp[p] > st) st = page_stamp[p];
-        if (f == 1 || f == 5 || f == 9 || f == 14) st |= (uint64_t)pal_stamp << 32; // depends on the palette or NCC table
+        if (f == 5 || f == 14) st |= (uint64_t)pal_id[unit] << 32;
+        if (f == 1 || f == 9) st |= (uint64_t)ncc_id[unit] << 32;
         if (fresh || st != t->stamp || (mips && !t->mips)) tex_upload(t, small, large, mips);
         t->stamp = st; t->checked = seen;
     }
@@ -742,7 +754,7 @@ static void read_back(int front, int x, int y, int w, int h) {
 
 static int want_len(uint32_t op) {
     switch (op) {
-    case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: case GS_READ: return 2; case GS_PALETTE: return 256;
+    case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: case GS_READ: return 2; case GS_PALAGAIN: return 1;
     case GS_NCC: return 12; case GS_FOGTABLE: return 16; case GS_GAMMA: case GS_TARGET: return 1;
     }
     return -1;
@@ -785,8 +797,13 @@ static void command(uint32_t hdr, const uint32_t *p) {
         mem_stamp++;
         for (uint32_t i = a / PAGE; i <= (a + n - 1) / PAGE; i++) page_stamp[i] = mem_stamp;
         break; }
-    case GS_PALETTE: if (memcmp(palettes[flags & 1], p, sizeof palettes[0])) { flush(); memcpy(palettes[flags & 1], p, sizeof palettes[0]); pal_stamp++; } break;
-    case GS_NCC: if (memcmp(nccs[flags & 1], p, sizeof nccs[0])) { flush(); memcpy(nccs[flags & 1], p, sizeof nccs[0]); pal_stamp++; } break;
+    case GS_PALETTE:
+        if (len != (flags & GS_PAL_KEEP ? 257 : 256) || (flags & GS_PAL_KEEP && p[0] >= GS_PALETTES)) { rstats.bad++; return; }
+        if (flags & GS_PAL_KEEP) { memcpy(kept_pals[p[0]], p + 1, sizeof kept_pals[0]); p++; }
+        set_palette(flags & 1, p);
+        break;
+    case GS_PALAGAIN: if (p[0] >= GS_PALETTES) rstats.bad++; else set_palette(flags & 1, kept_pals[p[0]]); break;
+    case GS_NCC: if (memcmp(nccs[flags & 1], p, sizeof nccs[0])) { flush(); memcpy(nccs[flags & 1], p, sizeof nccs[0]); ncc_id[flags & 1] = content_id(p, 12); table_stamp++; } break;
     case GS_FOGTABLE:
         flush(); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, fog_tex);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, 64, 1, 0, GL_ALPHA, GL_UNSIGNED_BYTE, p);
