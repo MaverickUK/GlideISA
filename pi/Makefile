@@ -10,6 +10,7 @@ glide_pi: $(SRC) $(wildcard src/*.h tools/*.h)
 test: tests/test_render tests/test_link
 	./tests/test_link
 	./tests/test_render
+	./tests/test_flash.sh
 tests/test_render: tests/test_render.c src/render.c src/output.c tools/demo.c $(wildcard src/*.h tools/*.h)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ $(filter %.c,$^) $(LIBS)
 tests/test_link: tests/test_link.c src/link.c $(wildcard src/*.h) $(wildcard ../firmware/src/stream.*)

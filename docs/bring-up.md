@@ -13,4 +13,5 @@ Stop at the first step that fails. Use a PC you can afford to lose.
    Never power the Pi from its own USB socket while it is on the card.
 6. **DOS driver.** Copy `GLIDE2X.OVL` over the one in a game's folder (keep the original), add a `GLIDEISA.CFG` with `LOG=1`, and start the game.
    `GLIDEISA.LOG` says what went wrong, or the frame rate and bytes per frame.
-7. **Something drawn wrongly?** On the Pi, `glide_pi --record bad.gs`, then `glide_pi --play bad.gs` anywhere to see it again.
+7. **New firmware later on:** the Pi can load it, without opening the PC: [pi/flash](../pi/flash/README.md). Try `--check` first.
+8. **Something drawn wrongly?** On the Pi, `glide_pi --record bad.gs`, then `glide_pi --play bad.gs` anywhere to see it again.

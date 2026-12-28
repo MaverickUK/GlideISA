@@ -15,7 +15,7 @@ J4 has no power pin, so power the card from the 5 V bench supply (or the PC).
 1. Connect J4 (D-, D+, GND) to a USB lead. Leave the lead's 5 V wire unconnected.
 2. A blank RP2354B appears as a USB drive. Copy `glide_isa.uf2` to it.
 3. To load again later, short J5 (BOOT) while you power up.
-SWD on J3 works too, as does the Pi: GPIO22 = SWCLK, GPIO23 = SWDIO, GPIO4 = RUN.
+SWD on J3 works too. Later versions can be loaded by the Pi on the card: [pi/flash](../pi/flash/README.md).
 
 LED: slow blink = running, no Pi. On = Pi ready. Fast blink = the PC sent too much and data was lost.
 
