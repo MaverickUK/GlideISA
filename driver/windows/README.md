@@ -1,4 +1,4 @@
-# Windows 95/98/Me driver 0.4
+# Windows 95/98/Me driver 0.5
 
 | File | For |
 |---|---|
@@ -6,7 +6,7 @@
 | `opengl32.dll` | GLQuake and games built on Quake's engine. A small OpenGL that draws through `glide2x.dll`, like 3dfx's MiniGL |
 
 **Not yet run on real Windows or with a real card.** Tested under Wine set to act as Windows 98, with a virtual card. [What has been tested](../../docs/status.md).
-Needs `glide_pi` 0.4 or later. There is no driver for NT, 2000 or XP: they do not let programs use ports.
+Needs `glide_pi` 0.5 or later. There is no driver for NT, 2000 or XP: they do not let programs use ports.
 
 ## Using it
 1. Copy `glide2x.dll` into the game's folder. For OpenGL games copy `opengl32.dll` there too. Keep the originals. Nothing goes in `WINDOWS\SYSTEM`.

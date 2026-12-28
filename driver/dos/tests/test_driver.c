@@ -203,6 +203,36 @@ static void t_same(void) {
     printf("  driver sends %.0f%% of a plain stream\n", 100.0 * sent_driver / sent_plain);
 }
 
+// The Pi keeps screen writes. Random panels that stay, move, change a little or go away, always against a plain picture of what should be there.
+static void t_kept(void) {
+    static uint32_t plan[480][640]; static u16 art[40][4096]; struct { int x, y, w, h, on, a; } p[40]; srand(5); uint64_t moving = 0, still = 0;
+    for (int m = 0; m < 2; m++) {
+        open_("kept screen writes", 7, m);
+        for (int k = 0; k < 40; k++) { p[k].w = 1 + rand() % 200; p[k].h = 1 + rand() % 60; p[k].x = rand() % (640 - p[k].w); p[k].y = rand() % (480 - p[k].h); p[k].on = rand() % 3 > 0; p[k].a = k; for (int e = 0; e < 4096; e++) art[k][e] = (u16)(rand() % 7 ? k * 1237 + e % 13 * 33 : rand()) ; }
+        for (int f = 0; f < 60; f++) {
+            static char nm[50]; snprintf(nm, sizeof nm, "kept screen writes, frame %d", f); what = nm; bool rest = f % 6 > 3;
+            for (int k = 0; !rest && k < 40; k++) switch (rand() % 12) {
+                case 0: p[k].x = rand() % (640 - p[k].w); break; case 1: p[k].on ^= 1; break; case 2: art[k][rand() % 4096] ^= 0x1234; break;
+                case 3: p[k].w = 1 + rand() % 200; p[k].x = rand() % (640 - p[k].w); break; case 4: p[k].a = rand() % 40; break; }
+            uint64_t sent = host.dwords; grBufferClear(0x102030, 0, 0); for (int y = 0; y < 480; y++) for (int x = 0; x < 640; x++) plan[y][x] = 0x102030;
+            for (int pass = 0; pass < 2; pass++) {                      // half through a pointer, half as regions
+                GrLfbInfo_t i; i.size = sizeof i; if (!pass) ok(grLfbLock(1, 1, 0, 0, 0, &i), "lock");
+                for (int k = pass * 20; k < 20 + pass * 20; k++) if (p[k].on) {
+                    static u16 b[60 * 200]; for (int y = 0; y < p[k].h; y++) for (int x = 0; x < p[k].w; x++) { u16 c = art[p[k].a][(y * p[k].w + x) % 4096]; if (c == 0xf81e) c = 0; int X = p[k].x + x, Y = p[k].y + y;
+                        b[y * p[k].w + x] = c; if (!pass) ((u16 *)i.lfbPtr)[Y * (int)(i.strideInBytes / 2) + X] = c; plan[Y][X] = (uint32_t)((c >> 11) * 255 / 31) << 16 | (uint32_t)((c >> 5 & 63) * 255 / 63) << 8 | (uint32_t)((c & 31) * 255 / 31); }
+                    if (pass) grLfbWriteRegion(1, (u32)p[k].x, (u32)p[k].y, 0, (u32)p[k].w, (u32)p[k].h, p[k].w * 2, b);
+                }
+                if (!pass) grLfbUnlock(1, 1);
+            }
+            grab(); *(rest && f % 6 == 5 ? &still : &moving) += host.dwords - sent; int bad = 0;
+            for (int y = 0; y < 480; y++) for (int x = 0; x < 640; x++) for (int e = 0; e < 3; e++) if (abs(px[(y * 640 + x) * 4 + e] - (int)(plan[y][x] >> (16 - 8 * e) & 255)) > 2) { bad++; break; }
+            ok(!bad, "picture"); if (bad) printf("  %d pixels wrong\n", bad);
+        }
+    }
+    printf("  a frame that repeats costs %.1f%% of one that changes\n", 100.0 * (double)still / 20 / ((double)moving / 100));
+    ok(still * 5 * 5 < moving, "repeats are cheap");
+}
+
 // Polygons with many corners, so that packets fill up in the middle of one. Each is a rough disc: its middle and rim must be right, and nothing may be damaged.
 static void t_big_polygons(void) {
     open_("big polygons", 7, 0); what = "polygons that fill a packet"; unsigned bad = rstats.bad + rstats.unknown;
@@ -272,7 +302,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_lfb(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_lfb(); t_kept(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

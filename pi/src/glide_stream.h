@@ -34,8 +34,14 @@
 /* LFB: x | y << 16, w | h << 16, format (GR_LFBWRITEMODE_565/555/1555 = 0/1/2), then
  * rows of w 16-bit pixels, each row padded to a dword. y counts down from the top.
  * Flags: 1 = write to the front buffer, 2 = show the front buffer now,
- * 4 = leave out pixels equal to bits 31-16 of the format dword (renderer 0.2 and later). */
+ * 4 = leave out pixels equal to bits 31-16 of the format dword (renderer 0.2 and later),
+ * 8 = also keep the rows: a fourth dword, before them, says where in the keep, in dwords (renderer 0.5 and later). */
 #define GS_LFB      0x0A
+#define GS_LFB_KEEP 8
+/* LFBAGAIN: draws kept rows again. The same four dwords and flags 1, 2 and 4 as LFB, and no pixels.
+ * The PC decides what goes where in the keep, and overwrites it as it likes (renderer 0.5 and later). */
+#define GS_LFBAGAIN 0x0F
+#define GS_KEEP     0x80000ul                   /* dwords: 2 MB */
 /* GAMMA: float. */
 #define GS_GAMMA    0x0B
 /* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the

@@ -1,7 +1,7 @@
 # What has been run
 
 Everything here ran with the real driver files, on DOS (DOSBox 0.74-3) or on Windows (Wine 9 set to act as Windows 98), with a **virtual card**.
-Nothing has run on real hardware yet. 28 December 2026, driver and renderer 0.4.
+Nothing has run on real hardware yet. 28 December 2026, driver and renderer 0.5.
 
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|

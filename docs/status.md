@@ -7,9 +7,9 @@ Last updated 28 December 2026.
 | Board | Rev A | Design rules, every pad against the schematic, ISA and Pi pinouts against separate tables | Never built. KiCad's electrical rules check was not run |
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | Firmware | 0.2 | PIO code against a modelled ISA bus; buffer and Pi handshake | Real bus timing |
-| Pi renderer | 0.4 | 17,908 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
-| DOS driver | 0.4 | 256,882 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA demo, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
-| Windows driver | 0.4 | The real DLLs under Wine, acting as Windows 98: several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any shop-bought game |
+| Pi renderer | 0.5 | 17,908 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
+| DOS driver | 0.5 | 257,245 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA demo, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Windows driver | 0.5 | The real DLLs under Wine, acting as Windows 98: several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any shop-bought game |
 
 ## Open questions, most important first
 1. **Can the Pi read its pins fast enough?** `./glide_pi --link-speed` on a bare Pi Zero 2 W answers it. ISA needs up to 4 MB/s.
@@ -20,15 +20,14 @@ Last updated 28 December 2026.
 The official 3dfx demo, unchanged, with our `GLIDE2X.OVL` in its folder. Its own DOS/4GW Professional loaded our driver, and the Pi renderer
 drew the city, traffic and text correctly, by eye, over 526 frames. No damaged commands. 512x384.
 
-| Bytes a frame | Median | Busiest tenth |
+| KB a frame, median (busiest tenth) | 0.4 | 0.5 |
 |---|---|---|
-| Triangles and state | 5.5 KB | 6.5 KB |
-| Textures | 0 | 0.5 KB |
-| Text and score, drawn straight to the screen | 6 KB | 79 KB |
-| Total | 13 KB | 83 KB |
+| Triangles, state and textures | 3.7 (6.6) | 3.0 (4.5) |
+| Text and score, drawn straight to the screen | 6 (79) | 0.1 (2) |
+| Total | 15 (81) | 3 (11) |
 
-At 3 MB/s the bus alone would allow over 200 frames a second usually, and about 35 while a long message is on screen.
-The processor will be the limit most of the time. GTA redraws the same text every frame, so remembering unchanged pieces on the Pi would remove most of that peak.
+The two columns are separate drives through the same start of the game, so small differences mean nothing. The big one does: GTA draws the same text again
+every frame, and since 0.5 the Pi keeps it, so the PC only names what has not changed. At 3 MB/s the bus is no longer the limit here; the processor is.
 Not checked: sound, a long session, leaving the game cleanly, or a pixel comparison with a real Voodoo. No log was written in this run, as DOSBox was stopped from outside.
 
 ## Quake runs in DOSBox, with and without the card
@@ -83,7 +82,6 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 
 ## Ideas for next
 - Detail textures (3dfx's test 21, and some games' close-up walls).
-- **Remember screen writes on the Pi.** Send unchanged text as a short reference, not pixels. Biggest win for GTA.
 - Glide 3 (`glide3x.dll`) for Windows, for later games such as Diablo II.
 - Custom Quake: the Pi holds the maps and textures, the PC sends only positions. A few KB a frame.
 - Rev B: use all three 5 V contacts.

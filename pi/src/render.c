@@ -447,13 +447,20 @@ static void show(int vsyncs, bool counted) {
     glViewport(0, 0, scr_w, scr_h);
 }
 
-static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len) {
+static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len, bool again) {
+    static uint32_t keep[GS_KEEP];
     static uint32_t img[MAX_SIZE * MAX_SIZE];
     uint32_t x = p[0] & 0xffff, y = p[0] >> 16, w = p[1] & 0xffff, h = p[1] >> 16, fmt = p[2] & 0xffff, key = p[2] >> 16, row = (w + 1) / 2;
-    if (!w || !h || w > MAX_SIZE || h > MAX_SIZE || fmt > 2 || len != 3 + row * h) { rstats.bad++; return; }
+    if (!w || !h || w > MAX_SIZE || h > MAX_SIZE || fmt > 2) { rstats.bad++; return; }
+    const uint32_t *px = p + 3;
+    if (again || flags & GS_LFB_KEEP) {
+        if (len != (again ? 4 : 4 + row * h) || p[3] > GS_KEEP || row * h > GS_KEEP - p[3]) { rstats.bad++; return; }
+        px = keep + p[3];
+        if (!again) memcpy(keep + p[3], p + 4, row * h * 4);
+    } else if (len != 3 + row * h) { rstats.bad++; return; }
     flush();
     for (uint32_t j = 0; j < h; j++) {
-        const uint8_t *s = (const uint8_t *)(p + 3 + j * row);
+        const uint8_t *s = (const uint8_t *)(px + j * row);
         for (uint32_t i = 0; i < w; i++) {
             uint32_t v = s[2 * i] | (uint32_t)s[2 * i + 1] << 8;
             img[j * w + i] = flags & 4 && v == key ? 0 : with_a(texel16(fmt ? 0xb : 0xa, (int)v), 255);
@@ -696,7 +703,8 @@ static void command(uint32_t hdr, const uint32_t *p) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, 64, 1, 0, GL_ALPHA, GL_UNSIGNED_BYTE, p);
         glActiveTexture(GL_TEXTURE0);
         break;
-    case GS_LFB: if (len < 3) rstats.bad++; else lfb_write(flags, p, len); break;
+    case GS_LFB: if (len < 3) rstats.bad++; else lfb_write(flags, p, len, false); break;
+    case GS_LFBAGAIN: if (len != 4) rstats.bad++; else lfb_write(flags, p, len, true); break;
     case GS_GAMMA: gamma_ = clampf(f32(p[0]), 0.1f, 10.0f); break;
     case GS_TARGET:
         flush();

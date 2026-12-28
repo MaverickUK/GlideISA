@@ -24,7 +24,8 @@ static int need(u32 bytes) {
     mem = (u8 *)hw_alloc(bytes); mem_size = mem ? bytes : 0; clean = 0;
     return mem != NULL;
 }
-void lfb_reset(void) { wr.on = rd.on = 0; clean = 0; }
+static void forget(void);
+void lfb_reset(void) { wr.on = rd.on = 0; clean = 0; forget(); }
 
 /* A pixel the pixel pipeline would throw away. */
 static int dropped(u32 c565, int opaque) {
@@ -58,19 +59,67 @@ static void convert(u16 *d, const u8 *s, int n, int mode, int pipeline) {
     }
 }
 
+/* Games draw the same text and panels again every frame. The Pi keeps what it was sent, up to GS_KEEP, and this is an exact
+ * copy of that: rows that have not changed since the last time in the same place are only named. */
+#define PIECES 512
+#define BAND 16                     /* rows: one changing number should not resend a whole panel */
+static struct { u32 at, size; int x, y, keyed; } piece[PIECES];      /* size = w | h << 16, 0 = free */
+static u32 *kept; static u32 kept_size, kept_top;                     /* dwords */
+
+static void forget(void) { int i; for (i = 0; i < PIECES; i++) piece[i].size = 0; kept_top = 0; }
+static void make_keep(void) {
+    u32 n = (u32)(drv.w * drv.h) / 2 + 4096;
+    if (n > GS_KEEP) n = GS_KEEP;
+    if (kept_size >= n) return;
+    kept = (u32 *)hw_alloc(n * 4); kept_size = kept ? n : 0; forget();
+}
+/* The place for these rows. *known: something of this shape was drawn there before. NULL: do not keep them. */
+static u32 *find_piece(int x, int y, int w, int h, int keyed, u32 dwords, u32 *at, int *known) {
+    u32 size = (u32)w | (u32)h << 16, home = ((u32)x >> 2 ^ (u32)y * 5 ^ (u32)w * 7) % PIECES, i, k, spare = home;
+    if (dwords < 16) return NULL;
+    make_keep();
+    if (dwords > kept_size) return NULL;
+    for (i = 0; i < 4; i++) {
+        k = (home + i) % PIECES;
+        if (piece[k].size == size && piece[k].x == x && piece[k].y == y && piece[k].keyed == keyed) { *known = 1; *at = piece[k].at; return kept + *at; }
+        if (!piece[k].size && piece[spare].size) spare = k;
+    }
+    if (dwords > kept_size - kept_top) { forget(); spare = home; }
+    piece[spare].size = size; piece[spare].x = x; piece[spare].y = y; piece[spare].keyed = keyed; piece[spare].at = kept_top;
+    kept_top += dwords;
+    *known = 0; *at = piece[spare].at;
+    return kept + *at;
+}
+static int equal(const u32 *a, const u32 *b, int n) { while (n--) if (*a++ != *b++) return 0; return 1; }
+
 static void send_rect(int buffer, int x, int y, int w, int h, const u8 *src, int stride, int mode, int pipeline, int keyed) {
     static u32 row[MAX_W / 2 + 1];
-    int direct = mode == LFB_565 && !(w & 1) && !(drv.s.lfb_format & 1) && !(pipeline && ((drv.s.reg[GS_R_CHROMA] >> 24) || (drv.s.reg[GS_R_ALPHATEST] & 7) != CMP_ALWAYS));
-    int words = (w + 1) / 2, most = 65000 / words, i;
+    int direct = mode == LFB_565 && !(w & 1) && !((u32)(size_t)src & 3) && !(stride & 3) && !(drv.s.lfb_format & 1) && !(pipeline && ((drv.s.reg[GS_R_CHROMA] >> 24) || (drv.s.reg[GS_R_ALPHATEST] & 7) != CMP_ALWAYS));
+    int words = (w + 1) / 2, i, j;
     if (pipeline && !direct) keyed = 1;
     while (h > 0) {
-        int k = h > most ? most : h;
-        u32 head[3];
-        head[0] = (u32)x | (u32)y << 16; head[1] = (u32)w | (u32)k << 16; head[2] = keyed ? (u32)KEY16 << 16 : 0;
-        cmd_bulk(GS_LFB, (buffer == BUF_FRONT ? (h == k ? 3 : 1) : 0) | (keyed ? KEYED : 0), head, 3, (u32)(words * k));
+        int k = BAND - y % BAND, known = 0, same = 0, flags;
+        u32 head[4], *old; const u32 *p = NULL;
+        if (k > h) k = h;
+        flags = (buffer == BUF_FRONT ? (h == k ? 3 : 1) : 0) | (keyed ? KEYED : 0);
+        head[0] = (u32)x | (u32)y << 16; head[1] = (u32)w | (u32)k << 16; head[2] = keyed ? (u32)KEY16 << 16 : 0; head[3] = 0;
+        old = find_piece(x, y, w, k, keyed, (u32)(words * k), &head[3], &known);
         for (i = 0; i < k; i++, src += stride) {
-            if (direct) out_data(src, (u32)words);
-            else { row[words - 1] = 0; convert((u16 *)row, src, w, mode, pipeline); out_data(row, (u32)words); }
+            if (direct) p = (const u32 *)src; else { row[words - 1] = 0; convert((u16 *)row, src, w, mode, pipeline); p = row; }
+            if (known && same == i && equal(p, old + i * words, words)) { same++; continue; }
+            if (same == i) {                                  /* the first new row: everything has to go, the rows before it from the copy */
+                known = 0;
+                cmd_bulk(GS_LFB, flags | (old ? GS_LFB_KEEP : 0), head, old ? 4 : 3, (u32)(words * k));
+                if (i) out_data(old, (u32)(i * words));
+                same = -1;
+            }
+            if (old) for (j = 0; j < words; j++) old[i * words + j] = p[j];
+            out_data(p, (u32)words);
+        }
+        if (same == k) {
+            u32 *c; prim_close(); c = cmd_begin(GS_LFBAGAIN, flags, 4);
+            for (i = 0; i < 4; i++) c[i] = head[i];
+            if (buffer == BUF_FRONT) out_flush();
         }
         y += k; h -= k;
     }
