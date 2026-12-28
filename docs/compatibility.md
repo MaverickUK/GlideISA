@@ -19,7 +19,7 @@ Nothing has run on real hardware yet. 28 December 2026, driver 0.9, renderer 0.7
 | Outlaws demo | | yes, unmodified. [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) for its 2D menus, as Wine's DirectDraw crashed on them | by eye: matches, except the in-game menu's background |
 | Turok demo | | yes, unmodified | by eye: matches |
 | Need for Speed II SE demo | | yes, unmodified: a drive, about 101 KB a frame | by eye: matches |
-| Quake II test release, with 3dfx's `3dfxgl.dll` | | yes: a recorded demo, 35 KB a frame (busiest tenth 70) | by eye: matches |
+| Quake II test release, with 3dfx's `3dfxgl.dll` | | yes: a recorded demo, 35 KB a frame (busiest tenth 70) | console screen matches by eye; the levels look right but were not compared at the same spot |
 | Unreal Tournament demo | | yes: a bot match, 20 KB a frame (43) | not compared; looks right |
 | Die by the Sword demo | | yes, unmodified: the tutorial | not compared; looks right |
 | Formula 1 demo | | menu only | by eye: menu matches |
