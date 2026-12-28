@@ -9,6 +9,15 @@ Glide games see our driver in place of 3dfx's.
 > **Status: nothing here has run on real hardware yet.** Rev A boards are being ordered (December 2026).
 > Everything has been tested in simulation; [docs/status.md](docs/status.md) says exactly what that covers.
 
+## Quake, without and with the card
+
+![Three Quake scenes: software at 320x200 on the left, our Glide driver at 640x480 on the right](docs/quake-comparison.jpg)
+
+Left: id's software renderer on plain VGA. Right: the same scenes through our Glide driver and Pi renderer.
+Both are DOS programs [built from id's source](games/quake/README.md), running in DOSBox, the right one with a virtual card.
+Some monsters differ because Quake moves them partly at random.
+Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) contributors, [BSD-3-Clause](LICENSES/LibreQuake-BSD-3-Clause.txt).
+
 ## How it fits together
 
 | Step | Part | Folder |
@@ -23,7 +32,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 ## Where to start
 - **Built a card?** [docs/bring-up.md](docs/bring-up.md), in order.
 - **Which games?** [docs/games.md](docs/games.md)
-- **Quake, with and without the card:** [games/quake](games/quake/README.md)
+- **Want to run the Quake test?** [games/quake](games/quake/README.md)
 - **Why is it like this?** [docs/decisions.md](docs/decisions.md) for the short version, [docs/thinking.md](docs/thinking.md) for how we got here
 - **Working on it, with or without Claude?** [CLAUDE.md](CLAUDE.md) has the rules and the test commands.
 
@@ -33,6 +42,6 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 The logos and back-of-board jokes, including the ones not used, are in [`art`](art/README.md).
 
 ## Licence
-MIT for the code, CERN-OHL-P-2.0 for the hardware and artwork, GPL-2.0-or-later for the DOSBox add-on. [Details](LICENSES/README.md).
+MIT for the code, CERN-OHL-P-2.0 for the hardware and artwork, GPL-2.0-or-later for the DOSBox and Quake add-ons. [Details](LICENSES/README.md).
 
 Not affiliated with 3dfx or NVIDIA. Glide, 3dfx and Voodoo are their owners' trademarks.
