@@ -10,7 +10,7 @@ Our driver replaces the file a game loads: `GLIDE2X.OVL` (DOS) or `glide2x.dll` 
 | Should be possible | Notes |
 |---|---|
 | Grand Theft Auto | **The demo runs in DOSBox** ([details](status.md)). Uses the simple `guTex` texture manager and direct drawing |
-| Tomb Raider | Only the later "Voodoo Rush" patch. Needs `BOARD=rush` in `GLIDEISA.CFG` |
+| Tomb Raider | Only the later "Voodoo Rush" patch: `tumbrush.exe`, copied over `TOMB.EXE`. Tested with the demo's level: 28 KB a frame. The inventory has a black background. `BOARD=rush` is not needed |
 | Descent II | The D2_3DFX patch, not D2VOODOO |
 | Extreme Assault | **The demo runs in DOSBox**: menus, briefing and flight. 43 KB a frame in flight (busiest tenth 72), much of it the cockpit's radar and scrolling text |
 | Carmageddon Splat Pack | The full game only. Its demo has Glide 2.11 built in and cannot work |

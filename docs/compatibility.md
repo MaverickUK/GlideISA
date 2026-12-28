@@ -16,6 +16,7 @@ Nothing has run on real hardware yet. 28 December 2026, driver 0.9, renderer 0.7
 | Redguard demo | yes, unmodified. World, characters, fog, water, text | | not compared; looks right, except black squares in the menu where it shows a picture of the game |
 | Burnout: Championship Drag Racing demo | yes, unmodified. A race, the garage and a drive | | not compared; looks right |
 | Archimedean Dynasty demo, 3dfx patch | yes, unmodified: one mission | | not compared; looks right |
+| Tomb Raider, Voodoo Rush patch (1 June 1997) | yes: exploring, shooting, inventory | | not compared; looks right, except the black background of the inventory |
 | Outlaws demo | | yes, unmodified. [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) for its 2D menus, as Wine's DirectDraw crashed on them | by eye: matches, except the in-game menu's background |
 | Turok demo | | yes, unmodified | by eye: matches |
 | Need for Speed II SE demo | | yes, unmodified: a drive, about 101 KB a frame | by eye: matches |
@@ -70,6 +71,10 @@ Need for Speed II SE often stops while loading under Wine, with any driver whose
 The test let each thread finish first. Whether real Windows 95 minds is not known.
 
 Not run: Ultimate Race Pro (its 3D was not reached) and the Esoteria prequel (black screen, cause not looked into).
+
+### How Tomb Raider was run
+The patch is for the full game, and only the free demo's data was at hand. The demo keeps its palette before the cameras in the level files, the full game after the light map, so the two
+levels were converted. The logo picture and the films, which the demo lacks, were replaced with blank ones. The patch itself was not changed. The full game still has to be tried.
 
 ## Will not run
 Demos tried: Carmageddon Splat Pack has Glide 2.11 built in. The Tomb Raider 3dfx demo has no separate Glide file either.

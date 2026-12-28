@@ -36,12 +36,13 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet |
 | Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | Not yet |
 | Redguard | 3dfx demo | DOS | 🟡 Plays; black squares in the menu | Not yet |
+| Tomb Raider | Voodoo Rush patch, with the demo's level | DOS | 🟡 Plays; black behind the inventory | Not yet |
 | Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | Not yet |
 | Unreal Tournament | Demo | Windows | ✅ Bot match runs, looks right. Needs a faster PC than most ISA ones | Not yet |
 | Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | Will not work |
-| Tomb Raider | 3dfx demo | DOS | ❌ Glide is built in. The full game's Voodoo Rush patch is the one to use, not tested yet | Will not work |
+| Tomb Raider | 3dfx demo as it comes | DOS | ❌ Glide is built in. Use the Voodoo Rush patch instead | Will not work |
 
-The demos ran unmodified, for minutes rather than hours, and without checking sound. Outlaws and Redguard read the picture back, which this card cannot do.
+The demos ran unmodified, for minutes rather than hours, and without checking sound. Outlaws, Redguard and Tomb Raider read the picture back, which this card cannot do.
 More detail, and test programs: [docs/compatibility.md](docs/compatibility.md). Games that should work but are untested: [docs/games.md](docs/games.md).
 
 ## How it fits together

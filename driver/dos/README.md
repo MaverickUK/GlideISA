@@ -11,7 +11,7 @@
 | Setting | Meaning |
 |---|---|
 | `PORT=320` | Look only at this address (hex) |
-| `BOARD=rush` | Say it is a Voodoo Rush. Tomb Raider's Rush patch needs it |
+| `BOARD=rush` | Say it is a Voodoo Rush, for a program that insists on one. Tomb Raider's Rush patch does not |
 | `GAMMA=1.3` | Use this brightness, whatever the game asks for |
 | `TMUS=1` | Say there is one texture unit, like a Voodoo 1. Normally two, like a Voodoo 2. For games that misbehave with two |
 | `WAIT=20` | Seconds to wait for the Pi to start |
