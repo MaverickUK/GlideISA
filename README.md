@@ -9,6 +9,33 @@ Glide games see our driver in place of 3dfx's.
 > **Status: nothing here has run on real hardware yet.** Rev A boards are being ordered (December 2026).
 > Everything has been tested in simulation; [docs/status.md](docs/status.md) says exactly what that covers.
 
+## Games running on it
+
+<table>
+<tr>
+<td width="33%" align="center"><img src="docs/games/tomb-raider.jpg" alt="Tomb Raider drawn by Glide ISA"><br>Tomb Raider</td>
+<td width="33%" align="center"><img src="docs/games/need-for-speed-2-se.jpg" alt="Need for Speed II SE drawn by Glide ISA"><br>Need for Speed II SE</td>
+<td width="33%" align="center"><img src="docs/games/redguard.jpg" alt="Redguard drawn by Glide ISA"><br>Redguard</td>
+</tr>
+<tr>
+<td width="33%" align="center"><img src="docs/games/turok.jpg" alt="Turok: Dinosaur Hunter drawn by Glide ISA"><br>Turok: Dinosaur Hunter</td>
+<td width="33%" align="center"><img src="docs/games/quake-2.jpg" alt="Quake II drawn by Glide ISA"><br>Quake II</td>
+<td width="33%" align="center"><img src="docs/games/unreal-tournament.jpg" alt="Unreal Tournament drawn by Glide ISA"><br>Unreal Tournament</td>
+</tr>
+<tr>
+<td width="33%" align="center"><img src="docs/games/grand-theft-auto.jpg" alt="Grand Theft Auto drawn by Glide ISA"><br>Grand Theft Auto</td>
+<td width="33%" align="center"><img src="docs/games/outlaws.jpg" alt="Outlaws drawn by Glide ISA"><br>Outlaws</td>
+<td width="33%" align="center"><img src="docs/games/die-by-the-sword.jpg" alt="Die by the Sword drawn by Glide ISA"><br>Die by the Sword</td>
+</tr>
+<tr>
+<td width="33%" align="center"><img src="docs/games/archimedean-dynasty.jpg" alt="Archimedean Dynasty drawn by Glide ISA"><br>Archimedean Dynasty</td>
+<td width="33%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing</td>
+<td width="33%" align="center"><img src="docs/games/extreme-assault.jpg" alt="Extreme Assault drawn by Glide ISA"><br>Extreme Assault</td>
+</tr>
+</table>
+
+Drawn by our driver and Pi renderer **in simulation**, from the games' free demos. The pictures belong to the games' publishers and are here only to show what works; they are not covered by this project's licences.
+
 ## Quake, without and with the card
 
 ![Three Quake scenes: software at 320x200 on the left, our Glide driver at 640x480 on the right](docs/quake-comparison.jpg)
@@ -21,26 +48,27 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 ## Games tested
 
 "Simulation" is the real driver file on a PC emulator with a virtual card, and the real Pi renderer drawing the result. It shows whether a game works and looks right, not how fast it is.
+"KB a frame" is the median of what the PC sends over ISA while playing. The bus carries about 3 MB/s, so 30 KB allows at most 100 frames a second and 100 KB at most 30; the PC's processor may be slower.
 
-| Game | Version | System | Simulation | Real hardware |
-|---|---|---|---|---|
-| Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | Not yet |
-| Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | Not yet |
-| Die by the Sword | Demo | Windows | ✅ Tutorial plays, looks right | Not yet |
-| Extreme Assault | Demo | DOS | ✅ Plays, looks right | Not yet |
-| Formula 1 (1997) | 3dfx demo | Windows | 🟡 Starts and draws its menu; no race tried, as my key presses did not reach it | Not yet |
-| Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | Not yet |
-| Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet |
-| Outlaws | Demo | Windows | 🟡 Plays; wrong background in the in-game menu | Not yet |
-| Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound or mouse | Not yet |
-| Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet |
-| Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | Not yet |
-| Redguard | 3dfx demo | DOS | 🟡 Plays; black squares in the menu | Not yet |
-| Tomb Raider | Voodoo Rush patch, with the demo's level | DOS | 🟡 Plays; black behind the inventory | Not yet |
-| Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | Not yet |
-| Unreal Tournament | Demo | Windows | ✅ Bot match runs, looks right. Needs a faster PC than most ISA ones | Not yet |
-| Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | Will not work |
-| Tomb Raider | 3dfx demo as it comes | DOS | ❌ Glide is built in. Use the Voodoo Rush patch instead | Will not work |
+| Game | Version | System | Simulation | KB a frame | Real hardware |
+|---|---|---|---|---|---|
+| Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | 28 | Not yet |
+| Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | 24 | Not yet |
+| Die by the Sword | Demo | Windows | ✅ Tutorial plays, looks right | 17 | Not yet |
+| Extreme Assault | Demo | DOS | ✅ Plays, looks right | 43 | Not yet |
+| Formula 1 (1997) | 3dfx demo | Windows | 🟡 Starts and draws its menu; no race tried yet, as the test could not get key presses to it | – | Not yet |
+| Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | 3 | Not yet |
+| Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | 101 | Not yet |
+| Outlaws | Demo | Windows | 🟡 Plays; wrong background in the in-game menu | 30 | Not yet |
+| Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound or mouse | 19-78 | Not yet |
+| Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | – | Not yet |
+| Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | 35 | Not yet |
+| Redguard | 3dfx demo | DOS | 🟡 Plays; black squares in the menu | 52 | Not yet |
+| Tomb Raider | Voodoo Rush patch, with the demo's level | DOS | 🟡 Plays; black behind the inventory | 27 | Not yet |
+| Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | 26 | Not yet |
+| Unreal Tournament | Demo | Windows | ✅ Bot match runs, looks right. Needs a faster PC than most ISA ones | 20 | Not yet |
+| Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | – | Will not work |
+| Tomb Raider | 3dfx demo as it comes | DOS | ❌ Glide is built in. Use the Voodoo Rush patch instead | – | Will not work |
 
 The demos ran unmodified (Tomb Raider's level files had to be converted for the patch), for minutes rather than hours, and without checking sound. Outlaws, Redguard and Tomb Raider read the picture back, which this card cannot do.
 More detail, and test programs: [docs/compatibility.md](docs/compatibility.md). Games that should work but are untested: [docs/games.md](docs/games.md).

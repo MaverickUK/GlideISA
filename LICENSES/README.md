@@ -20,3 +20,5 @@ Copyright (c) 2026 Peter Bridger, except where noted.
 | The levels and artwork in `docs/quake-windows.jpg` and the top row of `docs/reference-comparison.jpg` | LibreQuake contributors | [BSD-3-Clause](LibreQuake-BSD-3-Clause.txt) |
 
 The names and layouts of the Glide 2.x interface are 3dfx's; the code behind them is ours. Glide, 3dfx and Voodoo are their owners' trademarks.
+
+`docs/games/` holds screenshots of commercial games. They belong to their publishers and are not licensed by this project.
