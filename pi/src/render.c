@@ -10,7 +10,7 @@
 render_stats_t rstats;
 
 // ---------------------------------------------------------------- state
-typedef struct { float x, y, z; uint8_t c[4]; float s, t, oow, s1, t1; } vert_t;
+typedef struct { float x, y, z; uint8_t c[4]; float s, t, oow, s1, t1, fogw; } vert_t;     // oow is for the textures, fogw for fog and depth
 #define BATCH_MAX 30000
 #define MAX_SIZE  1024
 
@@ -42,8 +42,8 @@ static GLuint blit_prog; static GLint blit_gamma;
 enum { A_POS, A_COL, A_TEX, A_TEX1 };
 
 static const char vs_main[] =
-    "attribute vec3 a_pos; attribute vec4 a_col; attribute vec3 a_tex; attribute vec2 a_tex1;\n"
-    "uniform vec2 u_size; varying vec4 v_col; varying highp vec3 v_tex; varying highp vec2 v_tex1;\n"
+    "attribute vec3 a_pos; attribute vec4 a_col; attribute vec3 a_tex; attribute vec3 a_tex1;\n"
+    "uniform vec2 u_size; varying vec4 v_col; varying highp vec3 v_tex; varying highp vec3 v_tex1;\n"
     // Row 0 of the frame buffer is the top line. w stays 1, so everything is interpolated
     // linearly on screen and the shader divides by 1/w, which is how the Voodoo works.
     "void main() { gl_Position = vec4(a_pos.xy * u_size - 1.0, a_pos.z * 2.0 - 1.0, 1.0); v_col = a_col; v_tex = a_tex; v_tex1 = a_tex1; }\n";
@@ -145,12 +145,12 @@ static shader_t *get_shader(void) {
     bool tex = strstr(crgb, "tc.") || strstr(ca, "tc.") || (chroma && strstr(other, "tc."));
     uint32_t fog = key[3] >> 4 & 0x3ff;
     int n = snprintf(src, sizeof src,
-        "precision highp float; varying vec4 v_col; varying highp vec3 v_tex; varying highp vec2 v_tex1;\n"
+        "precision highp float; varying vec4 v_col; varying highp vec3 v_tex; varying highp vec3 v_tex1;\n"
         "uniform sampler2D u_tex, u_tex1, u_fogtab; uniform vec4 u_const; uniform vec3 u_fog, u_key; uniform float u_aref, u_bias, u_bias1;\n"
         "void main() {\n");
     two = two && tex; sh->unit1 = two;
     if (two) n += snprintf(src + n, sizeof src - n,
-        " vec4 texel1 = texture2D(u_tex1, v_tex1 / v_tex.z, u_bias1);\n vec4 t1 = vec4(%s, %s);\n", urgb, ua);
+        " vec4 texel1 = texture2D(u_tex1, v_tex1.xy / v_tex.z, u_bias1);\n vec4 t1 = vec4(%s, %s);\n", urgb, ua);
     if (tex) n += snprintf(src + n, sizeof src - n,
         " vec4 texel = texture2D(u_tex, v_tex.xy / v_tex.z, u_bias);\n vec4 tc = vec4(%s, %s);\n", trgb, ta);
     if (chroma) n += snprintf(src + n, sizeof src - n, " vec3 kd = abs(%s - u_key); if (max(kd.r, max(kd.g, kd.b)) < 0.002) discard;\n", other);
@@ -163,7 +163,7 @@ static shader_t *get_shader(void) {
         else if ((fog & 0xff) == 3) n += snprintf(src + n, sizeof src - n, " float f = gl_FragCoord.z;\n");
         // Table entry i stands for w = 2^(3 + i/4) / (8 - i%4), as guFogTableIndexToW has it.
         else n += snprintf(src + n, sizeof src - n,
-            " float w = clamp(1.0 / v_tex.z, 1.0, 65535.0), e = floor(log2(w) + 0.00001);\n"
+            " float w = clamp(1.0 / v_tex1.z, 1.0, 65535.0), e = floor(log2(w) + 0.00001);\n"
             " float f = texture2D(u_fogtab, vec2((4.0 * e + 8.0 - 8.0 * exp2(e) / w + 0.5) / 64.0, 0.5)).a;\n");
         n += snprintf(src + n, sizeof src - n, " c.rgb = %s%s;\n", fog & 0x100 ? "vec3(0.0)" : "c.rgb * (1.0 - f)",
                       fog & 0x200 ? "" : " + u_fog * f");
@@ -364,7 +364,7 @@ static void pointers(const vert_t *v) {
     glVertexAttribPointer(A_POS, 3, GL_FLOAT, GL_FALSE, sizeof *v, &v->x);
     glVertexAttribPointer(A_COL, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof *v, v->c);
     glVertexAttribPointer(A_TEX, 3, GL_FLOAT, GL_FALSE, sizeof *v, &v->s);
-    glVertexAttribPointer(A_TEX1, 2, GL_FLOAT, GL_FALSE, sizeof *v, &v->s1);
+    glVertexAttribPointer(A_TEX1, 3, GL_FLOAT, GL_FALSE, sizeof *v, &v->s1);
 }
 
 static void draw_batch(void);
@@ -421,7 +421,7 @@ static void clear_buf(uint32_t argb, uint32_t depth) {
 
 // A plain textured quad: LFB writes (gamma 1) and showing the finished frame.
 static void quad(GLuint tex, float x0, float y0, float x1, float y1, float v0, float v1, bool smooth, float gamma, bool holes) {
-    vert_t q[4] = { { x0, y0, 0, {0}, 0, v0, 1, 0, 0 }, { x1, y0, 0, {0}, 1, v0, 1, 0, 0 }, { x0, y1, 0, {0}, 0, v1, 1, 0, 0 }, { x1, y1, 0, {0}, 1, v1, 1, 0, 0 } };
+    vert_t q[4] = { { x0, y0, 0, {0}, 0, v0, 1, 0, 0, 1 }, { x1, y0, 0, {0}, 1, v0, 1, 0, 0, 1 }, { x0, y1, 0, {0}, 0, v1, 1, 0, 0, 1 }, { x1, y1, 0, {0}, 1, v1, 1, 0, 0, 1 } };
     glUseProgram(blit_prog); glUniform2f(blit_gamma, 1.0f / gamma, holes ? 0.5f : -1.0f);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
@@ -494,10 +494,11 @@ static void scales(uint32_t fmt, float *su, float *sv) {  // Glide counts 0-256 
     if (aspect > 3) *su *= (float)(1 << (aspect - 3));
 }
 
-static void draw(uint32_t flags, const uint32_t *p, uint32_t len, bool two) {
+static void draw(uint32_t flags, const uint32_t *p, uint32_t len, bool two, bool own_fogw) {
     static vert_t v[65536];
     uint32_t size = 1 + !!(flags & GS_V_COLOR) + !!(flags & GS_V_OOW) + !!(flags & GS_V_OOZ) + !!(flags & GS_V_ST16) + (flags & GS_V_STF ? 2 : 0);
     if (two) size += !!(flags & GS_V_ST16) + (flags & GS_V_STF ? 2 : 0);
+    size += own_fogw;
     if (len % size || (flags & 0xe0) > GS_P_POINTS) { rstats.bad++; return; }
     int n = (int)(len / size);
     uint32_t dmode = R(GS_R_DEPTH, 0, 4); int bias = s16(reg[GS_R_DEPTH] >> 16);
@@ -514,6 +515,7 @@ static void draw(uint32_t flags, const uint32_t *p, uint32_t len, bool two) {
         if (flags & GS_V_COLOR) c = *p++;
         if (flags & GS_V_OOW) o->oow = clampf(f32(*p++), 1e-6f, 1e6f);
         if (flags & GS_V_OOZ) ooz = f32(*p++);
+        o->fogw = own_fogw ? clampf(f32(*p++), 1e-6f, 1e6f) : o->oow;
         if (flags & GS_V_ST16) { s = s16(*p) / 16.0f * o->oow; t = s16(*p >> 16) / 16.0f * o->oow; p++; }
         if (flags & GS_V_STF) { s = f32(p[0]); t = f32(p[1]); p += 2; }
         o->s = s * su; o->t = t * sv;
@@ -521,7 +523,7 @@ static void draw(uint32_t flags, const uint32_t *p, uint32_t len, bool two) {
         if (two && flags & GS_V_STF) { s = f32(p[0]); t = f32(p[1]); p += 2; }
         o->s1 = s * su1; o->t1 = t * sv1;
         o->c[0] = c >> 16; o->c[1] = c >> 8; o->c[2] = c; o->c[3] = c >> 24;
-        o->z = dmode == 1 ? (ooz + bias) / 65535.0f : dmode == 2 ? 1.0f - o->oow * wscale : dmode ? fixed : 0;
+        o->z = dmode == 1 ? (ooz + bias) / 65535.0f : dmode == 2 ? 1.0f - o->fogw * wscale : dmode ? fixed : 0;
         o->z = clampf(o->z, 0, 1);
     }
     uint32_t shape = flags & 0xe0;
@@ -561,11 +563,11 @@ static uint32_t get_long(bytes_t *b, int code, uint32_t old) {
     return old + (uint32_t)((int32_t)(take(b, code + 1) << sh) >> sh);
 }
 static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
-    enum { MOST = 9, OUT = 3 * 1024 };
+    enum { MOST = 10, OUT = 3 * 1024 };
     static uint32_t seen[GS_K_MAX + 1][MOST], out[OUT * MOST];
-    uint32_t tri[3][MOST], f = flags & 31; bool two = flags & GS_K_TWO; int nseen = 0, corners = 0, nout = 0;
-    if (flags & 0xc0 || ((f & GS_V_ST16) && (f & GS_V_STF))) return false;
-    int st = f & GS_V_STF ? two ? 4 : 2 : f & GS_V_ST16 ? two ? 2 : 1 : 0, size = 1 + !!(f & GS_V_COLOR) + !!(f & GS_V_OOW) + !!(f & GS_V_OOZ) + st;
+    uint32_t tri[3][MOST], f = flags & 31; bool two = flags & GS_K_TWO, own = flags & GS_K_FOGW; int nseen = 0, corners = 0, nout = 0;
+    if (flags & 0x80 || ((f & GS_V_ST16) && (f & GS_V_STF))) return false;
+    int st = f & GS_V_STF ? two ? 4 : 2 : f & GS_V_ST16 ? two ? 2 : 1 : 0, size = 1 + !!(f & GS_V_COLOR) + !!(f & GS_V_OOW) + !!(f & GS_V_OOZ) + own + st;
     size_t bytes = (size_t)size * 4;
     bytes_t b = { (const uint8_t *)d, (const uint8_t *)(d + len) };
     memset(seen[0], 0, sizeof seen[0]);              // seen[n] is new vertex n - 1; seen[0] is what the first one is compared with
@@ -577,7 +579,7 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
             if (!back || back > nseen) return false;
             memcpy(v, seen[nseen + 1 - back], bytes);
         } else {
-            uint32_t c = f & (GS_V_COLOR | GS_V_OOZ) || two ? take(&b, 1) : 0; const uint32_t *old = seen[nseen]; int o = 1;
+            uint32_t c = f & (GS_V_COLOR | GS_V_OOZ) || two || own ? take(&b, 1) : 0; const uint32_t *old = seen[nseen]; int o = 1;
             if (nseen == GS_K_MAX) return false;
             v[0] = get_pair(&b, one >> 4 & 3, old[0]);
             if (f & GS_V_COLOR) {
@@ -586,6 +588,7 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
             }
             if (f & GS_V_OOW) { v[o] = get_long(&b, one >> 2 & 3, old[o]); o++; }
             if (f & GS_V_OOZ) { v[o] = get_long(&b, c >> 2 & 3, old[o]); o++; }
+            if (own) { v[o] = get_long(&b, c >> 6, old[o]); o++; }
             if (f & GS_V_ST16) { v[o] = get_pair(&b, one & 3, old[o]); o++; if (two) { v[o] = get_pair(&b, c >> 4 & 3, old[o]); o++; } }
             else while (o < size) v[o++] = take(&b, 4);
             memcpy(seen[++nseen], v, bytes);
@@ -598,9 +601,9 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
         } else { if (corners == 3) corners = 0; memcpy(tri[corners++], v, bytes); }
         if (corners < 3) continue;
         for (int i = 0; i < 3; i++) memcpy(out + (nout + i) * size, tri[i], bytes);
-        if ((nout += 3) == OUT) { draw(f, out, (uint32_t)(nout * size), two); nout = 0; }
+        if ((nout += 3) == OUT) { draw(f, out, (uint32_t)(nout * size), two, own); nout = 0; }
     }
-    if (nout) draw(f, out, (uint32_t)(nout * size), two);
+    if (nout) draw(f, out, (uint32_t)(nout * size), two, own);
     return corners == 0 || corners == 3;
 }
 
@@ -683,7 +686,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
         if (flags + len > GS_REGS) { rstats.bad++; return; }
         if (memcmp(&reg[flags], p, len * 4)) { flush(); memcpy(&reg[flags], p, len * 4); }
         break;
-    case GS_TRIS: case GS_TRIS2: draw(flags, p, len, op == GS_TRIS2); front_drawn |= to_front; break;
+    case GS_TRIS: case GS_TRIS2: draw(flags, p, len, op == GS_TRIS2, false); front_drawn |= to_front; break;
     case GS_PACKED: if (!draw_packed(flags, p, len)) rstats.bad++;
         front_drawn |= to_front; break;
     case GS_TEXMEM: {

@@ -15,13 +15,13 @@ static void load(S*s,const char*fn,uint64_t**H,long*nh){FILE*f=fopen(fn,"rb");fs
   if(op==2)s->fr++;
   if((op==5||op==13)&&(fl&0xe0)<=0x20){int two=op==13,sz=1+(fl&1)+!!(fl&2)+!!(fl&4)+!!(fl&8)+2*!!(fl&16);if(two)sz+=fl&16?2:1;int k=len/sz,t=fl&32?k-2:k/3;
    for(int q=0;q<t;q++){u T[3][10]={{0}};int id[3]={fl&32?0:q*3,fl&32?q+1:q*3+1,fl&32?q+2:q*3+2};for(int e=0;e<3;e++){memcpy(T[e],p+id[e]*sz,sz*4);T[e][9]=(fl&31)|two<<5;}o[m++]=hv(T);}}
-  if(op==14){uint8_t*c=(uint8_t*)p,*E=c+len*4;int two=fl>>5&1;u A[256][10]={{0}},L[3][10]={{0}};int na=0,cr=0;
+  if(op==14){uint8_t*c=(uint8_t*)p,*E=c+len*4;int two=fl>>5&1,own=fl>>6&1;u A[256][10]={{0}},L[3][10]={{0}};int na=0,cr=0;
 #define SX(v,b) ((int32_t)((u)(v)<<(32-(b)))>>(32-(b)))
 #define PAIR(code,old) ({u r_=0,OO=old;int x=0,y=0;if(code==1){x=(int8_t)c[0];y=(int8_t)c[1];c+=2;}if(code==2){u w=c[0]|c[1]<<8|c[2]<<16;x=SX(w,12);y=SX(w>>12,12);c+=3;}if(code==3){memcpy(&r_,c,4);c+=4;}else r_=(u)(uint16_t)((OO&65535)+x)|(u)(uint16_t)((OO>>16)+y)<<16;r_;})
 #define LONG(code,old) ({u r_,OO=old;if(code==3){memcpy(&r_,c,4);c+=4;}else if(code==2){r_=OO+SX(c[0]|c[1]<<8|c[2]<<16,24);c+=3;}else if(code==1){r_=OO+SX(c[0]|c[1]<<8,16);c+=2;}else r_=OO;r_;})
-   while(c<E&&*c){int a=*c++,j=a>>6;u v[10]={0};if(!(a&0x30)){int back=*c++;memcpy(v,A[na-back],40);}else{int k=(fl&5)||two?*c++:0,w=1;u*O=na?A[na-1]:v;u Z[10]={0};if(!na)O=Z;
+   while(c<E&&*c){int a=*c++,j=a>>6;u v[10]={0};if(!(a&0x30)){int back=*c++;memcpy(v,A[na-back],40);}else{int k=(fl&5)||two||own?*c++:0,w=1;u*O=na?A[na-1]:v;u Z[10]={0};if(!na)O=Z;
      v[0]=PAIR((a>>4&3),O[0]);if(fl&1){int q=k&3;u P=O[w];v[w]=q==0?P:q==1?(P&0xff000000)|c[0]*0x10101u:q==2?(P&0xff000000)|c[0]|c[1]<<8|c[2]<<16:(u)(c[0]|c[1]<<8|c[2]<<16)|(u)c[3]<<24;c+=q==0?0:q==1?1:q==2?3:4;w++;}
-     if(fl&2){v[w]=LONG((a>>2&3),O[w]);w++;}if(fl&4){v[w]=LONG((k>>2&3),O[w]);w++;}if(fl&8){v[w]=PAIR((a&3),O[w]);w++;if(two){v[w]=PAIR((k>>4&3),O[w]);w++;}}
+     if(fl&2){v[w]=LONG((a>>2&3),O[w]);w++;}if(fl&4){v[w]=LONG((k>>2&3),O[w]);w++;}if(own){v[w]=LONG((k>>6&3),O[w]);w++;}if(fl&8){v[w]=PAIR((a&3),O[w]);w++;if(two){v[w]=PAIR((k>>4&3),O[w]);w++;}}
      if(fl&16)for(int q=0;q<(two?4:2);q++){memcpy(&v[w++],c,4);c+=4;}
      v[9]=(fl&31)|two<<5;memcpy(A[na++],v,40);}
     if(j){if(j==2){memcpy(L[0],L[1],40);memcpy(L[1],L[2],40);}if(j==3){memcpy(L[1],L[0],40);memcpy(L[0],L[2],40);}memcpy(L[2],v,40);}else{if(cr==3)cr=0;memcpy(L[cr++],v,40);}

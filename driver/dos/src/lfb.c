@@ -63,12 +63,13 @@ static void convert(u16 *d, const u8 *s, int n, int mode, int pipeline) {
  * copy of that: rows that have not changed since the last time in the same place are only named. */
 #define PIECES 512
 #define BAND 16                     /* rows: one changing number should not resend a whole panel */
-static struct { u32 at, size; int x, y, keyed; } piece[PIECES];      /* size = w | h << 16, 0 = free */
+static struct { u32 at, size, used; int x, y, keyed; } piece[PIECES];      /* size = w | h << 16, 0 = free */
 static u32 *kept; static u32 kept_size, kept_top;                     /* dwords */
+static u32 full_at;                 /* the frame in which it was last found full of things still in use, plus 1 */
 
-static void forget(void) { int i; for (i = 0; i < PIECES; i++) piece[i].size = 0; kept_top = 0; }
+static void forget(void) { int i; for (i = 0; i < PIECES; i++) piece[i].size = 0; kept_top = 0; full_at = 0; }
 static void make_keep(void) {
-    u32 n = (u32)(drv.w * drv.h) / 2 + 4096;
+    u32 n = (u32)(drv.w * drv.h) * 3 / 4;             /* a screen and a half: menus put text over a full picture */
     if (n > GS_KEEP) n = GS_KEEP;
     if (kept_size >= n) return;
     kept = (u32 *)hw_alloc(n * 4); kept_size = kept ? n : 0; forget();
@@ -81,11 +82,19 @@ static u32 *find_piece(int x, int y, int w, int h, int keyed, u32 dwords, u32 *a
     if (dwords > kept_size) return NULL;
     for (i = 0; i < 4; i++) {
         k = (home + i) % PIECES;
-        if (piece[k].size == size && piece[k].x == x && piece[k].y == y && piece[k].keyed == keyed) { *known = 1; *at = piece[k].at; return kept + *at; }
-        if (!piece[k].size && piece[spare].size) spare = k;
+        if (piece[k].size == size && piece[k].x == x && piece[k].y == y && piece[k].keyed == keyed) { *known = 1; piece[k].used = drv.frames; *at = piece[k].at; return kept + *at; }
+        if (piece[spare].size && (!piece[k].size || drv.frames - piece[k].used > drv.frames - piece[spare].used)) spare = k;     /* the longest unused */
     }
-    if (dwords > kept_size - kept_top) { forget(); spare = home; }
-    piece[spare].size = size; piece[spare].x = x; piece[spare].y = y; piece[spare].keyed = keyed; piece[spare].at = kept_top;
+    if (dwords > kept_size - kept_top) {
+        /* Full. If most of it is old, start again. If a frame simply needs more than fits, that would lose everything
+         * every time: then what is in stays, and the rest goes the plain way. */
+        u32 live = 0;
+        if (full_at == drv.frames + 1) return NULL;
+        for (i = 0; i < PIECES; i++) if (piece[i].size && drv.frames - piece[i].used <= 2) live += ((piece[i].size & 0xffff) + 1) / 2 * (piece[i].size >> 16);
+        if (live > kept_size / 2) { full_at = drv.frames + 1; return NULL; }
+        forget(); spare = home;
+    }
+    piece[spare].size = size; piece[spare].x = x; piece[spare].y = y; piece[spare].keyed = keyed; piece[spare].at = kept_top; piece[spare].used = drv.frames;
     kept_top += dwords;
     *known = 0; *at = piece[spare].at;
     return kept + *at;

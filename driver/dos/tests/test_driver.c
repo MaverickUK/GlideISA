@@ -231,6 +231,29 @@ static void t_kept(void) {
     }
     printf("  a frame that repeats costs %.1f%% of one that changes\n", 100.0 * (double)still / 20 / ((double)moving / 100));
     ok(still * 5 * 5 < moving, "repeats are cheap");
+    /* Four full screens in one frame, more than the Pi keeps: some of it must still be reused, and the last one shown. */
+    static u16 full[4][480][640]; for (int k = 0; k < 4; k++) for (int y = 0; y < 480; y++) for (int x = 0; x < 640; x++) full[k][y][x] = (u16)(k * 9000 + x * 3 + y * 7);
+    uint64_t cost[12]; open_("more than the Pi keeps", 7, 0);
+    for (int f = 0; f < 12; f++) { uint64_t d = host.dwords; for (int k = 0; k < 4; k++) grLfbWriteRegion(1, (u32)k * 2, 0, 0, 640 - (u32)k * 2, 480, 1280, full[k]); grab(); cost[f] = host.dwords - d; }
+    ok(cost[11] < cost[0] * 4 / 5 && cost[10] == cost[11], "some of it is reused, every frame"); u16 c = full[3][200][300 - 6]; want(300, 200, (uint32_t)((c >> 11) * 255 / 31) << 16 | (uint32_t)((c >> 5 & 63) * 255 / 63) << 8 | (uint32_t)((c & 31) * 255 / 31), 2);
+}
+
+// The texture's 1/w and the one for fog and depth can differ (Turok).
+static void t_two_ws(void) {
+    open_("two 1/w", 7, 0); static u16 t[64]; for (int k = 0; k < 64; k++) t[k] = 0xf800; GrTexInfo i = { 5, 5, 3, 10, t }; grTexDownloadMipMap(0, 0, 3, &i); grTexSource(0, 0, 3, &i); guColorCombineFunction(4);
+    u8 table[64]; for (int k = 0; k < 64; k++) table[k] = k < 20 ? 0 : 255; grFogTable(table); grFogColorValue(0x0000ff); GrVertex q[4];      // full fog from w = 256, none below 100
+    for (int hint = 0; hint < 2; hint++) for (int zbuf = 0; zbuf < 2; zbuf++) for (int unit1 = 0; unit1 < 2; unit1++) {
+        static char nm[80]; snprintf(nm, sizeof nm, "two 1/w, hint %d, depth %s, unit 1 %s", hint, zbuf ? "on" : "off", unit1 ? "on" : "off"); what = nm;
+        grHints(0, hint * HINT_W_DIFF_TMU0 | unit1 * HINT_ST_DIFF_TMU1); grTexCombine(0, 1, 0, 1, 0, 0, 0); if (unit1) { grTexDownloadMipMap(1, 0, 3, &i); grTexSource(1, 0, 3, &i); grTexCombine(1, 1, 0, 1, 0, 0, 0); grTexCombine(0, 3, 1, 3, 1, 0, 0); }
+        grDepthBufferMode(zbuf ? 2 : 0); grDepthBufferFunction(1); grDepthMask(1); grBufferClear(0, 0, 65535);
+        for (int part = 0; part < 3; part++) {                    // near with a far texture, far with a near texture, and nearer than the first in the same place
+            float w = part == 0 ? 20 : part == 1 ? 1000 : 40, tw = part == 1 ? 2 : 900, x = part == 1 ? 300 : 50;
+            for (int e = 0; e < 4; e++) { q[e] = T(x + (e == 1 || e == 2 ? 200 : 0), 50 + (e > 1 ? 200 : 0), w, 0, 0); q[e].tmuvtx[0].oow = 1 / tw; q[e].tmuvtx[0].sow = q[e].tmuvtx[0].tow = 60 / (hint ? tw : w); q[e].tmuvtx[1] = q[e].tmuvtx[0]; }
+            if (part == 2) { grFogMode(0); guColorCombineFunction(2); for (int e = 0; e < 4; e++) { q[e].r = 0; q[e].g = 255; q[e].b = 0; } } else { grFogMode(2); guColorCombineFunction(4); }
+            grDrawPolygonVertexList(4, q);
+        }
+        grab(); want(150, 150, zbuf ? 0xff0000 : 0x00ff00, 2); want(400, 150, 0x0000ff, 2);
+    }
 }
 
 // Polygons with many corners, so that packets fill up in the middle of one. Each is a rough disc: its middle and rim must be right, and nothing may be damaged.
@@ -302,7 +325,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_lfb(); t_kept(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_lfb(); t_kept(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

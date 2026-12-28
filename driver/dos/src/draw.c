@@ -61,7 +61,7 @@ static void work_out_needs(void) {
         n |= GS_V_ST16 | GS_V_OOW;
         if (settings.tmus > 1 && wants_unit1(r[GS_R_TEXCOMBINE])) n |= drv.s.hints & HINT_ST_DIFF_TMU1 ? NEED_UNIT1 | NEED_ST1 : NEED_UNIT1;
     }
-    if (depth == DEPTH_W || fog == 2) n |= GS_V_OOW;
+    if (depth == DEPTH_W || fog == 2) n |= tex && (drv.s.hints & HINT_W_DIFF_TMU0) ? GS_V_OOW | NEED_FOGW : GS_V_OOW;
     if (depth == DEPTH_Z) n |= GS_V_OOZ;
     drv.need = n;
 }
@@ -101,7 +101,7 @@ u32 to_argb(u32 c) {
 }
 
 /* ------------------------------------------------------------------ vertices */
-#define MAX_VERT 8                  /* dwords: position, colour, 1/w, 1/z, s, t, and s, t for unit 1 */
+#define MAX_VERT 9                  /* dwords: position, colour, 1/w, 1/z, 1/w for fog, s, t, and s, t for unit 1 */
 static int channel(float f) { int v = f2i(f); return v < 0 ? 0 : v > 255 ? 255 : v; }
 static int lo16(u32 v) { return (int)(s16)(v & 0xffff); }
 static int hi16(u32 v) { return (int)(s16)(v >> 16); }
@@ -126,6 +126,7 @@ static int encode(u32 *o, const GrVertex *v, u32 f) {
             z = 16.0f / w; s = v->tmuvtx[0].sow * z; t = v->tmuvtx[0].tow * z;
             if (!(s > -32700.0f && s < 32700.0f && t > -32700.0f && t < 32700.0f)) return 0;
             if (f & GS_V_OOZ) *p++ = float_bits(v->ooz);
+            if (f & NEED_FOGW) *p++ = float_bits(v->oow);
             *p++ = ((u32)f2i(t) << 16) | ((u32)f2i(s) & 0xffffu);
             if (f & NEED_ST1) {
                 if (drv.s.hints & HINT_W_DIFF_TMU1) { if (!(v->tmuvtx[1].oow > 1e-6f)) return 0; z = 16.0f / v->tmuvtx[1].oow; }
@@ -137,6 +138,7 @@ static int encode(u32 *o, const GrVertex *v, u32 f) {
         }
     }
     if (f & GS_V_OOZ) *p++ = float_bits(v->ooz);
+    if (f & NEED_FOGW) *p++ = float_bits(v->oow);
     if (f & GS_V_STF) { *p++ = float_bits(v->tmuvtx[0].sow); *p++ = float_bits(v->tmuvtx[0].tow); if (f & NEED_ST1) { *p++ = float_bits(v->tmuvtx[1].sow); *p++ = float_bits(v->tmuvtx[1].tow); } }
     return (int)(p - o);
 }
@@ -164,7 +166,7 @@ void prim_close(void) {
     if (!hdr) return;
     if (bp) {
         store(bp, 0);
-        hdr[0] = (u32)GS_HDR(GS_PACKED, (oflags & 0x1f) | (oflags & NEED_ST1 ? GS_K_TWO : 0), packed_end() - (hdr + 1));
+        hdr[0] = (u32)GS_HDR(GS_PACKED, (oflags & 0x1f) | (oflags & NEED_ST1 ? GS_K_TWO : 0) | (oflags & NEED_FOGW ? GS_K_FOGW : 0), packed_end() - (hdr + 1));
         stage_trim(packed_end());                       /* a polygon may close it half-way through */
         bp = NULL;
     } else hdr[0] = (u32)GS_HDR(oflags & NEED_ST1 ? GS_TRIS2 : GS_TRIS, oflags & 0xff, ocount * osize);
@@ -213,7 +215,7 @@ static int put_vertex(const u32 *v, int k, u32 join) {
     if (k >= 0) { p[0] = (u8)(join << 6 | 1); p[1] = (u8)(nseen - k); bp = p + 2; return k; }
     f = oflags; old = seen[nseen]; keep = seen[nseen + 1]; join <<= 6;
     where[HASH(v[0])] = (u8)nseen;
-    p += f & (GS_V_COLOR | GS_V_OOZ | NEED_ST1) ? 2 : 1; two = 0;
+    p += f & (GS_V_COLOR | GS_V_OOZ | NEED_ST1 | NEED_FOGW) ? 2 : 1; two = 0;
     PAIR(one, v[0], old[0]) keep[0] = v[0]; join |= one << 4; v++; old++; keep++;
     if (f & GS_V_COLOR) {
         c = *v; *keep++ = c;
@@ -225,6 +227,7 @@ static int put_vertex(const u32 *v, int k, u32 join) {
     }
     if (f & GS_V_OOW) { LONG(c, *v, *old) join |= c << 2; *keep++ = *v++; old++; }
     if (f & GS_V_OOZ) { LONG(c, *v, *old) two |= c << 2; *keep++ = *v++; old++; }
+    if (f & NEED_FOGW) { LONG(c, *v, *old) two |= c << 6; *keep++ = *v++; old++; }
     if (f & GS_V_ST16) {
         PAIR(c, *v, *old) join |= c; *keep++ = *v++; old++;
         if (f & NEED_ST1) { PAIR(c, *v, *old) two |= c << 4; *keep = *v; }
@@ -233,7 +236,7 @@ static int put_vertex(const u32 *v, int k, u32 join) {
         do { store(p, *v); p += 4; *keep++ = *v++; } while (--c);
     }
     ctl[0] = (u8)join;
-    if (f & (GS_V_COLOR | GS_V_OOZ | NEED_ST1)) ctl[1] = (u8)two;
+    if (f & (GS_V_COLOR | GS_V_OOZ | NEED_ST1 | NEED_FOGW)) ctl[1] = (u8)two;
     bp = p;
     return nseen++;
 }
@@ -287,11 +290,11 @@ static void add_fan(const u32 *v, int nv, int n, u32 flags) {
 }
 
 static u32 enc[130 * MAX_VERT];
-#define KEEP (0xffu | NEED_ST1)
+#define KEEP (0xffu | NEED_ST1 | NEED_FOGW)
 
 /* Encodes nv vertices. Returns the flags used, or 0 if the whole shape is off the screen. */
-static u32 encode_all(const GrVertex *const *v, int nv, int *size) {
-    u32 f = drv.need, *p = enc, lo = drv.s.reg[GS_R_CLIPMIN], hi = drv.s.reg[GS_R_CLIPMAX];
+static u32 encode_all(const GrVertex *const *v, int nv, int *size, u32 f) {
+    u32 *p = enc, lo = drv.s.reg[GS_R_CLIPMIN], hi = drv.s.reg[GS_R_CLIPMAX];
     int i, n = 0, x0 = 32767, y0 = 32767, x1 = -32768, y1 = -32768;
     for (i = 0; i < nv; i++) {
         n = encode(p, v[i], f);
@@ -322,7 +325,7 @@ static void triangle(const GrVertex *a, const GrVertex *b, const GrVertex *c) {
     if (!drv.open || culled(area2(a, b, c))) return;
     state_flush();
     v[0] = a; v[1] = b; v[2] = c;
-    if (!(f = encode_all(v, 3, &n))) return;
+    if (!(f = encode_all(v, 3, &n, drv.need))) return;
     drv.tris_out++;
     add_triangle(enc, enc + n, enc + 2 * n, n, f & KEEP);
 }
@@ -337,7 +340,7 @@ static void polygon(const GrVertex *const *v, int nv) {
     for (i = 1; i + 1 < nv; i++) area += area2(v[0], v[i], v[i + 1]);
     if (culled(area)) return;
     state_flush();
-    if (!(f = encode_all(v, nv, &n))) return;
+    if (!(f = encode_all(v, nv, &n, drv.need))) return;
     drv.tris_out += (u32)nv - 2;
     add_fan(enc, nv, n, f & KEEP);
 }
@@ -351,7 +354,7 @@ static void simple(const GrVertex *a, const GrVertex *b, u32 shape) {
     if (!drv.open) return;
     state_flush();
     v[0] = a; v[1] = b;
-    if (!(f = encode_all(v, k, &n))) return;
+    if (!(f = encode_all(v, k, &n, drv.need & ~NEED_FOGW))) return;     /* lines and points: TRIS has no room for it */
     f = (f & KEEP) | shape;
     if (hdr && !bp && oflags == f && room(k)) append(enc, k);
     else copy(prim_open(f, n, k), enc, k * n);

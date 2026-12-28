@@ -127,7 +127,7 @@ def scene(g, seed):
     out.append(g('grSstWinOpen', 0, R.choice([1, 3, 7, 8]), 0, seed & 3, seed >> 2 & 1, 2, 1))
     g.put(0x40000, bytes(R.getrandbits(8) for _ in range(60000))); g.put(0x30000, bytes(R.getrandbits(8) for _ in range(1200)))
     def vertex(at, x, y):
-        w = f(0.5, 300); v = [x, y, 0.0, f(-20, 280), f(0, 255), f(0, 255), 65535 / w, f(0, 255), 1 / w, f(-200, 400) / w, f(0, 256) / w, 1 / w, 0.0, 0.0, 0.0]
+        w = f(0.6, 300); v = [x, y, 0.0, f(-20, 280), f(0, 255), f(0, 255), 65535 / w, f(0, 255), 1 / w, f(-200, 400) / w, f(0, 256) / w, 1 / w, 0.0, 0.0, 0.0]
         if R.random() < .02: v[9] = 9000 / w
         g.put(at, struct.pack('<15f', *v))
     for _ in range(140):
@@ -178,6 +178,6 @@ for seed in range(n):
         if i < 0 and len(x) == len(y): continue
         raise SystemExit('scene %d differs at dword %d of %d/%d: dos %s pc %s' % (seed, i // 4, len(x) // 4, len(y) // 4, x[i - 8:i + 16].hex(' ', 4), y[i - 8:i + 16].hex(' ', 4)))
 assert ovl.clock, 'the clock was read'
-log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.5\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
+log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.6\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
 print('ovl: ok, %d scenes, %.1f MB sent, %d dwords rounded differently, %d exports, settings and log work' % (n, len(ovl.stream) / 1e6, rounded, len(ovl.proc)))
 if len(sys.argv) > 3: open(sys.argv[3], 'wb').write(ovl.stream)

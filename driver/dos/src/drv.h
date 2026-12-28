@@ -5,7 +5,7 @@
 #include "glide_stream.h"
 #include "hw.h"
 
-#define DRIVER_VERSION "Glide ISA 0.5"
+#define DRIVER_VERSION "Glide ISA 0.6"
 #define MAX_W 1024
 #define MAX_H 768
 
@@ -27,6 +27,7 @@ typedef struct {
 } drv_t;
 #define NEED_UNIT1 0x100u         /* texture unit 1 is in use */
 #define NEED_ST1   0x200u         /* and has an s and t of its own */
+#define NEED_FOGW  0x400u         /* fog or depth uses a 1/w that is not the texture's */
 extern drv_t drv;
 
 /* stream.c: commands into the staging buffer and out of the port */

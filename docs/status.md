@@ -7,9 +7,9 @@ Last updated 28 December 2026.
 | Board | Rev A | Design rules, every pad against the schematic, ISA and Pi pinouts against separate tables | Never built. KiCad's electrical rules check was not run |
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | Firmware | 0.2 | PIO code against a modelled ISA bus; buffer and Pi handshake | Real bus timing |
-| Pi renderer | 0.5 | 17,908 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
-| DOS driver | 0.5 | 257,245 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA demo, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
-| Windows driver | 0.5 | The real DLLs under Wine, acting as Windows 98: several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any shop-bought game |
+| Pi renderer | 0.6 | 17,908 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
+| DOS driver | 0.6 | 257,285 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA and Extreme Assault demos, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Windows driver | 0.6 | The real DLLs under Wine, acting as Windows 98: the Outlaws and Turok demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
 
 ## Open questions, most important first
 1. **Can the Pi read its pins fast enough?** `./glide_pi --link-speed` on a bare Pi Zero 2 W answers it. ISA needs up to 4 MB/s.
@@ -59,6 +59,9 @@ Two changes did it:
 - **A second texture unit.** A wall and its light map go in one pass. This alone saved 9 to 13% in the demos.
 - **Packed triangles.** Corners are sent as differences from the last one, and corners already sent are reused. This works for every game. Checked by packing
   six older Quake recordings again and unpacking them with a separate decoder: all 10.9 million triangles came back exactly the same.
+
+## Three more commercial demos
+Extreme Assault (DOS), Outlaws and Turok (Windows) run with the virtual card. [Details](games.md), and [what they showed up](compatibility.md).
 
 ## Windows: 3dfx's test programs and GLQuake
 Run under Wine set to Windows 98, with the real DLLs and a virtual card. No damaged commands in any of them.

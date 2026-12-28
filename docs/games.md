@@ -1,7 +1,7 @@
 # Games
 
 Our driver replaces the file a game loads: `GLIDE2X.OVL` (DOS) or `glide2x.dll` (Windows 95/98). Games with Glide built in talk straight to a Voodoo's registers and cannot work.
-**None of these has been tried with a real card yet.** GTA's demo and our Quake build work in DOSBox with the virtual card. The split comes from
+**None of these has been tried with a real card yet.** With the virtual card, the demos of GTA, Extreme Assault, Outlaws and Turok run, and so does Quake. The split comes from
 [James Mackenzie's list](https://www.jamesfmackenzie.com/reference/dos-glide-games/),
 [VOGONS](https://www.vogons.org/viewtopic.php?t=886) and [Glidulator's compatibility list](https://github.com/ElTentakel/Glidulator).
 
@@ -12,7 +12,9 @@ Our driver replaces the file a game loads: `GLIDE2X.OVL` (DOS) or `glide2x.dll` 
 | Grand Theft Auto | **The demo runs in DOSBox** ([details](status.md)). Uses the simple `guTex` texture manager and direct drawing |
 | Tomb Raider | Only the later "Voodoo Rush" patch. Needs `BOARD=rush` in `GLIDEISA.CFG` |
 | Descent II | The D2_3DFX patch, not D2VOODOO |
-| Carmageddon Splat Pack, Screamer 2, Extreme Assault, Blood, Archimedean Dynasty | |
+| Extreme Assault | **The demo runs in DOSBox**: menus, briefing and flight. 43 KB a frame in flight (busiest tenth 72), much of it the cockpit's radar and scrolling text |
+| Carmageddon Splat Pack | The full game only. Its demo has Glide 2.11 built in and cannot work |
+| Screamer 2, Blood, Archimedean Dynasty | |
 | Redguard | Heavy for ISA |
 
 ## Free demos to test with
@@ -24,20 +26,22 @@ Copy our `GLIDE2X.OVL` over the one in the demo's folder. Program names are from
 | Grand Theft Auto, `gta3dfx.zip` | `DEMOFX.EXE` in `GTA3DFX\GTADOS` | First choice: 2D scenery, `guTex` textures, direct drawing |
 | Archimedean Dynasty | `AD3DFX.EXE` in `ADDEMO` | A full 3D game |
 | Burnout: Championship Drag Racing, `burndemo.zip` | `BURNOUT.EXE` in `BURNDEMO` | Fog, lines. Its motion blur reads the screen back, which we cannot do |
-| Extreme Assault | | Shooter with a separate Glide file |
+| Extreme Assault, [`xa_demo.exe`](https://archive.org/details/ExtremeAssault_1020) | `XA_3DFX.EXE`, after installing | **Works.** Cockpit drawn directly, over 3D |
 
 | Cannot work | |
 |---|---|
 | Glide built in | Tomb Raider's first 3dfx patch, EF2000, Whiplash / Fatal Racing, Battle Arena Toshinden, Actua Soccer 96, VR Soccer 96, Starfighter 3000 |
 
 ## Windows 95 and 98
-**None of these has been tried**, only GLQuake, which we built from id's source. Names are from VOGONS' lists
+Tried under Wine with the virtual card: GLQuake, and the demos of [Outlaws](https://archive.org/details/outdemo_v2) and [Turok](https://archive.org/details/TUROK_201402). The rest have not been. Names are from VOGONS' lists
 ([1](https://www.vogons.org/viewtopic.php?p=219191), [2](https://www.vogons.org/viewtopic.php?p=810322)), which do not always say which Glide a game uses.
 
 | Candidates | Notes |
 |---|---|
 | Quake (GLQuake) | **id's Windows source runs under Wine** with our `opengl32.dll` ([details](status.md)) |
-| Need for Speed II SE, Need for Speed III, Turok, Unreal, FreeSpace | Heavy for ISA, Unreal most of all |
+| Outlaws | **The demo runs**: choose "3Dfx Glide 2.3" in `OLCFG.EXE`. Matches the software Voodoo by eye, except the in-game menu's background, which is plain purple: the game reads the screen back, and our card cannot. About 30 KB a frame |
+| Turok: Dinosaur Hunter | **The 3dfx demo runs** into the first level. Matches the software Voodoo by eye. About 26 KB a frame (busiest tenth 42) |
+| Need for Speed II SE, Need for Speed III, Unreal, FreeSpace | Heavy for ISA, Unreal most of all |
 | POD | Only once patched to POD Gold: earlier versions use the older `glide.dll` ([source](https://www.vogons.org/viewtopic.php?p=275198)) |
 | Quake II | Uses OpenGL. Our `opengl32.dll` has every call its source makes, and the two-texture mode it looks for (0.4). It has never been run: there is no free game data |
 

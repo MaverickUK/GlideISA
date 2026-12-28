@@ -51,21 +51,22 @@
  * With plain TRIS both units use the same s and t (renderer 0.4 and later). */
 #define GS_TRIS2    0x0D
 
-/* PACKED: triangles in as few bytes as possible. Flags = GS_V_* attributes | GS_K_TWO. Payload = bytes, lowest first, zeros at the end.
+/* PACKED: triangles in as few bytes as possible. Flags = GS_V_* attributes | GS_K_TWO | GS_K_FOGW. Payload = bytes, lowest first, zeros at the end.
  * Every command starts afresh, with no triangle and no vertices. For each vertex:
  *   byte 1, bits 7-6: 0 = one of the three that start a triangle. 1 to 3 = makes a triangle with edge 0-1, 1-2 or 2-0 of the last one,
  *                     and the new corners 0, 1, 2 are the start of that edge, its end, and this vertex.
  *           bits 5-4: 0 = seen before: byte 1 is 1 in its low bits and byte 2 says how many new vertices back (1 = the last new one).
  *                     1 to 3 = new, and how x, y are sent: a "pair", below.
  *           bits 3-2: 1/w, a "long". bits 1-0: s, t as a pair (0 when there is none or it is GS_V_STF).
- *   byte 2, only with GS_V_COLOR, GS_V_OOZ or GS_K_TWO. bits 1-0: colour: 0 = as before, 1 = grey, one byte, 2 = B, G, R, 3 = all four.
- *           bits 3-2: 1/z, a long. bits 5-4: the second s, t, a pair.
- *   then x y, colour, 1/w, 1/z, s t, second s t. Each is sent as the difference from the last new vertex (all zeros at first).
+ *   byte 2, only with GS_V_COLOR, GS_V_OOZ, GS_K_TWO or GS_K_FOGW. bits 1-0: colour: 0 = as before, 1 = grey, one byte, 2 = B, G, R, 3 = all four.
+ *           bits 3-2: 1/z, a long. bits 5-4: the second s, t, a pair. bits 7-6: the second 1/w, a long.
+ *   then x y, colour, 1/w, 1/z, second 1/w, s t, second s t. Each is sent as the difference from the last new vertex (all zeros at first).
  *   pair: 1 = two signed bytes, 2 = two signed 12-bit numbers, 3 = the whole dword itself.
  *   long: 0 = no change, 1 = signed 16 bits, 2 = signed 24 bits, 3 = the whole dword itself. The bits of a float count as an integer.
  *   With GS_V_STF s, t are always whole. At most 250 new vertices. Decoded vertices are exactly those of TRIS. */
 #define GS_PACKED   0x0E
 #define GS_K_TWO    0x20   /* a second s, t for unit 1, as in TRIS2 */
+#define GS_K_FOGW   0x40   /* a second 1/w, for fog and depth. The first is then only for the textures (renderer 0.6 and later) */
 #define GS_K_MAX    250
 
 /* Vertex attributes, sent in this order. x and y always come first, in one dword. */
