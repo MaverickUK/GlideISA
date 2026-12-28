@@ -5,7 +5,7 @@
 #include "glide_stream.h"
 #include "hw.h"
 
-#define DRIVER_VERSION "Glide ISA 0.12"
+#define DRIVER_VERSION "Glide ISA 0.13"
 #define MAX_W 1024
 #define MAX_H 768
 

@@ -24,7 +24,14 @@ static void board(GrHwConfiguration *c) {
 FxBool GAPI grSstQueryBoards(GrHwConfiguration *c) { int n; grGlideInit(); board(c); n = c->num_sst; { int i; u32 *p = (u32 *)c; for (i = 0; i < (int)(sizeof *c / 4); i++) p[i] = 0; } c->num_sst = n; return n > 0; }
 FxBool GAPI grSstQueryHardware(GrHwConfiguration *c) { grGlideInit(); board(c); return drv.found; }
 void GAPI grSstSelect(int n) { (void)n; }
-void GAPI grGlideGetVersion(char *v) { static const char s[] = "Glide Version 2.43 (" DRIVER_VERSION ")"; int i; for (i = 0; i < (int)sizeof s; i++) v[i] = s[i]; }
+/* Only the number, as the original has it: Heretic II reads it as one, and wants 2.53 or later; Half-Life asks for 2.54. Every function of
+ * 3dfx's last 2.x source is there. The DOS games were happy with the older number. */
+#ifdef __NT__
+#define GLIDE_LEVEL "2.56"
+#else
+#define GLIDE_LEVEL "2.43"
+#endif
+void GAPI grGlideGetVersion(char *v) { static const char s[] = GLIDE_LEVEL; int i; for (i = 0; i < (int)sizeof s; i++) v[i] = s[i]; }
 void GAPI grErrorSetCallback(GrErrorCallbackFnc_t f) { error_cb = f; }
 
 /* ------------------------------------------------------------------ open and close */

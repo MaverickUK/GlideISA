@@ -46,6 +46,7 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 | Carmageddon 2 | **The 3dfx demo runs**: a race, about 56 KB a frame |
 | Die by the Sword | **The demo runs**: the tutorial, about 17 KB a frame |
 | Half-Life: Uplink | **The demo runs**, on 3dfx's mini OpenGL or ours, and looks right. About 55 KB a frame. The game itself is heavy: expect it to be playable, not smooth, on a Pentium 200 |
+| Heretic II | The demo's menus draw. No level tried yet: the demo refuses to load one under Wine, even without our driver |
 | Unreal Tournament | **The demo runs**: a bot match, about 20 KB a frame. The game wants a much faster PC than a Pentium 200 |
 | Formula 1 (1997) | The 3dfx demo's menu draws. No race tried yet |
 | Need for Speed III, Unreal, FreeSpace | Not tried. Expected to be heavy for ISA, Unreal most of all |

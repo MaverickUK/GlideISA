@@ -65,6 +65,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Formula 1 (1997) | 3dfx demo | Windows | 🟡 Menu draws; no race tried yet | Not yet | – |
 | Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 3 |
 | Half-Life: Uplink | Demo, with 3dfx's mini OpenGL or ours | Windows | ✅ Plays, looks right. Needs a faster PC to be smooth | Not yet | 55 |
+| Heretic II | Demo | Windows | 🟡 Menus draw in 3D. No level tried: the demo refuses to load one in our simulation, with or without our card | Not yet | – |
 | Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
 | Outlaws | Demo | Windows | ✅ Plays, looks right | Not yet | 30 |
 | POD | 3dfx demo, uses the older `glide.dll` | Windows | ✅ Menus and a race, look right | Not yet | 18 |
