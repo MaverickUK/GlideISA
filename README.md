@@ -70,13 +70,14 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet | – |
 | Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | Not yet | 35 |
 | Redguard | 3dfx demo | DOS | 🟡 Plays; black squares in the menu | Not yet | 52 |
-| Tomb Raider | Voodoo Rush patch, with the demo's level | DOS | 🟡 Plays; black behind the inventory | Not yet | 27 |
+| Tomb Raider | With the Voodoo Rush patch (see below) | DOS | 🟡 Plays; black behind the inventory | Not yet | 27 |
 | Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | Not yet | 26 |
 | Unreal Tournament | Demo | Windows | ✅ Bot match runs, looks right. Needs a faster PC | Not yet | 20 |
 | Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | Will not work | – |
-| Tomb Raider | 3dfx demo as it comes | DOS | ❌ Glide is built in. Use the Voodoo Rush patch instead | Will not work | – |
 
-The demos ran unmodified (Tomb Raider's level files had to be converted for the patch), for minutes rather than hours, and without checking sound. Outlaws, Redguard and Tomb Raider read the picture back, which this card cannot do.
+**Tomb Raider needs the later "Voodoo Rush" 3dfx patch.** The first 3dfx version, which is also the 3dfx demo, has Glide built in and cannot use our driver. We ran the patch with the demo's level, converted for it.
+
+The demos ran unmodified (apart from that conversion), for minutes rather than hours, and without checking sound. Outlaws, Redguard and Tomb Raider read the picture back, which this card cannot do.
 More detail, and test programs: [docs/compatibility.md](docs/compatibility.md). Games that should work but are untested: [docs/games.md](docs/games.md).
 
 ## How it fits together
