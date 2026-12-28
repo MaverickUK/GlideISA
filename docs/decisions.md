@@ -13,6 +13,7 @@
 | Pi parallel to the board on a hand-soldered header | Component side out, HDMI at the bracket | A Zero 2 **WH**: its header is on the wrong side and mirrors the pinout |
 | Driver culls, clips and packs triangles | Bytes saved on the bus are worth more than processor time, down to about a Pentium 100 | Fans and strips alone: twice the bytes |
 | The Pi keeps screen writes; the PC keeps an exact copy to compare with | Text and panels are redrawn every frame. Costs up to 2 MB of PC memory at 1024x768, 0.9 MB at 640x480, only in games that draw directly | Checksums: a clash would show the wrong picture |
+| Large textures sent again unchanged are found by two 32-bit checksums | An exact copy would take up to 8 MB of PC memory. A clash is far less likely than a wrong bit in memory, and would only show an old texture. Reading a texture costs a few percent of sending it (estimate) | An exact copy; sending every time (Redguard's menu: 256 KB a frame) |
 | Two texture units | A wall and its light map go once, not twice. GLQuake, Quake II and Voodoo 2 games look for it | A Quake-only command |
 | Windows 95/98/Me only, no VxD | They let programs use ports directly, so one DLL in the game's folder is enough | NT, 2000 and XP: need a kernel driver, and few such PCs have ISA |
 | Our own small OpenGL | Quake-family games need about 60 calls. Half the texture data with shared palettes | Porting Mesa: large, and built for speed on PCI |

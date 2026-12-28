@@ -1,4 +1,4 @@
-# DOS Glide driver 0.6
+# DOS Glide driver 0.7
 
 `GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.6 or later.
 **Not yet run with a real card.** The Grand Theft Auto 3dfx demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
@@ -38,6 +38,7 @@ Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) fo
 
 `tests/dosbox/run_demo.sh` runs a real 3dfx program under DOS/4GW, in DOSBox with a [virtual card](../../tools/dosbox/README.md).
 
+New in 0.7: a large texture the card already has is not sent again (Redguard).
 New in 0.6: separate distances for fog and textures (Turok), and room for a screen and a half of kept pieces.
 New in 0.5: the Pi keeps text and panels drawn straight to the screen, so unchanged ones cost almost nothing.
 New in 0.4: a second texture unit with its own 4 MB, and packed triangles, about half the bytes. Neither changes the picture.
