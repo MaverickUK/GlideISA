@@ -9,7 +9,7 @@ Glide games see our driver in place of 3dfx's.
 > **Status: nothing here has run on real hardware yet.** Rev A boards are being ordered (December 2026).
 > Everything has been tested in simulation; [docs/status.md](docs/status.md) says exactly what that covers.
 
-## Real games, drawn by Glide ISA
+## Games rendered by Glide ISA
 
 These are actual frames, not mock-ups: the real games ran with our driver, and our Pi renderer drew what they sent. They are shown at one size and with each game's own brightness. **For now that is in simulation.** Photos of a real card will follow once the boards arrive.
 
