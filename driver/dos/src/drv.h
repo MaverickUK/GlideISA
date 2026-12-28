@@ -5,7 +5,7 @@
 #include "glide_stream.h"
 #include "hw.h"
 
-#define DRIVER_VERSION "Glide ISA 0.3"
+#define DRIVER_VERSION "Glide ISA 0.4"
 #define MAX_W 1024
 #define MAX_H 768
 
@@ -13,7 +13,7 @@
 typedef struct {
     u32 reg[GS_REGS];
     float delta0[3];
-    int delta0_on, color_format, hints, ncc_sel, mm_current, lfb_format;
+    int delta0_on, color_format, hints, ncc_sel[2], mm_current[2], lfb_format;
     float lod_bias;
 } state_t;
 
@@ -21,10 +21,12 @@ typedef struct {
     int found, open, w, h, to_front;
     state_t s;
     u32 dirty;                 /* registers that may differ from the Pi's */
-    u32 need;                  /* GS_V_* attributes the current state uses */
+    u32 need;                  /* GS_V_* attributes the current state uses, and the two below */
     u32 tris_in, tris_out;
     u32 frames;
 } drv_t;
+#define NEED_UNIT1 0x100u         /* texture unit 1 is in use */
+#define NEED_ST1   0x200u         /* and has an s and t of its own */
 extern drv_t drv;
 
 /* stream.c: commands into the staging buffer and out of the port */
@@ -54,7 +56,7 @@ void tex_reset(void);
 void tex_flush(void);                                 /* palette or NCC table, if the texture uses one */
 u32  tex_level_offset(int large, int lod, int aspect, int format);
 u32  tex_mem(int small_lod, int large, int aspect, int format, u32 even_odd);
-void tex_set_ncc(const u32 *packed);
+void tex_set_ncc(int tmu, const u32 *packed);
 void lfb_reset(void);
 void lfb_push(void);
 void gutex_reset(void);

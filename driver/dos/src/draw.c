@@ -1,6 +1,6 @@
 /* State and geometry. ISA is the bottleneck, so this file spends processor time to save bytes:
  * only registers that really changed are sent, hidden and off-screen triangles are dropped here,
- * vertices carry only what the current state uses, and neighbouring triangles become fans. */
+ * vertices carry only what the current state uses, and packing sends what is new about each. */
 #include "drv.h"
 
 void stage_trim(u32 *end);
@@ -36,6 +36,12 @@ static u32 unit_uses(u32 reg) {
     return u;
 }
 
+/* Does unit 0's combine look at what unit 1 gives it? */
+static int wants_unit1(u32 tc) {
+    u32 c = tc & 0xff, a = tc >> 16 & 0xff;
+    return (c >= FN_SCALE && c <= FN_BLEND_A) || (a >= FN_SCALE && a <= FN_BLEND_A) || (c >= FN_SCALE && (tc >> 8 & 7) == FAC_OTHER_A) || (a >= FN_SCALE && (tc >> 24 & 7) == FAC_OTHER_A);
+}
+
 static void work_out_needs(void) {
     const u32 *r = drv.s.reg;
     u32 cc = r[GS_R_COLORCOMBINE], ac = r[GS_R_ALPHACOMBINE], depth = r[GS_R_DEPTH] & 15, fog = r[GS_R_FOGMODE] & 0xff;
@@ -51,7 +57,10 @@ static void work_out_needs(void) {
         || ((a & (USES_LOCAL | USES_LOCAL_A)) && al == ITERATED) || ((a & (USES_OTHER | USES_OTHER_A)) && ao == OTHER_ITERATED)
         || fog == 1 || ((r[GS_R_CHROMA] >> 24) && co == OTHER_ITERATED);
     if (col) n |= GS_V_COLOR;
-    if (tex) n |= GS_V_ST16 | GS_V_OOW;
+    if (tex) {
+        n |= GS_V_ST16 | GS_V_OOW;
+        if (settings.tmus > 1 && wants_unit1(r[GS_R_TEXCOMBINE])) n |= drv.s.hints & HINT_ST_DIFF_TMU1 ? NEED_UNIT1 | NEED_ST1 : NEED_UNIT1;
+    }
     if (depth == DEPTH_W || fog == 2) n |= GS_V_OOW;
     if (depth == DEPTH_Z) n |= GS_V_OOZ;
     drv.need = n;
@@ -92,7 +101,7 @@ u32 to_argb(u32 c) {
 }
 
 /* ------------------------------------------------------------------ vertices */
-#define MAX_VERT 6                  /* dwords: position, colour, 1/w, 1/z, s, t */
+#define MAX_VERT 8                  /* dwords: position, colour, 1/w, 1/z, s, t, and s, t for unit 1 */
 static int channel(float f) { int v = f2i(f); return v < 0 ? 0 : v > 255 ? 255 : v; }
 static int lo16(u32 v) { return (int)(s16)(v & 0xffff); }
 static int hi16(u32 v) { return (int)(s16)(v >> 16); }
@@ -118,28 +127,53 @@ static int encode(u32 *o, const GrVertex *v, u32 f) {
             if (!(s > -32700.0f && s < 32700.0f && t > -32700.0f && t < 32700.0f)) return 0;
             if (f & GS_V_OOZ) *p++ = float_bits(v->ooz);
             *p++ = ((u32)f2i(t) << 16) | ((u32)f2i(s) & 0xffffu);
+            if (f & NEED_ST1) {
+                if (drv.s.hints & HINT_W_DIFF_TMU1) { if (!(v->tmuvtx[1].oow > 1e-6f)) return 0; z = 16.0f / v->tmuvtx[1].oow; }
+                s = v->tmuvtx[1].sow * z; t = v->tmuvtx[1].tow * z;
+                if (!(s > -32700.0f && s < 32700.0f && t > -32700.0f && t < 32700.0f)) return 0;
+                *p++ = ((u32)f2i(t) << 16) | ((u32)f2i(s) & 0xffffu);
+            }
             return (int)(p - o);
         }
     }
     if (f & GS_V_OOZ) *p++ = float_bits(v->ooz);
-    if (f & GS_V_STF) { *p++ = float_bits(v->tmuvtx[0].sow); *p++ = float_bits(v->tmuvtx[0].tow); }
+    if (f & GS_V_STF) { *p++ = float_bits(v->tmuvtx[0].sow); *p++ = float_bits(v->tmuvtx[0].tow); if (f & NEED_ST1) { *p++ = float_bits(v->tmuvtx[1].sow); *p++ = float_bits(v->tmuvtx[1].tow); } }
     return (int)(p - o);
 }
 
 /* ------------------------------------------------------------------ primitives */
-/* The command at the end of the stage stays open so that more vertices can join it. */
+/* The command at the end of the stage stays open so that more vertices can join it. Lines and points are sent as they are;
+ * triangles are packed, as described in glide_stream.h, which takes about half the bytes. */
 static u32 *hdr;                    /* NULL = none open */
+static u8 *bp;                      /* where the next packed byte goes. NULL = not packed */
 static u32 oflags; static int osize, ocount;
+static u32 seen[GS_K_MAX + 1][MAX_VERT]; static int nseen;     /* the new vertices of this command: number k is seen[k + 1]. seen[0] stays zero */
+static int last0, last1, last2;                                /* its last triangle, as such numbers. -1 = none yet */
+static u8 where[1024];                                         /* a guess at a vertex's number, checked before use */
+
+static void store(u8 *p, u32 v) {
+#ifdef __WATCOMC__
+    *(u32 *)p = v;
+#else
+    p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24);
+#endif
+}
+static u32 *packed_end(void) { return hdr + 1 + ((bp - (u8 *)(hdr + 1)) + 3) / 4; }
 
 void prim_close(void) {
     if (!hdr) return;
-    hdr[0] = (u32)GS_HDR(GS_TRIS, oflags, ocount * osize);
+    if (bp) {
+        store(bp, 0);
+        hdr[0] = (u32)GS_HDR(GS_PACKED, (oflags & 0x1f) | (oflags & NEED_ST1 ? GS_K_TWO : 0), packed_end() - (hdr + 1));
+        stage_trim(packed_end());                       /* a polygon may close it half-way through */
+        bp = NULL;
+    } else hdr[0] = (u32)GS_HDR(oflags & NEED_ST1 ? GS_TRIS2 : GS_TRIS, oflags & 0xff, ocount * osize);
     hdr = NULL;
 }
 static u32 *prim_open(u32 flags, int size, int count) {
     u32 *p;
     prim_close();
-    p = cmd_begin(GS_TRIS, (int)flags, (u32)(size * count));
+    p = cmd_begin(GS_TRIS, (int)(flags & 0xff), (u32)(size * count));
     hdr = p - 1; oflags = flags; osize = size; ocount = count;
     return p;
 }
@@ -153,33 +187,107 @@ static void append(const u32 *v, int count) {
     stage_trim(hdr + 1 + ocount * osize);
 }
 
-/* Three encoded vertices, in the game's winding. */
-static void add_triangle(const u32 *v, int n, u32 flags) {
-    int i, j;
-    if (hdr && osize == n && room(3)) {
-        u32 *d = hdr + 1;
-        if (oflags == (flags | GS_P_FAN) && n > 1) {
-            for (i = 0; i < 3; i++) if (same(v + i * n, d, n) && same(v + (i + 1) % 3 * n, d + (ocount - 1) * n, n)) {
-                append(v + (i + 2) % 3 * n, 1); return; }
-        } else if (oflags == (flags | GS_P_LIST)) {
-            /* Shares an edge with the last one, the other way round? Then the two make a fan. */
-            u32 *t = d + (ocount - 3) * n;
-            if (n > 1) for (i = 0; i < 3; i++) for (j = 0; j < 3; j++)
-                if (same(v + i * n, t + j * n, n) && same(v + (i + 1) % 3 * n, t + (j + 2) % 3 * n, n)) {
-                    u32 f[4 * MAX_VERT];
-                    copy(f, t + j * n, n); copy(f + n, t + (j + 1) % 3 * n, n);
-                    copy(f + 2 * n, t + (j + 2) % 3 * n, n); copy(f + 3 * n, v + (i + 2) % 3 * n, n);
-                    if (ocount > 3) { ocount -= 3; stage_trim(t); } else { stage_trim(hdr); hdr = NULL; }
-                    copy(prim_open(flags | GS_P_FAN, n, 4), f, 4 * n);
-                    return;
-                }
-            append(v, 3); return;
+/* This runs for every corner of every triangle, and what it saves on the bus is worth only some 500 cycles a triangle on a
+ * Pentium 100. So: no calls, no copying, and count the instructions after any change (tools/compare/repack.c). */
+#define PAIR(code, v, old) { \
+    int x_ = (s16)(v) - (s16)(old), y_ = ((int)(v) >> 16) - ((int)(old) >> 16); \
+    if ((u32)(x_ + 128) < 256u && (u32)(y_ + 128) < 256u) { p[0] = (u8)x_; p[1] = (u8)y_; p += 2; code = 1; } \
+    else if ((u32)(x_ + 2048) < 4096u && (u32)(y_ + 2048) < 4096u) { store(p, (u32)(x_ & 4095) | (u32)y_ << 12); p += 3; code = 2; } \
+    else { store(p, v); p += 4; code = 3; } }
+#define LONG(code, v, old) { \
+    u32 d_ = (v) - (old); \
+    if (!d_) code = 0; \
+    else if (d_ + 0x8000u < 0x10000u) { store(p, d_); p += 2; code = 1; } \
+    else if (d_ + 0x800000u < 0x1000000u) { store(p, d_); p += 3; code = 2; } \
+    else { store(p, v); p += 4; code = 3; } }
+#define HASH(v) (((v) ^ (v) >> 7 ^ (v) >> 16) & 1023)
+
+static int find(const u32 *v) {                      /* a vertex's number, or -1 */
+    int k = where[HASH(v[0])];
+    return k < nseen && seen[k + 1][0] == v[0] && same(seen[k + 1], v, osize) ? k : -1;
+}
+
+/* Writes vertex v, which is number k or new. Returns its number. */
+static int put_vertex(const u32 *v, int k, u32 join) {
+    u8 *p = bp, *ctl = p; const u32 *old; u32 *keep, f, one, two, c;
+    if (k >= 0) { p[0] = (u8)(join << 6 | 1); p[1] = (u8)(nseen - k); bp = p + 2; return k; }
+    f = oflags; old = seen[nseen]; keep = seen[nseen + 1]; join <<= 6;
+    where[HASH(v[0])] = (u8)nseen;
+    p += f & (GS_V_COLOR | GS_V_OOZ | NEED_ST1) ? 2 : 1; two = 0;
+    PAIR(one, v[0], old[0]) keep[0] = v[0]; join |= one << 4; v++; old++; keep++;
+    if (f & GS_V_COLOR) {
+        c = *v; *keep++ = c;
+        if (c != *old) {
+            store(p, c);
+            if ((c ^ *old) >> 24) { p += 4; two = 3; } else if (!((c ^ c >> 8) & 0xffff)) { p++; two = 1; } else { p += 3; two = 2; }
         }
+        v++; old++;
     }
-    copy(prim_open(flags | GS_P_LIST, n, 3), v, 3 * n);
+    if (f & GS_V_OOW) { LONG(c, *v, *old) join |= c << 2; *keep++ = *v++; old++; }
+    if (f & GS_V_OOZ) { LONG(c, *v, *old) two |= c << 2; *keep++ = *v++; old++; }
+    if (f & GS_V_ST16) {
+        PAIR(c, *v, *old) join |= c; *keep++ = *v++; old++;
+        if (f & NEED_ST1) { PAIR(c, *v, *old) two |= c << 4; *keep = *v; }
+    } else if (f & GS_V_STF) {
+        c = f & NEED_ST1 ? 4 : 2;
+        do { store(p, *v); p += 4; *keep++ = *v++; } while (--c);
+    }
+    ctl[0] = (u8)join;
+    if (f & (GS_V_COLOR | GS_V_OOZ | NEED_ST1)) ctl[1] = (u8)two;
+    bp = p;
+    return nseen++;
+}
+
+/* Is there room for a whole triangle in the open command? If not, starts another. */
+static void packed_room(int n, u32 flags) {
+    if (hdr && bp && oflags == flags && bp - (u8 *)hdr < 370 * 4 && nseen <= GS_K_MAX - 3) return;
+    prim_close();
+    hdr = cmd_begin(GS_PACKED, 0, 0) - 1; bp = (u8 *)(hdr + 1); oflags = flags; osize = n; nseen = 0; last0 = last1 = last2 = -1;
+}
+#define SPOT(k) ((k) < 0 ? -9 : (k) == last0 ? 0 : (k) == last1 ? 1 : (k) == last2 ? 2 : -9)
+
+/* The triangle that vertex v, number k, makes with corners p and q of the last one. */
+static int join_vertex(int p, int q, const u32 *v, int k) {
+    if (p + q == 1) k = put_vertex(v, k, 1);
+    else if (p + q == 3) { k = put_vertex(v, k, 2); last0 = last1; last1 = last2; }
+    else { k = put_vertex(v, k, 3); last1 = last0; last0 = last2; }
+    return last2 = k;
+}
+
+/* Three encoded vertices. Which way round they go does not matter to the Pi. */
+static void add_triangle(const u32 *a, const u32 *b, const u32 *c, int n, u32 flags) {
+    int i, j, k, p, q, r;
+    packed_room(n, flags);
+    i = find(a); j = find(b); k = find(c);
+    p = SPOT(i); q = SPOT(j); r = SPOT(k);
+    if (p + q > 0 && p != q) join_vertex(p, q, c, k);
+    else if (q + r > 0 && q != r) join_vertex(q, r, a, i);
+    else if (r + p > 0 && r != p) join_vertex(r, p, b, j);
+    else {
+        last0 = put_vertex(a, i, 0);
+        last1 = put_vertex(b, j < 0 ? find(b) : j, 0);
+        last2 = put_vertex(c, k < 0 ? find(c) : k, 0);
+    }
+    stage_trim(packed_end());
+}
+
+static void add_fan(const u32 *v, int nv, int n, u32 flags) {
+    const u32 *e = v + 2 * n; int first, before, p, q;
+    add_triangle(v, v + n, e, n, flags);
+    if (nv == 3) return;
+    first = find(v); before = find(e);
+    for (nv -= 3; nv; nv--) {
+        e += n;
+        packed_room(n, flags);
+        p = SPOT(first); q = SPOT(before);
+        if (p + q > 0 && p != q) before = join_vertex(p, q, e, find(e));
+        else { add_triangle(v, e - n, e, n, flags); first = find(v); before = find(e); }
+    }
+    stage_trim(packed_end());
 }
 
 static u32 enc[130 * MAX_VERT];
+#define KEEP (0xffu | NEED_ST1)
 
 /* Encodes nv vertices. Returns the flags used, or 0 if the whole shape is off the screen. */
 static u32 encode_all(const GrVertex *const *v, int nv, int *size) {
@@ -216,10 +324,10 @@ static void triangle(const GrVertex *a, const GrVertex *b, const GrVertex *c) {
     v[0] = a; v[1] = b; v[2] = c;
     if (!(f = encode_all(v, 3, &n))) return;
     drv.tris_out++;
-    add_triangle(enc, n, f & 0xff);
+    add_triangle(enc, enc + n, enc + 2 * n, n, f & KEEP);
 }
 
-/* Convex polygons: one fan. */
+/* Convex polygons, as a fan. */
 static void polygon(const GrVertex *const *v, int nv) {
     float area = 0; u32 f; int i, n;
     if (nv < 3) return;
@@ -231,13 +339,7 @@ static void polygon(const GrVertex *const *v, int nv) {
     state_flush();
     if (!(f = encode_all(v, nv, &n))) return;
     drv.tris_out += (u32)nv - 2;
-    /* Larger than one command may be: two fans around the same first vertex. */
-    if (nv * n > 400) {
-        copy(prim_open((f & 0xff) | GS_P_FAN, n, nv / 2 + 1), enc, (nv / 2 + 1) * n);
-        copy(enc + (nv / 2 - 1) * n, enc, n);
-        copy(prim_open((f & 0xff) | GS_P_FAN, n, nv - nv / 2 + 1), enc + (nv / 2 - 1) * n, n);
-        copy(hdr + 1 + n, enc + nv / 2 * n, (nv - nv / 2) * n);
-    } else copy(prim_open((f & 0xff) | GS_P_FAN, n, nv), enc, nv * n);
+    add_fan(enc, nv, n, f & KEEP);
 }
 
 static const GrVertex *plist[128];
@@ -250,8 +352,8 @@ static void simple(const GrVertex *a, const GrVertex *b, u32 shape) {
     state_flush();
     v[0] = a; v[1] = b;
     if (!(f = encode_all(v, k, &n))) return;
-    f = (f & 0xff) | shape;
-    if (hdr && oflags == f && room(k)) append(enc, k);
+    f = (f & KEEP) | shape;
+    if (hdr && !bp && oflags == f && room(k)) append(enc, k);
     else copy(prim_open(f, n, k), enc, k * n);
 }
 
@@ -309,7 +411,7 @@ static u32 combine(int fn, int fac, int loc, int oth, int inv) { return (u32)(fn
 void GAPI grColorCombine(int fn, int fac, int loc, int oth, FxBool inv) { set_reg(GS_R_COLORCOMBINE, combine(fn, fac, loc, oth, inv)); }
 void GAPI grAlphaCombine(int fn, int fac, int loc, int oth, FxBool inv) { set_reg(GS_R_ALPHACOMBINE, combine(fn, fac, loc, oth, inv)); }
 void GAPI grTexCombine(int tmu, int fn, int fac, int afn, int afac, FxBool inv, FxBool ainv) {
-    if (tmu == 0) set_reg(GS_R_TEXCOMBINE, (u32)(fn & 0xff) | (u32)(fac & 15) << 8 | (u32)!!inv << 12 | (u32)(afn & 0xff) << 16 | (u32)(afac & 15) << 24 | (u32)!!ainv << 28);
+    if (tmu == 0 || (tmu == 1 && settings.tmus > 1)) set_reg(tmu ? GS_R_TEXCOMBINE1 : GS_R_TEXCOMBINE, (u32)(fn & 0xff) | (u32)(fac & 15) << 8 | (u32)!!inv << 12 | (u32)(afn & 0xff) << 16 | (u32)(afac & 15) << 24 | (u32)!!ainv << 28);
 }
 void GAPI grConstantColorValue(u32 c) { set_reg(GS_R_CONSTCOLOR, to_argb(c)); }
 void GAPI grConstantColorValue4(float a, float r, float g, float b) { (void)a; drv.s.delta0[0] = r; drv.s.delta0[1] = g; drv.s.delta0[2] = b; }
@@ -330,7 +432,7 @@ void GAPI grChromakeyValue(u32 c) { field(GS_R_CHROMA, 0, 0xffffff, to_argb(c));
 void GAPI grFogMode(int m) { set_reg(GS_R_FOGMODE, (u32)m & 0x3ff); }
 void GAPI grFogColorValue(u32 c) { set_reg(GS_R_FOGCOLOR, to_argb(c) & 0xffffff); }
 void GAPI grDitherMode(int m) { (void)m; }
-void GAPI grHints(u32 type, u32 mask) { if (type == 0) drv.s.hints = (int)mask; }
+void GAPI grHints(u32 type, u32 mask) { if (type == 0 && drv.s.hints != (int)mask) { drv.s.hints = (int)mask; drv.dirty |= 1u << GS_R_TEXCOMBINE; } }
 void GAPI grClipWindow(u32 x0, u32 y0, u32 x1, u32 y1) {
     if (x1 > (u32)drv.w) x1 = (u32)drv.w;
     if (y1 > (u32)drv.h) y1 = (u32)drv.h;

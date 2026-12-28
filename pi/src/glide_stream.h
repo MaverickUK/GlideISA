@@ -23,11 +23,11 @@
 #define GS_STATE    0x04
 /* TRIS: flags = GS_V_* attributes | GS_P_* shape, payload = whole vertices. */
 #define GS_TRIS     0x05
-/* TEXMEM: byte address (multiple of 4), then the data. */
+/* TEXMEM: byte address (multiple of 4), then the data. Unit 1's memory follows unit 0's. */
 #define GS_TEXMEM   0x06
-/* PALETTE: 256 dwords, 0x00RRGGBB. */
+/* PALETTE: 256 dwords, 0x00RRGGBB. Flags: which texture unit (0 or 1). */
 #define GS_PALETTE  0x07
-/* NCC: the 12 packed_data dwords of a GuNccTable. */
+/* NCC: the 12 packed_data dwords of a GuNccTable. Flags: which texture unit. */
 #define GS_NCC      0x08
 /* FOGTABLE: 64 bytes in 16 dwords, entry 0 in the lowest byte. */
 #define GS_FOGTABLE 0x09
@@ -41,6 +41,26 @@
 /* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the
  * target goes back to 0, or when the stream pauses (renderer 0.3 and later). */
 #define GS_TARGET   0x0C
+/* TRIS2: like TRIS, and each vertex has a second s and t after the first, in the same form, for texture unit 1.
+ * With plain TRIS both units use the same s and t (renderer 0.4 and later). */
+#define GS_TRIS2    0x0D
+
+/* PACKED: triangles in as few bytes as possible. Flags = GS_V_* attributes | GS_K_TWO. Payload = bytes, lowest first, zeros at the end.
+ * Every command starts afresh, with no triangle and no vertices. For each vertex:
+ *   byte 1, bits 7-6: 0 = one of the three that start a triangle. 1 to 3 = makes a triangle with edge 0-1, 1-2 or 2-0 of the last one,
+ *                     and the new corners 0, 1, 2 are the start of that edge, its end, and this vertex.
+ *           bits 5-4: 0 = seen before: byte 1 is 1 in its low bits and byte 2 says how many new vertices back (1 = the last new one).
+ *                     1 to 3 = new, and how x, y are sent: a "pair", below.
+ *           bits 3-2: 1/w, a "long". bits 1-0: s, t as a pair (0 when there is none or it is GS_V_STF).
+ *   byte 2, only with GS_V_COLOR, GS_V_OOZ or GS_K_TWO. bits 1-0: colour: 0 = as before, 1 = grey, one byte, 2 = B, G, R, 3 = all four.
+ *           bits 3-2: 1/z, a long. bits 5-4: the second s, t, a pair.
+ *   then x y, colour, 1/w, 1/z, s t, second s t. Each is sent as the difference from the last new vertex (all zeros at first).
+ *   pair: 1 = two signed bytes, 2 = two signed 12-bit numbers, 3 = the whole dword itself.
+ *   long: 0 = no change, 1 = signed 16 bits, 2 = signed 24 bits, 3 = the whole dword itself. The bits of a float count as an integer.
+ *   With GS_V_STF s, t are always whole. At most 250 new vertices. Decoded vertices are exactly those of TRIS. */
+#define GS_PACKED   0x0E
+#define GS_K_TWO    0x20   /* a second s, t for unit 1, as in TRIS2 */
+#define GS_K_MAX    250
 
 /* Vertex attributes, sent in this order. x and y always come first, in one dword. */
 #define GS_V_COLOR  0x01   /* ARGB */
@@ -74,9 +94,15 @@
 #define GS_R_TEXADDR     13  /* byte address of the largest level */
 #define GS_R_TEXFORMAT   14  /* format | small LOD << 8 | large LOD << 12 | aspect << 16 (Glide 2.x values) */
 #define GS_R_TEXMODE     15  /* min filter | mag filter << 1 | s clamp << 2 | t clamp << 3 | mipmap << 4 | LOD bias in quarters (signed) << 16 */
-#define GS_REGS          16
+/* Texture unit 1. Its result is "other" in unit 0's combine, which decides whether it is used at all (renderer 0.4 and later). */
+#define GS_R_TEXCOMBINE1 16
+#define GS_R_TEXADDR1    17  /* counted from the start of unit 0's memory */
+#define GS_R_TEXFORMAT1  18
+#define GS_R_TEXMODE1    19
+#define GS_REGS          20
 
 #define GS_TEXMEM_SIZE (4ul << 20)              /* one texture unit, 4 MB */
+#define GS_TEXMEM_TOTAL (2 * GS_TEXMEM_SIZE)
 #define GS_MAX_VERTS   21845u
 /* Texture levels are packed largest first, each padded to 4 bytes. */
 #endif

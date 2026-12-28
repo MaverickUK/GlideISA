@@ -10,7 +10,7 @@
 render_stats_t rstats;
 
 // ---------------------------------------------------------------- state
-typedef struct { float x, y, z; uint8_t c[4]; float s, t, oow; } vert_t;
+typedef struct { float x, y, z; uint8_t c[4]; float s, t, oow, s1, t1; } vert_t;
 #define BATCH_MAX 30000
 #define MAX_SIZE  1024
 
@@ -33,20 +33,20 @@ static inline float clampf(float v, float a, float b) { return v >= a ? (v <= b 
 
 // ---------------------------------------------------------------- shaders
 typedef struct {
-    bool used; uint32_t key[4];
-    GLuint prog; GLint u_size, u_const, u_fog, u_key, u_aref, u_bias;
+    bool used, unit1; uint32_t key[5];
+    GLuint prog; GLint u_size, u_const, u_fog, u_key, u_aref, u_bias, u_bias1;
 } shader_t;
 #define SHADERS 256
 static shader_t shaders[SHADERS];
 static GLuint blit_prog; static GLint blit_gamma;
-enum { A_POS, A_COL, A_TEX };
+enum { A_POS, A_COL, A_TEX, A_TEX1 };
 
 static const char vs_main[] =
-    "attribute vec3 a_pos; attribute vec4 a_col; attribute vec3 a_tex;\n"
-    "uniform vec2 u_size; varying vec4 v_col; varying highp vec3 v_tex;\n"
+    "attribute vec3 a_pos; attribute vec4 a_col; attribute vec3 a_tex; attribute vec2 a_tex1;\n"
+    "uniform vec2 u_size; varying vec4 v_col; varying highp vec3 v_tex; varying highp vec2 v_tex1;\n"
     // Row 0 of the frame buffer is the top line. w stays 1, so everything is interpolated
     // linearly on screen and the shader divides by 1/w, which is how the Voodoo works.
-    "void main() { gl_Position = vec4(a_pos.xy * u_size - 1.0, a_pos.z * 2.0 - 1.0, 1.0); v_col = a_col; v_tex = a_tex; }\n";
+    "void main() { gl_Position = vec4(a_pos.xy * u_size - 1.0, a_pos.z * 2.0 - 1.0, 1.0); v_col = a_col; v_tex = a_tex; v_tex1 = a_tex1; }\n";
 static const char vs_blit[] =
     "attribute vec3 a_pos; attribute vec3 a_tex; varying highp vec2 v_uv;\n"
     "void main() { gl_Position = vec4(a_pos, 1.0); v_uv = a_tex.xy; }\n";
@@ -63,7 +63,7 @@ static GLuint compile(GLenum type, const char *src) {
 static GLuint link_prog(const char *vs, const char *fs) {
     GLuint p = glCreateProgram(), v = compile(GL_VERTEX_SHADER, vs), f = compile(GL_FRAGMENT_SHADER, fs); GLint ok;
     glAttachShader(p, v); glAttachShader(p, f);
-    glBindAttribLocation(p, A_POS, "a_pos"); glBindAttribLocation(p, A_COL, "a_col"); glBindAttribLocation(p, A_TEX, "a_tex");
+    glBindAttribLocation(p, A_POS, "a_pos"); glBindAttribLocation(p, A_COL, "a_col"); glBindAttribLocation(p, A_TEX, "a_tex"); glBindAttribLocation(p, A_TEX1, "a_tex1");
     glLinkProgram(p); glGetProgramiv(p, GL_LINK_STATUS, &ok);
     if (!ok) { char log[1024]; glGetProgramInfoLog(p, sizeof log, NULL, log); fprintf(stderr, "link: %s\n", log); }
     glDeleteShader(v); glDeleteShader(f);
@@ -106,11 +106,15 @@ static void combine(char *out, size_t n, const char *type, uint32_t func, uint32
     snprintf(out, n, invert ? "%s(1.0) - %s" : "%.0s%s", type, body);
 }
 
+// Does unit 0's combine look at "other", which is what unit 1 gives it?
+static bool uses_other(uint32_t func, uint32_t factor) { return (func >= 3 && func <= 8) || (func >= 3 && (factor & 7) == 2); }
+static bool unit1_on(void) { return uses_other(R(GS_R_TEXCOMBINE, 0, 5), R(GS_R_TEXCOMBINE, 8, 4)) || uses_other(R(GS_R_TEXCOMBINE, 16, 5), R(GS_R_TEXCOMBINE, 24, 4)); }
+
 static shader_t *get_shader(void) {
-    uint32_t atest = R(GS_R_ALPHATEST, 0, 3), key[4] = {
+    uint32_t atest = R(GS_R_ALPHATEST, 0, 3), key[5] = {
         reg[GS_R_COLORCOMBINE] & 0x1fffff, reg[GS_R_ALPHACOMBINE] & 0x1fffff, reg[GS_R_TEXCOMBINE] & 0x1fffffff,
-        atest | (reg[GS_R_FOGMODE] & 0x3ff) << 4 | R(GS_R_CHROMA, 24, 1) << 16 };
-    uint32_t h = (key[0] * 31 + key[1]) * 31 + key[2] * 17 + key[3]; h ^= h >> 13;
+        atest | (reg[GS_R_FOGMODE] & 0x3ff) << 4 | R(GS_R_CHROMA, 24, 1) << 16, unit1_on() ? 0x80000000u | (reg[GS_R_TEXCOMBINE1] & 0x1fffffff) : 0 };
+    uint32_t h = (key[0] * 31 + key[1]) * 31 + key[2] * 17 + key[3] + key[4] * 101; h ^= h >> 13;
     shader_t *sh = NULL;
     for (int i = 0; i < SHADERS; i++) {
         shader_t *c = &shaders[(h + i) % SHADERS];
@@ -128,18 +132,25 @@ static shader_t *get_shader(void) {
     static const char *oth1[4] = { "v_col.a", "tc.a", "u_const.a", "u_const.a" };
     uint32_t cc = key[0], ac = key[1], tcb = key[2];
     const char *la = loc1[ac >> 12 & 3], *oa = oth1[ac >> 16 & 3], *other = oth3[cc >> 16 & 3];
-    char trgb[900], ta[900], crgb[900], ca[900], src[6000];
-    combine(trgb, sizeof trgb, "vec3", tcb & 0x1f, tcb >> 8 & 15, tcb >> 12 & 1, "texel.rgb", "texel.a", "0.0", "0.0", "0.0", "0.0");
-    combine(ta, sizeof ta, "float", tcb >> 16 & 0x1f, tcb >> 24 & 15, tcb >> 28 & 1, "texel.a", "texel.a", "0.0", "0.0", "0.0", "0.0");
+    char trgb[900], ta[900], crgb[900], ca[900], urgb[900], ua[900], src[8000];
+    uint32_t tc1 = key[4]; bool two = tc1 != 0;
+    combine(urgb, sizeof urgb, "vec3", tc1 & 0x1f, tc1 >> 8 & 15, tc1 >> 12 & 1, "texel1.rgb", "texel1.a", "0.0", "0.0", "0.0", "0.0");
+    combine(ua, sizeof ua, "float", tc1 >> 16 & 0x1f, tc1 >> 24 & 15, tc1 >> 28 & 1, "texel1.a", "texel1.a", "0.0", "0.0", "0.0", "0.0");
+    const char *o3 = two ? "t1.rgb" : "0.0", *o1 = two ? "t1.a" : "0.0";
+    combine(trgb, sizeof trgb, "vec3", tcb & 0x1f, tcb >> 8 & 15, tcb >> 12 & 1, "texel.rgb", "texel.a", o3, o1, "0.0", "0.0");
+    combine(ta, sizeof ta, "float", tcb >> 16 & 0x1f, tcb >> 24 & 15, tcb >> 28 & 1, "texel.a", "texel.a", o1, o1, "0.0", "0.0");
     combine(crgb, sizeof crgb, "vec3", cc & 0x1f, cc >> 8 & 15, cc >> 20 & 1, loc3[cc >> 12 & 3], la, other, oa, "tc.a", "tc.rgb");
     combine(ca, sizeof ca, "float", ac & 0x1f, ac >> 8 & 15, ac >> 20 & 1, la, la, oa, oa, "tc.a", "tc.a");
     bool chroma = key[3] >> 16 & 1;
     bool tex = strstr(crgb, "tc.") || strstr(ca, "tc.") || (chroma && strstr(other, "tc."));
     uint32_t fog = key[3] >> 4 & 0x3ff;
     int n = snprintf(src, sizeof src,
-        "precision highp float; varying vec4 v_col; varying highp vec3 v_tex;\n"
-        "uniform sampler2D u_tex, u_fogtab; uniform vec4 u_const; uniform vec3 u_fog, u_key; uniform float u_aref, u_bias;\n"
+        "precision highp float; varying vec4 v_col; varying highp vec3 v_tex; varying highp vec2 v_tex1;\n"
+        "uniform sampler2D u_tex, u_tex1, u_fogtab; uniform vec4 u_const; uniform vec3 u_fog, u_key; uniform float u_aref, u_bias, u_bias1;\n"
         "void main() {\n");
+    two = two && tex; sh->unit1 = two;
+    if (two) n += snprintf(src + n, sizeof src - n,
+        " vec4 texel1 = texture2D(u_tex1, v_tex1 / v_tex.z, u_bias1);\n vec4 t1 = vec4(%s, %s);\n", urgb, ua);
     if (tex) n += snprintf(src + n, sizeof src - n,
         " vec4 texel = texture2D(u_tex, v_tex.xy / v_tex.z, u_bias);\n vec4 tc = vec4(%s, %s);\n", trgb, ta);
     if (chroma) n += snprintf(src + n, sizeof src - n, " vec3 kd = abs(%s - u_key); if (max(kd.r, max(kd.g, kd.b)) < 0.002) discard;\n", other);
@@ -165,6 +176,8 @@ static shader_t *get_shader(void) {
     glUseProgram(sh->prog);
     glUniform1i(glGetUniformLocation(sh->prog, "u_tex"), 0);
     glUniform1i(glGetUniformLocation(sh->prog, "u_fogtab"), 1);
+    glUniform1i(glGetUniformLocation(sh->prog, "u_tex1"), 2);
+    sh->u_bias1 = glGetUniformLocation(sh->prog, "u_bias1");
     sh->u_size = glGetUniformLocation(sh->prog, "u_size"); sh->u_const = glGetUniformLocation(sh->prog, "u_const");
     sh->u_fog = glGetUniformLocation(sh->prog, "u_fog"); sh->u_key = glGetUniformLocation(sh->prog, "u_key");
     sh->u_aref = glGetUniformLocation(sh->prog, "u_aref"); sh->u_bias = glGetUniformLocation(sh->prog, "u_bias");
@@ -178,10 +191,11 @@ static shader_t *get_shader(void) {
 #define TEXTURES 1024
 #define TEX_BUDGET (48u << 20)
 typedef struct { bool used; uint32_t addr, fmt, checked, last, bytes; uint64_t stamp; GLuint id; bool mips; uint32_t mode; } tex_t;
-static uint8_t texmem[GS_TEXMEM_SIZE];
-static uint32_t page_stamp[GS_TEXMEM_SIZE / PAGE], mem_stamp = 1, pal_stamp = 1, frame_no;
+static uint8_t texmem[GS_TEXMEM_TOTAL];
+static uint32_t page_stamp[GS_TEXMEM_TOTAL / PAGE], mem_stamp = 1, pal_stamp = 1, frame_no;
 static tex_t texs[TEXTURES];
-static uint32_t tex_bytes, palette[256], ncc[12];
+static uint32_t tex_bytes, palettes[2][256], nccs[2][12];
+static const uint32_t *palette = palettes[0], *ncc = nccs[0];   // those of the unit being bound
 
 static void tex_dims(uint32_t fmt, uint32_t lod, int *w, int *h) {
     int size = 256 >> lod, aspect = fmt >> 16 & 7;
@@ -269,14 +283,15 @@ static void tex_upload(tex_t *t, uint32_t small, uint32_t large, bool mips) {
     rstats.tex_uploads++;
 }
 
-static void bind_texture(void) {
-    uint32_t addr = reg[GS_R_TEXADDR] & ~3u, fmt = reg[GS_R_TEXFORMAT] & 0x7ff0f, mode = reg[GS_R_TEXMODE];
-    uint32_t small = R(GS_R_TEXFORMAT, 8, 4), large = R(GS_R_TEXFORMAT, 12, 4);
-    glActiveTexture(GL_TEXTURE0);
-    if (small > 8 || large > small || (fmt >> 16 & 7) > 6 || addr >= GS_TEXMEM_SIZE || addr + tex_size(fmt, small, large) > GS_TEXMEM_SIZE) {
+static void bind_texture(int unit) {
+    const uint32_t *q = &reg[unit ? GS_R_TEXADDR1 : GS_R_TEXADDR];
+    uint32_t addr = q[0] & ~3u, fmt = q[1] & 0x7ff0f, mode = q[2], small = q[1] >> 8 & 15, large = q[1] >> 12 & 15;
+    palette = palettes[unit]; ncc = nccs[unit];
+    glActiveTexture(unit ? GL_TEXTURE2 : GL_TEXTURE0);
+    if (small > 8 || large > small || (fmt >> 16 & 7) > 6 || addr >= GS_TEXMEM_TOTAL || addr + tex_size(fmt, small, large) > GS_TEXMEM_TOTAL) {
         glBindTexture(GL_TEXTURE_2D, white_tex); return;
     }
-    fmt |= small << 8 | large << 12;
+    fmt |= small << 8 | large << 12 | (uint32_t)unit << 24;
     bool mips = (mode >> 4 & 3) != 0 && small > large;
     uint32_t end = addr + tex_size(fmt, small, large);
     tex_t *t = NULL, *lru = NULL;
@@ -349,6 +364,7 @@ static void pointers(const vert_t *v) {
     glVertexAttribPointer(A_POS, 3, GL_FLOAT, GL_FALSE, sizeof *v, &v->x);
     glVertexAttribPointer(A_COL, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof *v, v->c);
     glVertexAttribPointer(A_TEX, 3, GL_FLOAT, GL_FALSE, sizeof *v, &v->s);
+    glVertexAttribPointer(A_TEX1, 2, GL_FLOAT, GL_FALSE, sizeof *v, &v->s1);
 }
 
 static void draw_batch(void);
@@ -375,7 +391,8 @@ static void draw_batch(void) {
     glUniform1f(sh->u_aref, R(GS_R_ALPHATEST, 8, 8));
     // The Voodoo goes to the next smaller level only once it is a whole level away. GL goes half-way.
     glUniform1f(sh->u_bias, s16(reg[GS_R_TEXMODE] >> 16) / 4.0f - 0.49f);
-    bind_texture();
+    if (sh->unit1) { glUniform1f(sh->u_bias1, s16(reg[GS_R_TEXMODE1] >> 16) / 4.0f - 0.49f); bind_texture(1); }
+    bind_texture(0);
     apply_clip(); apply_masks();
     uint32_t mode = R(GS_R_DEPTH, 0, 4);
     if (mode) { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_NEVER + R(GS_R_DEPTH, 4, 3)); } else glDisable(GL_DEPTH_TEST);
@@ -404,7 +421,7 @@ static void clear_buf(uint32_t argb, uint32_t depth) {
 
 // A plain textured quad: LFB writes (gamma 1) and showing the finished frame.
 static void quad(GLuint tex, float x0, float y0, float x1, float y1, float v0, float v1, bool smooth, float gamma, bool holes) {
-    vert_t q[4] = { { x0, y0, 0, {0}, 0, v0, 1 }, { x1, y0, 0, {0}, 1, v0, 1 }, { x0, y1, 0, {0}, 0, v1, 1 }, { x1, y1, 0, {0}, 1, v1, 1 } };
+    vert_t q[4] = { { x0, y0, 0, {0}, 0, v0, 1, 0, 0 }, { x1, y0, 0, {0}, 1, v0, 1, 0, 0 }, { x0, y1, 0, {0}, 0, v1, 1, 0, 0 }, { x1, y1, 0, {0}, 1, v1, 1, 0, 0 } };
     glUseProgram(blit_prog); glUniform2f(blit_gamma, 1.0f / gamma, holes ? 0.5f : -1.0f);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
@@ -463,15 +480,22 @@ static void add_tri(const vert_t *a, const vert_t *b, const vert_t *c, bool flip
     batch[nbatch++] = *a; batch[nbatch++] = *b; batch[nbatch++] = *c;
 }
 
-static void draw(uint32_t flags, const uint32_t *p, uint32_t len) {
+static void scales(uint32_t fmt, float *su, float *sv) {  // Glide counts 0-256 along the longer side
+    int aspect = fmt >> 16 & 7;
+    *su = *sv = 1 / 256.0f;
+    if (aspect < 3) *sv *= (float)(1 << (3 - aspect));
+    if (aspect > 3) *su *= (float)(1 << (aspect - 3));
+}
+
+static void draw(uint32_t flags, const uint32_t *p, uint32_t len, bool two) {
     static vert_t v[65536];
     uint32_t size = 1 + !!(flags & GS_V_COLOR) + !!(flags & GS_V_OOW) + !!(flags & GS_V_OOZ) + !!(flags & GS_V_ST16) + (flags & GS_V_STF ? 2 : 0);
+    if (two) size += !!(flags & GS_V_ST16) + (flags & GS_V_STF ? 2 : 0);
     if (len % size || (flags & 0xe0) > GS_P_POINTS) { rstats.bad++; return; }
-    int n = (int)(len / size), aspect = R(GS_R_TEXFORMAT, 16, 3);
+    int n = (int)(len / size);
     uint32_t dmode = R(GS_R_DEPTH, 0, 4); int bias = s16(reg[GS_R_DEPTH] >> 16);
-    float su = 1 / 256.0f, sv = 1 / 256.0f;    // Glide counts 0-256 along the longer side
-    if (aspect < 3) sv *= (float)(1 << (3 - aspect));
-    if (aspect > 3) su *= (float)(1 << (aspect - 3));
+    float su, sv, su1, sv1;
+    scales(reg[GS_R_TEXFORMAT], &su, &sv); scales(reg[GS_R_TEXFORMAT1], &su1, &sv1);
     float wscale = bias > -4096 ? 1.0f / (1.0f + bias / 4096.0f) : 1.0f, fixed = depth_value((uint16_t)bias);
     bool lower = R(GS_R_MISC, 6, 1);
     for (int i = 0; i < n; i++) {
@@ -486,6 +510,9 @@ static void draw(uint32_t flags, const uint32_t *p, uint32_t len) {
         if (flags & GS_V_ST16) { s = s16(*p) / 16.0f * o->oow; t = s16(*p >> 16) / 16.0f * o->oow; p++; }
         if (flags & GS_V_STF) { s = f32(p[0]); t = f32(p[1]); p += 2; }
         o->s = s * su; o->t = t * sv;
+        if (two && flags & GS_V_ST16) { s = s16(*p) / 16.0f * o->oow; t = s16(*p >> 16) / 16.0f * o->oow; p++; }
+        if (two && flags & GS_V_STF) { s = f32(p[0]); t = f32(p[1]); p += 2; }
+        o->s1 = s * su1; o->t1 = t * sv1;
         o->c[0] = c >> 16; o->c[1] = c >> 8; o->c[2] = c; o->c[3] = c >> 24;
         o->z = dmode == 1 ? (ooz + bias) / 65535.0f : dmode == 2 ? 1.0f - o->oow * wscale : dmode ? fixed : 0;
         o->z = clampf(o->z, 0, 1);
@@ -504,6 +531,70 @@ static void draw(uint32_t flags, const uint32_t *p, uint32_t len) {
             for (int k = 0; k < step; k++) { batch[nbatch] = v[i + k]; batch[nbatch].x += 0.5f; batch[nbatch++].y += 0.5f; }
         }
     } }
+}
+
+// Unpacks to a plain list of triangles, in the form draw() takes. False if the bytes make no sense.
+typedef struct { const uint8_t *p, *end; } bytes_t;
+static uint32_t take(bytes_t *b, int n) {           // n bytes, lowest first. Past the end: zeros, and p goes past the end
+    uint32_t v = 0;
+    if (b->end - b->p >= n) for (int i = 0; i < n; i++) v |= (uint32_t)b->p[i] << (8 * i);
+    b->p += n; return v;
+}
+static uint32_t get_pair(bytes_t *b, int code, uint32_t old) {
+    if (code == 3) return take(b, 4);
+    if (!code) return old;
+    uint32_t v = take(b, code + 1); int bits = code == 1 ? 8 : 12, sh = 32 - bits;
+    int x = (int32_t)(v << sh) >> sh, y = (int32_t)(v >> bits << sh) >> sh;
+    return ((old + (uint32_t)x) & 0xffff) | ((old >> 16) + (uint32_t)y) << 16;
+}
+static uint32_t get_long(bytes_t *b, int code, uint32_t old) {
+    if (code == 3) return take(b, 4);
+    if (!code) return old;
+    int sh = code == 1 ? 16 : 8;
+    return old + (uint32_t)((int32_t)(take(b, code + 1) << sh) >> sh);
+}
+static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
+    enum { MOST = 9, OUT = 3 * 1024 };
+    static uint32_t seen[GS_K_MAX + 1][MOST], out[OUT * MOST];
+    uint32_t tri[3][MOST], f = flags & 31; bool two = flags & GS_K_TWO; int nseen = 0, corners = 0, nout = 0;
+    if (flags & 0xc0 || ((f & GS_V_ST16) && (f & GS_V_STF))) return false;
+    int st = f & GS_V_STF ? two ? 4 : 2 : f & GS_V_ST16 ? two ? 2 : 1 : 0, size = 1 + !!(f & GS_V_COLOR) + !!(f & GS_V_OOW) + !!(f & GS_V_OOZ) + st;
+    size_t bytes = (size_t)size * 4;
+    bytes_t b = { (const uint8_t *)d, (const uint8_t *)(d + len) };
+    memset(seen[0], 0, sizeof seen[0]);              // seen[n] is new vertex n - 1; seen[0] is what the first one is compared with
+    while (b.p < b.end && *b.p) {
+        uint32_t one = take(&b, 1), join = one >> 6, v[MOST];
+        if (join && corners != 3) return false;
+        if (!(one >> 4 & 3)) {
+            int back = (int)take(&b, 1);
+            if (!back || back > nseen) return false;
+            memcpy(v, seen[nseen + 1 - back], bytes);
+        } else {
+            uint32_t c = f & (GS_V_COLOR | GS_V_OOZ) || two ? take(&b, 1) : 0; const uint32_t *old = seen[nseen]; int o = 1;
+            if (nseen == GS_K_MAX) return false;
+            v[0] = get_pair(&b, one >> 4 & 3, old[0]);
+            if (f & GS_V_COLOR) {
+                int k = c & 3; v[1] = old[1]; o++;
+                if (k == 1) v[1] = (old[1] & 0xff000000) | take(&b, 1) * 0x010101u; else if (k == 2) v[1] = (old[1] & 0xff000000) | take(&b, 3); else if (k == 3) v[1] = take(&b, 4);
+            }
+            if (f & GS_V_OOW) { v[o] = get_long(&b, one >> 2 & 3, old[o]); o++; }
+            if (f & GS_V_OOZ) { v[o] = get_long(&b, c >> 2 & 3, old[o]); o++; }
+            if (f & GS_V_ST16) { v[o] = get_pair(&b, one & 3, old[o]); o++; if (two) { v[o] = get_pair(&b, c >> 4 & 3, old[o]); o++; } }
+            else while (o < size) v[o++] = take(&b, 4);
+            memcpy(seen[++nseen], v, bytes);
+        }
+        if (b.p > b.end) return false;
+        if (join) {
+            if (join == 2) { memcpy(tri[0], tri[1], bytes); memcpy(tri[1], tri[2], bytes); }
+            if (join == 3) { memcpy(tri[1], tri[0], bytes); memcpy(tri[0], tri[2], bytes); }
+            memcpy(tri[2], v, bytes);
+        } else { if (corners == 3) corners = 0; memcpy(tri[corners++], v, bytes); }
+        if (corners < 3) continue;
+        for (int i = 0; i < 3; i++) memcpy(out + (nout + i) * size, tri[i], bytes);
+        if ((nout += 3) == OUT) { draw(f, out, (uint32_t)(nout * size), two); nout = 0; }
+    }
+    if (nout) draw(f, out, (uint32_t)(nout * size), two);
+    return corners == 0 || corners == 3;
 }
 
 // ---------------------------------------------------------------- set-up and decoding
@@ -544,7 +635,7 @@ static void hello(int w, int h) {
     reg[GS_R_BLEND] = 0x0404; reg[GS_R_ALPHATEST] = 7; reg[GS_R_DEPTH] = 7 << 4;
     reg[GS_R_CLIPMAX] = (uint32_t)w | (uint32_t)h << 16;
     reg[GS_R_CONSTCOLOR] = 0xffffffff; reg[GS_R_MISC] = 1 << 4;
-    reg[GS_R_TEXFORMAT] = 0xa | 3 << 16;
+    reg[GS_R_TEXFORMAT] = reg[GS_R_TEXFORMAT1] = 0xa | 3 << 16;
     gamma_ = 1; nbatch = 0;
     memset(texmem, 0, sizeof texmem);
     for (int i = 0; i < TEXTURES; i++) if (texs[i].used) tex_free(&texs[i]);
@@ -585,19 +676,21 @@ static void command(uint32_t hdr, const uint32_t *p) {
         if (flags + len > GS_REGS) { rstats.bad++; return; }
         if (memcmp(&reg[flags], p, len * 4)) { flush(); memcpy(&reg[flags], p, len * 4); }
         break;
-    case GS_TRIS: draw(flags, p, len); front_drawn |= to_front; break;
+    case GS_TRIS: case GS_TRIS2: draw(flags, p, len, op == GS_TRIS2); front_drawn |= to_front; break;
+    case GS_PACKED: if (!draw_packed(flags, p, len)) rstats.bad++;
+        front_drawn |= to_front; break;
     case GS_TEXMEM: {
         if (!len) { rstats.bad++; return; }
         uint32_t a = p[0], n = (len - 1) * 4;
-        if (a & 3 || a > GS_TEXMEM_SIZE || n > GS_TEXMEM_SIZE - a) { rstats.bad++; return; }
+        if (a & 3 || a > GS_TEXMEM_TOTAL || n > GS_TEXMEM_TOTAL - a) { rstats.bad++; return; }
         if (!n) return;
         flush();
         memcpy(texmem + a, p + 1, n);
         mem_stamp++;
         for (uint32_t i = a / PAGE; i <= (a + n - 1) / PAGE; i++) page_stamp[i] = mem_stamp;
         break; }
-    case GS_PALETTE: if (memcmp(palette, p, sizeof palette)) { flush(); memcpy(palette, p, sizeof palette); pal_stamp++; } break;
-    case GS_NCC: if (memcmp(ncc, p, sizeof ncc)) { flush(); memcpy(ncc, p, sizeof ncc); pal_stamp++; } break;
+    case GS_PALETTE: if (memcmp(palettes[flags & 1], p, sizeof palettes[0])) { flush(); memcpy(palettes[flags & 1], p, sizeof palettes[0]); pal_stamp++; } break;
+    case GS_NCC: if (memcmp(nccs[flags & 1], p, sizeof nccs[0])) { flush(); memcpy(nccs[flags & 1], p, sizeof nccs[0]); pal_stamp++; } break;
     case GS_FOGTABLE:
         flush(); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, fog_tex);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, 64, 1, 0, GL_ALPHA, GL_UNSIGNED_BYTE, p);
@@ -659,7 +752,7 @@ bool render_init(int ow, int oh, unsigned ofbo, present_fn present) {
     glActiveTexture(GL_TEXTURE1); fog_tex = new_tex(64, 1, GL_ALPHA, nofog, GL_LINEAR);
     glActiveTexture(GL_TEXTURE0); white_tex = new_tex(1, 1, GL_RGBA, &white, GL_NEAREST);
     lfb_tex = new_tex(0, 0, GL_RGBA, NULL, GL_NEAREST);
-    glEnableVertexAttribArray(A_POS); glEnableVertexAttribArray(A_COL); glEnableVertexAttribArray(A_TEX);
+    glEnableVertexAttribArray(A_POS); glEnableVertexAttribArray(A_COL); glEnableVertexAttribArray(A_TEX); glEnableVertexAttribArray(A_TEX1);
     glDisable(GL_CULL_FACE); glDisable(GL_DITHER);
     return glGetError() == GL_NO_ERROR;
 }

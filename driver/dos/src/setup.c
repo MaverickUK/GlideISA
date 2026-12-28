@@ -3,7 +3,7 @@
 #include "regs.h"
 #include "ports.h"
 
-settings_t settings = { 0, 0, 0, 20, 0.0f };
+settings_t settings = { 0, 0, 0, 20, 0.0f, 2 };
 static int base;
 
 u32  hw_in(int reg) { return inw_(base + reg); }
@@ -37,6 +37,8 @@ static void read_settings(void) {
     if ((p = value(t, "BOARD")) != 0) settings.rush = up(*p) == 'R';
     if ((p = value(t, "LOG")) != 0) settings.log = (int)number(p, 10);
     if ((p = value(t, "WAIT")) != 0) settings.wait = (int)number(p, 10);
+    if ((p = value(t, "TMUS")) != 0) settings.tmus = number(p, 10) == 1 ? 1 : 2;
+    if (settings.rush) settings.tmus = 1;
     if ((p = value(t, "GAMMA")) != 0) {
         settings.gamma = (float)number(p, 10);
         while (*p >= '0' && *p <= '9') p++;

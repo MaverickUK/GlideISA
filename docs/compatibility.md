@@ -1,11 +1,11 @@
 # What has been run
 
 Everything here ran with the real driver files, on DOS (DOSBox 0.74-3) or on Windows (Wine 9 set to act as Windows 98), with a **virtual card**.
-Nothing has run on real hardware yet. 28 December 2026, driver and renderer 0.3.
+Nothing has run on real hardware yet. 28 December 2026, driver and renderer 0.4.
 
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|
-| 3dfx's own test programs, from the [Glide source](https://github.com/sezero/glide) | 33 of 35 | all 35 | 23 of 33 match; the other 10 are explained below |
+| 3dfx's own test programs, from the [Glide source](https://github.com/sezero/glide) | 33 of 35 | all 35 | 22 of 33 match; the other 11 are explained below |
 | [Random triangle and texture stress tests](https://github.com/dsheffie/voodoo-capture) | yes | yes | yes: 0 to 4% of pixels, at mipmap edges. One frame uses a clip window, and outside it Glidulator shows other leftovers, as it keeps one picture where a Voodoo keeps two |
 | [Triangle, cube, textured cube, texture viewer](https://github.com/nand2mario/3dfx_voodoo_demos) | yes | yes | yes, match |
 | [Teapot](https://github.com/nand2mario/3dfx_voodoo_demos) | not tried | yes | yes, match |
@@ -13,7 +13,7 @@ Nothing has run on real hardware yet. 28 December 2026, driver and renderer 0.3.
 | [Nostalgic Glide demo](https://github.com/efliks/nostalgic-glide-demo) | yes | DOS only | not compared |
 | Grand Theft Auto, official 3dfx demo | yes, unmodified | not tried | not compared |
 | Quake: [our DOS build](../games/quake/README.md) | yes | | not compared |
-| Quake: id's Windows GLQuake, through our `opengl32.dll` | | yes, windowed and full-screen | yes: 0.2% at most, apart from moving sky and water |
+| Quake: id's Windows GLQuake, through our `opengl32.dll` | | yes, windowed and full-screen | yes: 0.2% at most, apart from moving sky and water. With two texture units Glidulator draws light maps on the sky: it does not notice when a texture differs only in its format |
 | [Chocolate GLQuake](https://github.com/quakecodex/chocolate-glquake), through SDL 1.2 and our `opengl32.dll` | | yes, 320x240 to 1024x768 | not compared |
 
 Apart from GTA these were built from source for the test, with small changes to run without a keyboard. The Quake versions used [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) levels.
@@ -24,8 +24,8 @@ Apart from GTA these were built from source for the test, with small changes to 
 For the 33 3dfx tests and both stress tests, the DOS and Windows programs were built from the same source, and what each driver sent to the card was compared.
 **32 of 35 were identical, byte for byte.** The other three (tests 05, 14 and 29) differ in numbers but draw identical pictures.
 
-## The ten that differ from the software Voodoo
-The reference is [Glidulator](https://github.com/ElTentakel/Glidulator) with one texture unit. A test counts as matching when no frame has more than 0.2% of pixels off.
+## The eleven that differ from the software Voodoo
+The reference is [Glidulator](https://github.com/ElTentakel/Glidulator) with two texture units. A test counts as matching when no frame has more than 0.2% of pixels off.
 Where the two disagreed, 3dfx's own source and the test's description decided.
 
 | Test | Why |
@@ -33,7 +33,8 @@ Where the two disagreed, 3dfx's own source and the test's description decided.
 | 24, 25, h3dtst02 | Glidulator does not draw smoothed lines and triangles. We draw them, without the smoothing |
 | 12 | Glidulator ignores a request to draw upside down |
 | 17 | Glidulator leaves out the white highlight the test is about |
-| 20 | It adds the two trilinear passes to about twice the brightness |
+| 20 | It shows a band of noise where the mipmap changes |
+| 21 | **Ours lacks this.** Detail textures: close up, a second texture should take over. We go on showing the first |
 | 22 | It loses the light map when blending with the colour before fog |
 | 11, 26 | The tests read the picture back, which **our card cannot do** |
 | 28 | **Ours is slightly off.** `grDrawPlanarPolygon` with corner colours that do not lie in one plane. Shapes in games do |
@@ -43,9 +44,11 @@ Where the two disagreed, 3dfx's own source and the test's description decided.
 - Textures with separately placed levels (`grTexMultibase`).
 - The point where a smaller mipmap takes over: we changed half a level too early, so distant textures were a little blurred.
 - A light map over a fogged wall (`GR_BLEND_PREFOG_COLOR`).
+- 0.4: a polygon that filled a packet half-way through damaged everything after it. Found when GLQuake's third demo stopped.
 
 ## Will not run
 Programs that drive the Voodoo's registers themselves, such as the Blob Dylan intro, and anything for Glide 3.
 
 ## Doing it again
 `tools/compare/` has the frame saver and the comparison. Build a test program with it, run it once on a driver that can read back and once on ours, then run `compare.py`.
+`streams.c` shows where a recording's bytes go, and whether two recordings hold the same triangles.

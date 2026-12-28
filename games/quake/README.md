@@ -26,6 +26,7 @@ WATCOM=/path/to/watcom ./build.sh        # fetches id's source, writes to build/
 | `-mem N` | Megabytes of memory to use |
 | `-frames N` | Quit after N level frames |
 | `-shots A B C` | Record these frames: `QSOFT` writes `S<frame>.PPM`, `QGLIDE` logs which picture on the card it was |
+| `-nomtex` | Draw walls twice, as with one texture unit |
 | `-play` | Count frames in a level, not in a demo |
 
 `test/walk.cfg` and `test/go.cfg` play a fixed walk, for comparing: `-play +exec walk.cfg +map lq_e0m6 +exec go.cfg -frames 60 -shots 58`

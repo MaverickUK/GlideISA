@@ -12,7 +12,12 @@
 static uint8_t px[1024 * 1024 * 4], px2[1024 * 1024 * 4];
 static int pw, ph, checks, fails; static const char *what = "";
 static void ok(bool c, const char *m) { checks++; if (!c && fails++ < 40) printf("FAIL %s: %s\n", what, m); }
-static void grab(void) { grBufferSwap(1); grSstIdle(); render_read_front(px, &pw, &ph); }
+// Shows the picture and fetches it. It must really arrive: after a damaged command an old one could pass for it.
+static void grab(void) {
+    unsigned before = rstats.swaps; grBufferSwap(1); grSstIdle(); checks++;
+    if (rstats.swaps == before && fails++ < 40) printf("FAIL %s: the picture never arrived\n", what);
+    render_read_front(px, &pw, &ph);
+}
 static void want(int x, int y, uint32_t rgb, int tol) {
     const uint8_t *p = px + (y * pw + x) * 4; checks++;
     if ((abs(p[0] - (int)(rgb >> 16 & 255)) > tol || abs(p[1] - (int)(rgb >> 8 & 255)) > tol || abs(p[2] - (int)(rgb & 255)) > tol) && fails++ < 40)
@@ -198,6 +203,52 @@ static void t_same(void) {
     printf("  driver sends %.0f%% of a plain stream\n", 100.0 * sent_driver / sent_plain);
 }
 
+// Polygons with many corners, so that packets fill up in the middle of one. Each is a rough disc: its middle and rim must be right, and nothing may be damaged.
+static void t_big_polygons(void) {
+    open_("big polygons", 7, 0); what = "polygons that fill a packet"; unsigned bad = rstats.bad + rstats.unknown;
+    for (int round = 0; round < 6; round++) {
+        grBufferClear(0, 0, 0); guColorCombineFunction(round & 1 ? 2 : 1); static GrVertex v[130]; int shown = 0;
+        for (int k = 0; k < 60; k++) {
+            int nv = 5 + (k * 37 + round * 11) % 124; float cx = 40.0f + (float)(k % 10) * 62, cy = 40.0f + (float)(k / 10) * 78; u32 col = 0x304050u + (u32)(k + round) * 0x020103u; grConstantColorValue(round == 3 ? 0xffffff : round & 1 ? 0 : col);
+            for (int e = 0; e < nv; e++) { float a = 6.2831853f * (float)e / (float)nv; v[e] = T(cx + 28 * cosf(a), cy + 28 * sinf(a), 2, 0, 0); v[e].r = (float)(col >> 16 & 255); v[e].g = (float)(col >> 8 & 255); v[e].b = (float)(col & 255); }
+            grDrawPolygonVertexList(nv, v); shown++;
+        }
+        grab();
+        for (int k = 0; k < shown; k++) { int x = 40 + k % 10 * 62, y = 40 + k / 10 * 78; u32 col = 0x304050u + (u32)(k + round) * 0x020103u; want(x, y, col, 2); want(x + 18, y, col, 2); want(x, y - 18, col, 2); want(x - 13, y + 13, col, 2); want(x + 30, y + 30, 0, 0); }
+    }
+    ok(rstats.bad + rstats.unknown == bad, "no damaged commands");
+}
+
+// Two texture units: every way unit 0 can use unit 1's result, worked out here by hand.
+static void t_two_units(void) {
+    open_("two texture units", 7, 0); static u16 ta[4], tb[4]; u32 hue[2][4] = { { 0xf800, 0x07e0, 0x001f, 0x8410 }, { 0x4208, 0xffff, 0xc618, 0xfd20 } };
+    for (int k = 0; k < 4; k++) { ta[k] = (u16)hue[0][k]; tb[k] = (u16)hue[1][k]; }
+    GrTexInfo a = { 7, 7, 3, 10, ta }, b = { 7, 7, 3, 10, tb }; grTexDownloadMipMap(0, 4096, 3, &a); grTexSource(0, 4096, 3, &a); grTexDownloadMipMap(1, 4096, 3, &b); grTexSource(1, 4096, 3, &b);
+    grTexClampMode(0, 0, 0); grTexClampMode(1, 0, 0); grTexCombine(1, 1, 0, 1, 0, 0, 0); guColorCombineFunction(4); GrVertex q[4];
+    static const struct { int fn, fac; } c[] = { { 1, 0 }, { 3, 8 }, { 3, 1 }, { 3, 9 }, { 4, 8 }, { 6, 8 }, { 7, 1 }, { 7, 9 }, { 3, 2 } };
+    for (int diff = 0; diff < 2; diff++) for (int k = 0; k < 9; k++) {
+        static char nm[60]; snprintf(nm, sizeof nm, "unit 0 function %d factor %d, %s s and t", c[k].fn, c[k].fac, diff ? "two" : "one"); what = nm;
+        grHints(0, diff ? HINT_ST_DIFF_TMU1 : 0); grTexCombine(0, c[k].fn, c[k].fac, c[k].fn, c[k].fac, 0, 0); grBufferClear(0x123456, 0, 0);
+        for (int e = 0; e < 4; e++) { float s = e == 1 || e == 2 ? 256.0f : 0, t = e > 1 ? 256.0f : 0; q[e] = T(100 + s, 100 + t, 2 + e, s, t); q[e].tmuvtx[1].sow = (256 - s) / (2 + e); q[e].tmuvtx[1].tow = t / (2 + e); }
+        for (int e = 0; e < 4; e++) { float w = q[e].oow; q[e].oow = 0.5f; q[e].tmuvtx[0].sow *= 0.5f / w; q[e].tmuvtx[0].tow *= 0.5f / w; q[e].tmuvtx[1].sow *= 0.5f / w; q[e].tmuvtx[1].tow *= 0.5f / w; }
+        grDrawPolygonVertexList(4, q); grab();
+        for (int e = 0; e < 4; e++) {
+            int xx = e & 1, yy = e >> 1; u32 l = hue[0][yy * 2 + xx], o = hue[1][yy * 2 + (diff ? 1 - xx : xx)], out = 0;
+            for (int ch = 0; ch < 3; ch++) {
+                static const int sh[3] = { 11, 5, 0 }, mx[3] = { 31, 63, 31 }; float L = (float)(l >> sh[ch] & mx[ch]) / mx[ch], O = (float)(o >> sh[ch] & mx[ch]) / mx[ch];
+                int fc = c[k].fac & 7; float F = fc == 1 ? L : fc == 2 ? 1 : 0; if (c[k].fac & 8) F = 1 - F;
+                float v = c[k].fn == 1 ? L : c[k].fn == 3 ? F * O : c[k].fn == 4 ? F * O + L : c[k].fn == 6 ? F * (O - L) : F * (O - L) + L;
+                out = out << 8 | (u32)lrintf((v < 0 ? 0 : v > 1 ? 1 : v) * 255);
+            }
+            want(164 + xx * 128, 164 + yy * 128, out, 3);
+        }
+    }
+    what = "each unit's own palette"; static u8 one[16384]; memset(one, 7, sizeof one); u32 p0[256] = { 0 }, p1[256] = { 0 }; p0[7] = 0x0000ff; p1[7] = 0xff0000;
+    GrTexInfo pi = { 7, 7, 3, 5, one }; for (int u = 0; u < 2; u++) { grTexDownloadMipMap(u, 8192, 3, &pi); grTexSource(u, 8192, 3, &pi); grTexDownloadTable(u, 2, u ? p1 : p0); }
+    grTexCombine(0, 4, 8, 4, 8, 0, 0); grBufferClear(0, 0, 0); grDrawPolygonVertexList(4, q); grab(); want(200, 200, 0xff00ff, 0);
+    what = "a board with one unit"; settings.tmus = 1; open_(what, 7, 0); GrHwConfiguration h; grSstQueryHardware(&h); ok(h.sst[0].u.voodoo.nTexelfx == 1, "says so"); ok(guTexMemQueryAvail(1) == 0, "no memory"); settings.tmus = 2;
+}
+
 static void t_state(void) {
     open_("state save and restore", 7, 0); GrState s; grColorCombine(1, 0, 1, 2, 0); grConstantColorValue(0x00ff00); grGlideGetState(&s);
     grConstantColorValue(0xff0000); grCullMode(1); grBufferClear(0, 0, 0); rect(0, 0, 50, 50, 0); grGlideSetState(&s); rect(100, 0, 150, 50, 0); grab(); want(20, 20, 0xff0000, 0); want(120, 20, 0x00ff00, 0);
@@ -221,7 +272,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_lfb(); t_state(); t_same(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_lfb(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

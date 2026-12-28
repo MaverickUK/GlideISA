@@ -6,7 +6,7 @@
 #include "regs.h"
 #include "render.h"
 
-settings_t settings = { 0, 0, 0, 20, 0.0f };
+settings_t settings = { 0, 0, 0, 20, 0.0f, 2 };
 host_t host = { .present = 1 };
 static uint32_t ring[65536], token, swaps, reads;
 static uint64_t wr, rd, reset_wr;

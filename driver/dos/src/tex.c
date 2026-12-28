@@ -1,8 +1,10 @@
-/* Texture memory. Glide games choose the addresses themselves; the Pi keeps a copy of the 4 MB. */
+/* Texture memory. Glide games choose the addresses themselves; the Pi keeps a copy of both units' 4 MB. */
 #include "drv.h"
 
-static u32 pal[256], ncc[2][12], ncc_on_pi[12];
-static int pal_dirty, ncc_dirty;
+static u32 pal[2][256], ncc[2][2][12], ncc_on_pi[2][12];      /* first index: the texture unit */
+static int pal_dirty[2], ncc_dirty[2];
+static int no_unit(int tmu) { return tmu < 0 || tmu >= settings.tmus; }
+#define REG(tmu, r) ((tmu) ? (r) + (GS_R_TEXADDR1 - GS_R_TEXADDR) : (r))        /* for TEXADDR, TEXFORMAT, TEXMODE */
 
 static void level_size(int lod, int aspect, u32 *w, u32 *h) {
     *w = *h = 256u >> lod;
@@ -35,28 +37,32 @@ u32 tex_mem(int small_lod, int large, int aspect, int format, u32 even_odd) {
 static int bad(int small_lod, int large, int aspect) { return small_lod < 0 || small_lod > 8 || large < 0 || large > small_lod || aspect < 0 || aspect > 6; }
 
 void tex_multi_reset(void);
-void tex_reset(void) { int i; tex_multi_reset(); pal_dirty = ncc_dirty = 1; for (i = 0; i < 12; i++) ncc_on_pi[i] = 0; }
+void tex_reset(void) {
+    int i, u; tex_multi_reset();
+    for (u = 0; u < 2; u++) { pal_dirty[u] = ncc_dirty[u] = 1; for (i = 0; i < 12; i++) ncc_on_pi[u][i] = 0; }
+}
 
-void tex_flush(void) {
-    int f = drv.s.reg[GS_R_TEXFORMAT] & 15, i, diff = 0;
-    if ((f == FMT_P8 || f == FMT_AP88) && pal_dirty) {
+static void flush_unit(int u) {
+    int f = drv.s.reg[REG(u, GS_R_TEXFORMAT)] & 15, i, diff = 0;
+    if ((f == FMT_P8 || f == FMT_AP88) && pal_dirty[u]) {
         u32 *p;
         prim_close();
-        p = cmd_begin(GS_PALETTE, 0, 256);
-        for (i = 0; i < 256; i++) p[i] = pal[i];
-        pal_dirty = 0;
-    } else if ((f == FMT_YIQ || f == FMT_AYIQ) && ncc_dirty) {
-        const u32 *t = ncc[drv.s.ncc_sel & 1];
-        for (i = 0; i < 12; i++) if (ncc_on_pi[i] != t[i]) diff = 1;
+        p = cmd_begin(GS_PALETTE, u, 256);
+        for (i = 0; i < 256; i++) p[i] = pal[u][i];
+        pal_dirty[u] = 0;
+    } else if ((f == FMT_YIQ || f == FMT_AYIQ) && ncc_dirty[u]) {
+        const u32 *t = ncc[u][drv.s.ncc_sel[u] & 1];
+        for (i = 0; i < 12; i++) if (ncc_on_pi[u][i] != t[i]) diff = 1;
         if (diff) {
             u32 *p;
             prim_close();
-            p = cmd_begin(GS_NCC, 0, 12);
-            for (i = 0; i < 12; i++) p[i] = ncc_on_pi[i] = t[i];
+            p = cmd_begin(GS_NCC, u, 12);
+            for (i = 0; i < 12; i++) p[i] = ncc_on_pi[u][i] = t[i];
         }
-        ncc_dirty = 0;
+        ncc_dirty[u] = 0;
     }
 }
+void tex_flush(void) { flush_unit(0); if (drv.need & NEED_UNIT1) flush_unit(1); }
 
 u32 GAPI grTexMinAddress(int tmu) { (void)tmu; return 0; }
 u32 GAPI grTexMaxAddress(int tmu) { (void)tmu; return GS_TEXMEM_SIZE - 8; }
@@ -66,13 +72,14 @@ u32 GAPI grTexTextureMemRequired(u32 even_odd, GrTexInfo *i) { return bad(i->sma
 void GAPI grTexDownloadMipMapLevelPartial(int tmu, u32 start, int lod, int large, int aspect, int format, u32 even_odd, void *data, int first, int last) {
     u32 w, h, row, addr, n, head;
     (void)even_odd;
-    if (tmu || !drv.open || !data || bad(lod, large, aspect)) return;
+    if (no_unit(tmu) || !drv.open || !data || bad(lod, large, aspect)) return;
     level_size(lod, aspect, &w, &h);
     if (first < 0 || last < first || (u32)last >= h) return;
     row = w << (format >= 8);
     n = row * (u32)(last - first + 1);
     addr = start + tex_level_offset(large, lod, aspect, format) + row * (u32)first;
     if (addr + n > GS_TEXMEM_SIZE || (start & 3)) return;
+    if (tmu) addr += GS_TEXMEM_SIZE;
     if (n < 4) {                          /* the smallest levels: pad to a dword */
         u32 *p, v = 0, i;
         if (first) return;                /* a 1- or 2-byte row in the middle: too small to see */
@@ -111,57 +118,57 @@ void GAPI grTexDownloadMipMap(int tmu, u32 start, u32 even_odd, GrTexInfo *i) {
 
 void GAPI grTexDownloadTablePartial(int tmu, u32 type, void *data, int first, int last) {
     int i;
-    if (tmu || first < 0) return;
+    if (no_unit(tmu) || first < 0) return;
     if (type == TAB_PALETTE) {
         const u32 *s = (const u32 *)data;
-        for (i = first; i <= last && i < 256; i++) { u32 v = s[i] & 0xffffff; if (pal[i] != v) { pal[i] = v; pal_dirty = 1; } }
+        for (i = first; i <= last && i < 256; i++) { u32 v = s[i] & 0xffffff; if (pal[tmu][i] != v) { pal[tmu][i] = v; pal_dirty[tmu] = 1; } }
     } else if (type <= TAB_NCC1) {
         const u32 *s = ((const GuNccTable *)data)->packed;
-        for (i = first; i <= last && i < 12; i++) ncc[type][i] = s[i];
-        ncc_dirty = 1;
+        for (i = first; i <= last && i < 12; i++) ncc[tmu][type][i] = s[i];
+        ncc_dirty[tmu] = 1;
     }
 }
 void GAPI grTexDownloadTable(int tmu, u32 type, void *data) { grTexDownloadTablePartial(tmu, type, data, 0, type == TAB_PALETTE ? 255 : 11); }
-void GAPI grTexNCCTable(int tmu, u32 table) { if (!tmu) { drv.s.ncc_sel = (int)(table & 1); ncc_dirty = 1; } }
-void tex_set_ncc(const u32 *packed) { int i; for (i = 0; i < 12; i++) ncc[0][i] = packed[i]; drv.s.ncc_sel = 0; ncc_dirty = 1; }
+void GAPI grTexNCCTable(int tmu, u32 table) { if (!no_unit(tmu)) { drv.s.ncc_sel[tmu] = (int)(table & 1); ncc_dirty[tmu] = 1; } }
+void tex_set_ncc(int tmu, const u32 *packed) { int i; for (i = 0; i < 12; i++) ncc[tmu][0][i] = packed[i]; drv.s.ncc_sel[tmu] = 0; ncc_dirty[tmu] = 1; }
 
-static void mode_bits(int shift, u32 mask, u32 v) { set_reg(GS_R_TEXMODE, (drv.s.reg[GS_R_TEXMODE] & ~(mask << shift)) | (v & mask) << shift); }
+static void mode_bits(int tmu, int shift, u32 mask, u32 v) { int r = REG(tmu, GS_R_TEXMODE); if (!no_unit(tmu)) set_reg(r, (drv.s.reg[r] & ~(mask << shift)) | (v & mask) << shift); }
 /* Multibase: the 256, 128, 64 and 32-and-smaller levels each have their own address. The Pi wants the levels in one piece, and they
  * nearly always are. If not, levels after the gap are left out, and the Pi makes its own by averaging. */
-static u32 src_start, src_format, multi[4]; static int multi_on;
-static void use_source(void) {
-    u32 start = src_start, f = src_format;
-    if (multi_on) {
+static struct { u32 start, format, multi[4]; int on; } src[2];
+static void use_source(int u) {
+    u32 start = src[u].start, f = src[u].format; const u32 *multi = src[u].multi;
+    if (src[u].on) {
         int l = (int)(f >> 12 & 15), small_ = (int)(f >> 8 & 15), aspect = (int)(f >> 16 & 7), fmt = (int)(f & 15), last;
         start = multi[l > 3 ? 3 : l] + (l > 3 ? tex_level_offset(3, l, aspect, fmt) : 0);
         for (last = l; last < small_ && (last >= 3 || multi[last + 1] == multi[last] + tex_level_offset(last, last + 1, aspect, fmt)); last++) {}
         f = (f & ~0xf00u) | (u32)last << 8;
     }
-    set_reg(GS_R_TEXADDR, start); set_reg(GS_R_TEXFORMAT, f);
+    set_reg(REG(u, GS_R_TEXADDR), start + (u ? GS_TEXMEM_SIZE : 0)); set_reg(REG(u, GS_R_TEXFORMAT), f);
 }
-void tex_multi_reset(void) { multi_on = 0; }
+void tex_multi_reset(void) { src[0].on = src[1].on = 0; }
 void GAPI grTexSource(int tmu, u32 start, u32 even_odd, GrTexInfo *i) {
     (void)even_odd;
-    if (tmu || bad(i->smallLod, i->largeLod, i->aspectRatio)) return;
-    src_start = start; if (!i->largeLod) multi[0] = start;
-    src_format = (u32)(i->format & 15) | (u32)i->smallLod << 8 | (u32)i->largeLod << 12 | (u32)i->aspectRatio << 16;
-    use_source();
-    ncc_dirty = 1;
+    if (no_unit(tmu) || bad(i->smallLod, i->largeLod, i->aspectRatio)) return;
+    src[tmu].start = start; if (!i->largeLod) src[tmu].multi[0] = start;
+    src[tmu].format = (u32)(i->format & 15) | (u32)i->smallLod << 8 | (u32)i->largeLod << 12 | (u32)i->aspectRatio << 16;
+    use_source(tmu);
+    ncc_dirty[tmu] = 1;
 }
-void GAPI grTexFilterMode(int tmu, int min, int mag) { if (!tmu) mode_bits(0, 3, (u32)!!min | (u32)!!mag << 1); }
-void GAPI grTexClampMode(int tmu, int s, int t) { if (!tmu) mode_bits(2, 3, (u32)!!s | (u32)!!t << 1); }
-void GAPI grTexMipMapMode(int tmu, int mode, FxBool blend) { (void)blend; if (!tmu) mode_bits(4, 3, (u32)mode); }
-void GAPI grTexLodBiasValue(int tmu, float v) { if (!tmu) mode_bits(16, 0xffff, (u32)f2i(v * 4.0f)); }
+void GAPI grTexFilterMode(int tmu, int min, int mag) { mode_bits(tmu, 0, 3, (u32)!!min | (u32)!!mag << 1); }
+void GAPI grTexClampMode(int tmu, int s, int t) { mode_bits(tmu, 2, 3, (u32)!!s | (u32)!!t << 1); }
+void GAPI grTexMipMapMode(int tmu, int mode, FxBool blend) { (void)blend; mode_bits(tmu, 4, 3, (u32)mode); }
+void GAPI grTexLodBiasValue(int tmu, float v) { mode_bits(tmu, 16, 0xffff, (u32)f2i(v * 4.0f)); }
 void GAPI grTexDetailControl(int tmu, int bias, u8 scale, float max) { (void)tmu; (void)bias; (void)scale; (void)max; }
 void GAPI _grTexDetailControl(int tmu, u32 v) { (void)tmu; (void)v; }
-void GAPI grTexMultibase(int tmu, FxBool on) { if (!tmu && multi_on != !!on) { multi_on = !!on; use_source(); } }
+void GAPI grTexMultibase(int tmu, FxBool on) { if (!no_unit(tmu) && src[tmu].on != !!on) { src[tmu].on = !!on; use_source(tmu); } }
 void GAPI grTexMultibaseAddress(int tmu, u32 range, u32 start, u32 even_odd, GrTexInfo *i) {
     (void)even_odd; (void)i;
-    if (tmu || range > 3) return;
-    multi[range] = start;
+    if (no_unit(tmu) || range > 3) return;
+    src[tmu].multi[range] = start;
     /* The chip has one register for this and for grTexSource, so it stays when multibase goes off again. */
-    if (!range) src_start = start + tex_level_offset(0, (int)(src_format >> 12 & 15), (int)(src_format >> 16 & 7), (int)(src_format & 15));
-    use_source();
+    if (!range) { u32 f = src[tmu].format; src[tmu].start = start + tex_level_offset(0, (int)(f >> 12 & 15), (int)(f >> 16 & 7), (int)(f & 15)); }
+    use_source(tmu);
 }
 void GAPI _grTexDownloadNccTable(int tmu, u32 table, const GuNccTable *t, int first, int last) { grTexDownloadTablePartial(tmu, table & 1, (void *)t, first, last); }
 void GAPI _grTexDownloadPalette(int tmu, const u32 *p, int first, int last) { grTexDownloadTablePartial(tmu, TAB_PALETTE, (void *)p, first, last); }

@@ -35,6 +35,8 @@ void VID_Init(unsigned char *palette) {
 	vid.maxwarpwidth = 320; vid.maxwarpheight = 200; vid.colormap = host_colormap; vid.fullbright = 256 - LittleLong(*((int *)vid.colormap + 2048));
 	vid.conwidth = vid.width; vid.conheight = vid.height; vid.numpages = 2; vid.aspect = 1; vid.recalc_refdef = 1;
 	gl_vendor = (const char *)glGetString(GL_VENDOR); gl_renderer = (const char *)glGetString(GL_RENDERER); gl_version = (const char *)glGetString(GL_VERSION); gl_extensions = (const char *)glGetString(GL_EXTENSIONS);
+	/* Texture and light map in one go, if the card has two texture units. */
+	if (strstr(gl_extensions, "GL_SGIS_multitexture ") && !COM_CheckParm("-nomtex")) { qglMTexCoord2fSGIS = glMTexCoord2fSGIS; qglSelectTextureSGIS = glSelectTextureSGIS; gl_mtexable = true; }
 	Con_Printf("%s, %s\n", gl_vendor, gl_renderer);
 	glClearColor(0, 0, 0, 0); glCullFace(GL_FRONT); glEnable(GL_TEXTURE_2D); glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.666f);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);

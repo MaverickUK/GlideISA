@@ -18,7 +18,7 @@ int   hw_read(int file, void *p, u32 bytes);
 void  hw_close(int file);
 void  hw_log(const char *text);                /* GLIDEISA.LOG */
 
-typedef struct { int port, rush, log, wait; float gamma; } settings_t;
+typedef struct { int port, rush, log, wait; float gamma; int tmus; } settings_t;
 extern settings_t settings;
 
 /* float to int, rounded to nearest. The compiler's own conversion calls a library routine. */

@@ -19,7 +19,7 @@ static void board(GrHwConfiguration *c) {
     if (!drv.found) return;
     c->num_sst = 1;
     if (settings.rush) { c->sst[0].type = 1; c->sst[0].u.rush.fbRam = 4; c->sst[0].u.rush.nTexelfx = 1; c->sst[0].u.rush.tmu.tmuRev = 1; c->sst[0].u.rush.tmu.tmuRam = 4; }
-    else { GrVoodooConfig_t *v = &c->sst[0].u.voodoo; v->fbRam = 2; v->fbiRev = 2; v->nTexelfx = 1; v->tmu[0].tmuRev = 1; v->tmu[0].tmuRam = 4; }
+    else { GrVoodooConfig_t *v = &c->sst[0].u.voodoo; v->fbRam = 2; v->fbiRev = 2; v->nTexelfx = settings.tmus; for (i = 0; i < settings.tmus; i++) { v->tmu[i].tmuRev = 1; v->tmu[i].tmuRam = 4; } }
 }
 FxBool GAPI grSstQueryBoards(GrHwConfiguration *c) { int n; grGlideInit(); board(c); n = c->num_sst; { int i; u32 *p = (u32 *)c; for (i = 0; i < (int)(sizeof *c / 4); i++) p[i] = 0; } c->num_sst = n; return n > 0; }
 FxBool GAPI grSstQueryHardware(GrHwConfiguration *c) { grGlideInit(); board(c); return drv.found; }
@@ -50,10 +50,11 @@ FxBool GAPI grSstWinOpen(u32 hwnd, u32 res, u32 refresh, int color_format, int o
     drv.s.color_format = color_format;
     drv.s.reg[GS_R_BLEND] = 0x0404; drv.s.reg[GS_R_ALPHATEST] = CMP_ALWAYS; drv.s.reg[GS_R_DEPTH] = 1 << 4;
     drv.s.reg[GS_R_CONSTCOLOR] = ~0u; drv.s.reg[GS_R_MISC] = 1 << 4 | (origin == 1) << 6;
-    drv.s.reg[GS_R_TEXFORMAT] = 0xa | 8 << 8 | 8 << 12 | 3 << 16; drv.s.reg[GS_R_TEXMODE] = 3 << 2;
+    drv.s.reg[GS_R_TEXFORMAT] = drv.s.reg[GS_R_TEXFORMAT1] = 0xa | 8 << 8 | 8 << 12 | 3 << 16; drv.s.reg[GS_R_TEXMODE] = drv.s.reg[GS_R_TEXMODE1] = 3 << 2;
+    drv.s.reg[GS_R_TEXADDR1] = GS_TEXMEM_SIZE;
     grColorCombine(FN_SCALE, FAC_ONE, ITERATED, OTHER_ITERATED, 0);
     grAlphaCombine(FN_SCALE, FAC_ONE, CONSTANT, OTHER_CONSTANT, 0);
-    grTexCombine(0, FN_LOCAL, 0, FN_LOCAL, 0, 0, 0);
+    grTexCombine(0, FN_LOCAL, 0, FN_LOCAL, 0, 0, 0); grTexCombine(1, FN_ZERO, 0, FN_ZERO, 0, 0, 0);
     grClipWindow(0, 0, (u32)drv.w, (u32)drv.h);
     sent_all(); tex_reset(); lfb_reset(); gutex_reset();
     grGammaCorrectionValue(1.3f);
@@ -141,7 +142,7 @@ void GAPI guMPInit(void) { }
 void GAPI guMPTexCombineFunction(u32 f) { (void)f; }
 void GAPI _guMPTexCombineFunction(u32 f) { (void)f; }
 extern void GAPI guTexSource(u32);
-void GAPI guMPTexSource(int tmu, u32 id) { if (!tmu) guTexSource(id); }
+void GAPI guMPTexSource(int tmu, u32 id) { (void)tmu; guTexSource(id); }
 extern void GAPI grDrawTriangle(const GrVertex *, const GrVertex *, const GrVertex *);
 void GAPI guMPDrawTriangle(const GrVertex *a, const GrVertex *b, const GrVertex *c) { grDrawTriangle(a, b, c); }
 FxBool GAPI _trisetup(const GrVertex *a, const GrVertex *b, const GrVertex *c) { grDrawTriangle(a, b, c); return 1; }

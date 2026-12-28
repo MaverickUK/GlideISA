@@ -12,7 +12,7 @@
  X(void, grColorCombine, (int, int, int, int, FxBool)) X(void, grAlphaCombine, (int, int, int, int, FxBool)) X(void, grConstantColorValue, (u32)) \
  X(void, grAlphaBlendFunction, (int, int, int, int)) X(void, grAlphaTestFunction, (int)) X(void, grAlphaTestReferenceValue, (u8)) \
  X(void, grDepthBufferMode, (int)) X(void, grDepthBufferFunction, (int)) X(void, grDepthMask, (FxBool)) X(void, grColorMask, (FxBool, FxBool)) X(void, grCullMode, (int)) \
- X(void, grClipWindow, (u32, u32, u32, u32)) X(void, guTexCombineFunction, (int, int)) \
+ X(void, grClipWindow, (u32, u32, u32, u32)) X(void, grTexCombine, (int, int, int, int, int, FxBool, FxBool)) X(void, grHints, (int, u32)) \
  X(u32, grTexTextureMemRequired, (u32, GrTexInfo *)) X(u32, grTexMaxAddress, (int)) X(void, grTexSource, (int, u32, u32, GrTexInfo *)) \
  X(void, grTexDownloadMipMapLevel, (int, u32, int, int, int, int, u32, void *)) X(void, grTexDownloadMipMapLevelPartial, (int, u32, int, int, int, int, u32, void *, int, int)) \
  X(void, grRenderBuffer, (int)) X(void, grDepthBiasLevel, (s16)) X(void, grFogMode, (int)) X(void, grFogColorValue, (u32)) X(void, grFogTable, (const u8 *)) \

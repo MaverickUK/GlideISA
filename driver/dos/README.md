@@ -1,6 +1,6 @@
-# DOS Glide driver 0.3
+# DOS Glide driver 0.4
 
-`GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.3 or later.
+`GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.4 or later.
 **Not yet run with a real card.** The Grand Theft Auto 3dfx demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
 
 ## Using it
@@ -13,6 +13,7 @@
 | `PORT=320` | Look only at this address (hex) |
 | `BOARD=rush` | Say it is a Voodoo Rush. Tomb Raider's Rush patch needs it |
 | `GAMMA=1.3` | Use this brightness, whatever the game asks for |
+| `TMUS=1` | Say there is one texture unit, like a Voodoo 1. Normally two, like a Voodoo 2. For games that misbehave with two |
 | `WAIT=20` | Seconds to wait for the Pi to start |
 | `LOG=1` | Write speed figures to `GLIDEISA.LOG` when the game closes. Errors are always written |
 
@@ -20,7 +21,7 @@
 | File | Job |
 |---|---|
 | `api.c` | Finding the card, opening and closing, frames, status answers |
-| `draw.c` | State and triangles. Sends only what changed; drops hidden and off-screen triangles; joins neighbours into fans |
+| `draw.c` | State and triangles. Sends only what changed; drops hidden and off-screen triangles; packs corners into as few bytes as it can |
 | `tex.c` | Texture memory, palettes |
 | `lfb.c` | Direct drawing: the game draws into PC memory, and only the parts it touched are sent |
 | `gu.c` | Glide's helper calls: texture manager, .3DF files, fog tables |
@@ -37,6 +38,7 @@ Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) fo
 
 `tests/dosbox/run_demo.sh` runs a real 3dfx program under DOS/4GW, in DOSBox with a [virtual card](../../tools/dosbox/README.md).
 
+New in 0.4: a second texture unit with its own 4 MB, and packed triangles, about half the bytes. Neither changes the picture.
 New in 0.3: games can draw straight to the visible picture (`grRenderBuffer`), as some do for loading screens. Separately placed texture levels (`grTexMultibase`).
 Changed in 0.2: timing uses the battery-backed clock, because games speed up the BIOS one.
 

@@ -45,6 +45,7 @@ typedef unsigned char GLboolean, GLubyte; typedef unsigned short GLushort; typed
 #define GL_DEPTH_TEST 0xB71
 #define GL_ALPHA_TEST 0xBC0
 #define GL_BLEND 0xBE2
+#define GL_ADD 0x104
 #define GL_TEXTURE_2D 0xDE1
 #define GL_MODELVIEW_MATRIX 0xBA6
 #define GL_PERSPECTIVE_CORRECTION_HINT 0xC50
@@ -137,6 +138,8 @@ void APIENTRY glMultMatrixf(const GLfloat *m); void APIENTRY glLoadMatrixd(const
 void APIENTRY glVertexPointer(GLint n, GLenum t, GLsizei s, const GLvoid *p); void APIENTRY glColorPointer(GLint n, GLenum t, GLsizei s, const GLvoid *p); void APIENTRY glTexCoordPointer(GLint n, GLenum t, GLsizei s, const GLvoid *p);
 void APIENTRY glEnableClientState(GLenum a); void APIENTRY glDisableClientState(GLenum a); void APIENTRY glArrayElement(GLint i);
 void APIENTRY glDrawArrays(GLenum m, GLint f, GLsizei n); void APIENTRY glDrawElements(GLenum m, GLsizei n, GLenum t, const GLvoid *i);
+void APIENTRY glSelectTextureSGIS(GLenum t); void APIENTRY glMTexCoord2fSGIS(GLenum t, GLfloat a, GLfloat b); void APIENTRY glActiveTextureARB(GLenum t); void APIENTRY glClientActiveTextureARB(GLenum t);
+void APIENTRY glMultiTexCoord2fARB(GLenum t, GLfloat a, GLfloat b); void APIENTRY glMultiTexCoord2fvARB(GLenum t, const GLfloat *v);
 void APIENTRY glLockArraysEXT(GLint f, GLsizei n); void APIENTRY glUnlockArraysEXT(void);
 void APIENTRY glColorTableEXT(GLenum t, GLenum i, GLsizei n, GLenum f, GLenum ty, const GLvoid *p); void APIENTRY gl3DfxSetPaletteEXT(const GLuint *p);
 /* ours */

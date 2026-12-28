@@ -1,4 +1,4 @@
-# glide_pi 0.3: the Pi renderer for the Glide card
+# glide_pi 0.4: the Pi renderer for the Glide card
 
 Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU (OpenGL ES 2, no desktop needed).
 **Tested on a PC with a software GPU and a model of the card. Not yet run on a Pi or with a real card.**
@@ -29,6 +29,7 @@ What to look for:
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.4: a second texture unit, and packed triangles (`GS_PACKED`). Update it together with the PC driver.
 New in 0.3: drawing straight to the visible picture, light maps over fog, and mipmaps that change where a Voodoo's do. `--shots` saves every frame. `--frames N` stops exactly at the Nth frame.
 New in 0.2: swap intervals above 1 are honoured, and frame-buffer writes can leave pixels out (needed by the DOS driver).
 
@@ -37,9 +38,9 @@ New in 0.2: swap intervals above 1 are honoured, and frame-buffer writes can lea
 `tools/gs_writer.h` builds streams, and `tools/demo.c` shows it in use. The rules:
 - Start each session with a card reset, then `HELLO`. Commands before that are ignored.
 - State keeps its value until changed. Combine functions, blend factors and texture formats use Glide 2.x's own numbers.
-- Texture memory is 4 MB, addressed as in Glide. Levels are packed largest first, each padded to 4 bytes, so the driver must answer
+- Texture memory is 4 MB for each unit, unit 1's after unit 0's, addressed as in Glide. Levels are packed largest first, each padded to 4 bytes, so the driver must answer
   `grTexTextureMemRequired` with these sizes.
-- A textured, shaded, w-buffered vertex is 16 bytes (`GS_V_COLOR | GS_V_OOW | GS_V_ST16`), 48 for a separate triangle. Fans and strips take less.
+- A textured, shaded, w-buffered vertex is 16 bytes (`GS_V_COLOR | GS_V_OOW | GS_V_ST16`), 48 for a separate triangle. `GS_PACKED` sends only what is new about each corner: about 19 bytes a triangle in Quake.
 - Send no more than two or three swaps ahead of the card's swap counter, or controls will feel slow.
 
 ## What it draws
@@ -47,7 +48,6 @@ All colour and alpha combine functions and factors, all 13 texture formats inclu
 alpha blending and test, table fog, chroma key, clipping, culling, gamma, frame-buffer writes (565, 555, 1555).
 
 ## Not there yet
-- **One texture unit.** The driver must report one TMU, as a Voodoo 1 does. Games then use two passes.
 - **The PC cannot read the frame buffer back**: the card has no path for it. The driver has to return something harmless.
 - Frame-buffer writes with depth or 24-bit colour, LOD dither, detail textures and anti-aliased lines.
 - Blending with the pre-fog colour uses the fogged colour instead.

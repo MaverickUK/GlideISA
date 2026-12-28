@@ -95,9 +95,12 @@ void APIENTRY glDepthRange(GLclampd n, GLclampd f) {
 
 /* ------------------------------------------------------------------ textures */
 #define TEXTURES 2048
-typedef struct { void *lev[9]; int w, h, large, small_, aspect, fmt, addr, size, min, mag, clamp; float ss, ts; } tex_t;
-static tex_t tex[TEXTURES]; static tex_t *bound = tex;
-static int next_addr, tmu_size;
+typedef struct { void *lev[9]; int w, h, large, small_, aspect, fmt, addr[2], size, min, mag, clamp; float ss, ts; } tex_t;
+static tex_t tex[TEXTURES]; static tex_t *bounds[2] = { tex, tex };
+/* OpenGL's texture units. While both are on, OpenGL's first is the chip's second, because the chip's second comes first. */
+static int act, units = 1, two;
+#define bound bounds[act]
+static int next_addr[2], tmu_size;
 #define DIRTY_TEX 1
 #define DIRTY_STATE 2
 static int dirty = 3;
@@ -160,7 +163,7 @@ void APIENTRY glTexImage2D(GLenum tg, GLint l, GLint in, GLsizei w, GLsizei h, G
         for (i = 0; i < 9; i++) { free(t->lev[i]); t->lev[i] = 0; }
         t->w = w; t->h = h; t->large = t->small_ = 8 - bits(big); t->aspect = 3 - (bits(w) - bits(h));
         if (t->aspect < 0 || t->aspect > 6) { t->w = 0; return; }        /* longer than 8:1 */
-        t->ss = 256.0f * w / big; t->ts = 256.0f * h / big; t->addr = -1;
+        t->ss = 256.0f * w / big; t->ts = 256.0f * h / big; t->addr[0] = t->addr[1] = -1;
         t->fmt = p ? choose(in, f, p, w, h, st) : in == 3 || in == GL_RGB ? 10 : 12;
     } else if (!t->w || !t->lev[l - 1] || (t->w >> l ? t->w >> l : 1) != w || (t->h >> l ? t->h >> l : 1) != h) return;
     if ((f == GL_COLOR_INDEX) != (t->fmt == FMT_P8) && p) return;
@@ -170,7 +173,7 @@ void APIENTRY glTexImage2D(GLenum tg, GLint l, GLint in, GLsizei w, GLsizei h, G
     if (p) for (i = 0; i < h; i++) store((u8 *)t->lev[l] + i * rb, 0, w, t->fmt, (const u8 *)p + i * st, f);
     else memset(t->lev[l], 0, h * rb);
     if (l) t->small_ = t->large + l;
-    t->addr = -1; dirty |= DIRTY_TEX;
+    t->addr[0] = t->addr[1] = -1; dirty |= DIRTY_TEX;
 }
 void APIENTRY glTexSubImage2D(GLenum tg, GLint l, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum ty, const GLvoid *p) {
     tex_t *t = bound; int j, rb, st = src_stride(f, w), tw, th;
@@ -179,33 +182,37 @@ void APIENTRY glTexSubImage2D(GLenum tg, GLint l, GLint x, GLint y, GLsizei w, G
     if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > tw || y + h > th) return;
     rb = row_bytes(t, l);
     for (j = 0; j < h; j++) store((u8 *)t->lev[l] + (y + j) * rb, x, w, t->fmt, (const u8 *)p + j * st, f);
-    if (t->addr >= 0) G(grTexDownloadMipMapLevelPartial)(0, t->addr, t->large + l, t->large, t->aspect, t->fmt, 3, (u8 *)t->lev[l] + y * rb, y, y + h - 1);
+    for (j = 0; j < units; j++) if (t->addr[j] >= 0) G(grTexDownloadMipMapLevelPartial)(j, t->addr[j], t->large + l, t->large, t->aspect, t->fmt, 3, (u8 *)t->lev[l] + y * rb, y, y + h - 1);
 }
 void APIENTRY glGenTextures(GLsizei n, GLuint *o) {
     static GLuint next = TEXTURES - 1;                                     /* from the top, away from the numbers Quake makes up itself */
     while (n-- > 0) { int k; for (k = 0; k < TEXTURES && (tex[next].w || !next); k++) next = next ? next - 1 : TEXTURES - 1; *o++ = next; next = next ? next - 1 : TEXTURES - 1; }
 }
 void APIENTRY glDeleteTextures(GLsizei n, const GLuint *o) {
-    for (; n > 0; n--, o++) if (*o && *o < TEXTURES) { tex_t *t = &tex[*o]; int i; for (i = 0; i < 9; i++) { free(t->lev[i]); t->lev[i] = 0; } t->w = 0; t->addr = -1; dirty |= DIRTY_TEX; }
+    for (; n > 0; n--, o++) if (*o && *o < TEXTURES) { tex_t *t = &tex[*o]; int i; for (i = 0; i < 9; i++) { free(t->lev[i]); t->lev[i] = 0; } t->w = 0; t->addr[0] = t->addr[1] = -1; dirty |= DIRTY_TEX; }
 }
 GLboolean APIENTRY glIsTexture(GLuint t) { return t < TEXTURES && tex[t].w; }
 /* Texture memory is used round and round; whatever is in the way is sent again when it is next needed. */
-static void place(tex_t *t) {
-    GrTexInfo i; int n, k;
+static void place(tex_t *t, int u) {
+    GrTexInfo i; int n, k, at = next_addr[u];
     info(t, &i); n = (int)G(grTexTextureMemRequired)(3, &i);
-    if (next_addr + n > tmu_size) next_addr = 0;
-    if (next_addr < 0x200000 && next_addr + n > 0x200000) next_addr = 0x200000;   /* a real Voodoo cannot cross this line */
-    for (k = 0; k < TEXTURES; k++) if (tex[k].w && tex[k].addr >= 0 && tex[k].addr < next_addr + n && tex[k].addr + tex[k].size > next_addr) tex[k].addr = -1;
-    t->addr = next_addr; t->size = n; next_addr += n;
-    for (k = t->large; k <= t->small_; k++) G(grTexDownloadMipMapLevel)(0, t->addr, k, t->large, t->aspect, t->fmt, 3, t->lev[k - t->large]);
+    if (at + n > tmu_size) at = 0;
+    if (at < 0x200000 && at + n > 0x200000) at = 0x200000;   /* a real Voodoo cannot cross this line */
+    for (k = 0; k < TEXTURES; k++) if (tex[k].w && tex[k].addr[u] >= 0 && tex[k].addr[u] < at + n && tex[k].addr[u] + tex[k].size > at) tex[k].addr[u] = -1;
+    t->addr[u] = at; t->size = n; next_addr[u] = at + n;
+    for (k = t->large; k <= t->small_; k++) G(grTexDownloadMipMapLevel)(u, t->addr[u], k, t->large, t->aspect, t->fmt, 3, t->lev[k - t->large]);
 }
-static void table(const u8 *c, int n, int step) { u32 t[256]; int i; for (i = 0; i < 256; i++, c += i < n ? step : 0) t[i] = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2]; if (opened) G(grTexDownloadTable)(0, TAB_PALETTE, t); }
+static void send_table(u32 *t) { int u; if (opened) for (u = 0; u < units; u++) G(grTexDownloadTable)(u, TAB_PALETTE, t); }
+static void table(const u8 *c, int n, int step) { u32 t[256]; int i; for (i = 0; i < 256; i++, c += i < n ? step : 0) t[i] = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2]; send_table(t); }
 void APIENTRY glColorTableEXT(GLenum t, GLenum in, GLsizei n, GLenum f, GLenum ty, const GLvoid *p) { (void)in; if (t == GL_SHARED_TEXTURE_PALETTE_EXT && ty == GL_UNSIGNED_BYTE && n > 0 && n <= 256 && (f == GL_RGB || f == GL_RGBA)) table(p, n, comps(f)); }
 void APIENTRY gl3DfxSetPaletteEXT(const GLuint *p) { table((const u8 *)p, 256, 4); }
-void mgl_palette(const unsigned char *c) { u32 t[256]; int i; if (!opened) return; for (i = 0; i < 256; i++) t[i] = (u32)c[i * 3] << 16 | (u32)c[i * 3 + 1] << 8 | c[i * 3 + 2]; G(grTexDownloadTable)(0, TAB_PALETTE, t); }
+void mgl_palette(const unsigned char *c) { u32 t[256]; int i; if (!opened) return; for (i = 0; i < 256; i++) t[i] = (u32)c[i * 3] << 16 | (u32)c[i * 3 + 1] << 8 | c[i * 3 + 2]; send_table(t); }
 
 /* ------------------------------------------------------------------ state */
-static int on_tex, on_blend, on_alpha, on_depth, on_cull, env = GL_MODULATE, sfac = 4, dfac = 0, afunc = CMP_ALWAYS, dfunc = 1, dmask = 1, cull_front, smooth;
+static int on_texs[2], envs[2] = { GL_MODULATE, GL_MODULATE };
+#define on_tex on_texs[act]
+#define env envs[act]
+static int on_blend, on_alpha, on_depth, on_cull, sfac = 4, dfac = 0, afunc = CMP_ALWAYS, dfunc = 1, dmask = 1, cull_front, smooth;
 static int on_fog, fog_mode = GL_EXP, on_offset; static float fog_density = 1, fog_start, fog_end = 1, offset_units, clear_d = 1; static u32 fog_col; static int color_on = 1;
 static float aref, col[4] = { 1, 1, 1, 1 }; static u32 clear_col;
 static void state_dirty(void) { dirty |= DIRTY_STATE; }
@@ -256,14 +263,33 @@ static void set_fog(void) {
 static int flip(int f) { static const u8 o[8] = { 0, 4, 2, 6, 1, 5, 3, 7 }; return reversed ? o[f] : f; }
 static int varies, last_varies = -1; static u32 last_const;
 static u32 pack(const float *c) { int i, v[4]; for (i = 0; i < 4; i++) { v[i] = (int)(c[i] * 255 + 0.5f); if (v[i] > 255) v[i] = 255; if (v[i] < 0) v[i] = 0; } return (u32)v[3] << 24 | (u32)v[0] << 16 | (u32)v[1] << 8 | (u32)v[2]; }
+static int in_use(int u) { return on_texs[u] && bounds[u]->w; }
+static void use_texture(tex_t *t, int u) {
+    GrTexInfo i; int mip = t->small_ > t->large && t->min >= GL_NEAREST_MIPMAP_NEAREST;
+    if (t->addr[u] < 0) place(t, u);
+    info(t, &i); G(grTexSource)(u, t->addr[u], 3, &i);
+    G(grTexFilterMode)(u, t->min == GL_LINEAR || t->min == GL_LINEAR_MIPMAP_NEAREST || t->min == GL_LINEAR_MIPMAP_LINEAR, t->mag == GL_LINEAR);
+    G(grTexClampMode)(u, t->clamp, t->clamp); G(grTexMipMapMode)(u, mip, 0);
+}
 static void validate(void) {
-    int t = on_tex && bound->w;
+    int one = in_use(0) ? 0 : 1, t = in_use(one), both = in_use(0) && in_use(1);       /* one: the unit that counts when only one is on */
     if (varies != last_varies) { last_varies = varies; dirty |= DIRTY_STATE; }
+    if (both != two) { two = both; dirty = DIRTY_STATE | DIRTY_TEX; G(grHints)(0, both ? HINT_ST_DIFF_TMU1 : 0); }
     if (dirty & DIRTY_STATE) {
         int loc = varies ? ITERATED : CONSTANT;
         if (!t) { G(grColorCombine)(FN_LOCAL, 0, loc, OTHER_CONSTANT, 0); G(grAlphaCombine)(FN_LOCAL, 0, loc, OTHER_CONSTANT, 0); }
-        else if (env == GL_MODULATE) { G(grColorCombine)(FN_SCALE, FAC_LOCAL, loc, OTHER_TEXTURE, 0); G(grAlphaCombine)(FN_SCALE, FAC_LOCAL, loc, OTHER_TEXTURE, 0); }
+        else if (envs[one] == GL_MODULATE) { G(grColorCombine)(FN_SCALE, FAC_LOCAL, loc, OTHER_TEXTURE, 0); G(grAlphaCombine)(FN_SCALE, FAC_LOCAL, loc, OTHER_TEXTURE, 0); }
         else { G(grColorCombine)(FN_SCALE, FAC_ONE, CONSTANT, OTHER_TEXTURE, 0); G(grAlphaCombine)(FN_SCALE, FAC_ONE, CONSTANT, OTHER_TEXTURE, 0); }
+        if (units > 1) {
+            if (!both) G(grTexCombine)(0, FN_LOCAL, 0, FN_LOCAL, 0, 0, 0);
+            else switch (envs[1]) {                                       /* alpha is multiplied, whatever happens to the colour */
+            case GL_MODULATE: G(grTexCombine)(0, FN_SCALE, FAC_LOCAL, FN_SCALE, FAC_LOCAL, 0, 0); break;
+            case GL_BLEND: G(grTexCombine)(0, FN_SCALE, 8 | FAC_LOCAL, FN_SCALE, FAC_LOCAL, 0, 0); break;     /* Quake's light maps are negatives */
+            case GL_ADD: G(grTexCombine)(0, FN_SCALE_ADD, FAC_ONE, FN_SCALE, FAC_LOCAL, 0, 0); break;
+            default: G(grTexCombine)(0, FN_LOCAL, 0, FN_LOCAL, 0, 0, 0);
+            }
+            if (both) G(grTexCombine)(1, FN_LOCAL, 0, FN_LOCAL, 0, 0, 0);
+        }
         if (on_blend) G(grAlphaBlendFunction)(sfac, dfac, 4, 0); else G(grAlphaBlendFunction)(4, 0, 4, 0);
         G(grAlphaTestFunction)(on_alpha ? afunc : CMP_ALWAYS); G(grAlphaTestReferenceValue)((u8)(aref * 255));
         G(grDepthBufferMode)(on_depth ? DEPTH_W : DEPTH_OFF); G(grDepthBufferFunction)(flip(dfunc)); G(grDepthBiasLevel)((s16)(on_offset ? offset_units : 0)); G(grDepthMask)(on_depth && dmask);
@@ -271,21 +297,17 @@ static void validate(void) {
         set_fog();
     }
     if (!varies) { u32 c = pack(col); if (c != last_const) { last_const = c; G(grConstantColorValue)(c); } }
-    if (t && (dirty & DIRTY_TEX || bound->addr < 0)) {
-        GrTexInfo i; int mip = bound->small_ > bound->large && bound->min >= GL_NEAREST_MIPMAP_NEAREST;
-        if (bound->addr < 0) place(bound);
-        info(bound, &i); G(grTexSource)(0, bound->addr, 3, &i);
-        G(grTexFilterMode)(0, bound->min == GL_LINEAR || bound->min == GL_LINEAR_MIPMAP_NEAREST || bound->min == GL_LINEAR_MIPMAP_LINEAR, bound->mag == GL_LINEAR);
-        G(grTexClampMode)(0, bound->clamp, bound->clamp); G(grTexMipMapMode)(0, mip, 0);
-    }
+    if (both) { if (dirty & DIRTY_TEX || bounds[0]->addr[1] < 0 || bounds[1]->addr[0] < 0) { use_texture(bounds[0], 1); use_texture(bounds[1], 0); } }
+    else if (t && (dirty & DIRTY_TEX || bounds[one]->addr[0] < 0)) use_texture(bounds[one], 0);
     if (t) dirty &= ~DIRTY_TEX;
     dirty &= ~DIRTY_STATE;
 }
 
 /* ------------------------------------------------------------------ drawing */
-typedef struct { float x, y, z, w, s, t, c[4]; } vert_t;
+typedef struct { float x, y, z, w, st[2][2], c[4]; } vert_t;
+#define VERT_FLOATS (int)(sizeof(vert_t) / sizeof(float))
 #define VERTS 512
-static vert_t v[VERTS]; static int nv, mode; static float cs, ct; static u32 first_col;
+static vert_t v[VERTS]; static int nv, mode; static float st_now[2][2]; static u32 first_col;
 void APIENTRY glColor4f(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { col[0] = r; col[1] = g; col[2] = b; col[3] = a; }
 void APIENTRY glColor3f(GLfloat r, GLfloat g, GLfloat b) { glColor4f(r, g, b, 1); }
 void APIENTRY glColor4fv(const GLfloat *c) { glColor4f(c[0], c[1], c[2], c[3]); }
@@ -294,8 +316,8 @@ void APIENTRY glColor4ub(GLubyte r, GLubyte g, GLubyte b, GLubyte a) { glColor4f
 void APIENTRY glColor3ub(GLubyte r, GLubyte g, GLubyte b) { glColor4ub(r, g, b, 255); }
 void APIENTRY glColor4ubv(const GLubyte *c) { glColor4ub(c[0], c[1], c[2], c[3]); }
 void APIENTRY glColor3ubv(const GLubyte *c) { glColor4f(c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f, 1); }
-void APIENTRY glTexCoord2f(GLfloat s, GLfloat t) { cs = s; ct = t; }
-void APIENTRY glTexCoord2fv(const GLfloat *p) { cs = p[0]; ct = p[1]; }
+void APIENTRY glTexCoord2f(GLfloat s, GLfloat t) { st_now[0][0] = s; st_now[0][1] = t; }
+void APIENTRY glTexCoord2fv(const GLfloat *p) { glTexCoord2f(p[0], p[1]); }
 void APIENTRY glBegin(GLenum m) { mode = m; nv = 0; varies = 0; if (!mvp_ok) { mul(mvp, mat[1][top[1]], mat[0][top[0]]); mvp_ok = 1; } }
 
 static float side(const vert_t *p, int k) { switch (k) { case 0: return p->z + p->w; case 1: return p->w + p->x; case 2: return p->w - p->x; case 3: return p->w + p->y; } return p->w - p->y; }
@@ -304,7 +326,11 @@ static vert_t bufs[2][VERTS + 8]; static GrVertex g[VERTS + 8];
 static void project(GrVertex *o, const vert_t *p) {
     float w = 1.0f / p->w, d = w / wscale;
     o->x = vpx + p->x * w * vpw; o->y = vpy - p->y * w * vph; o->oow = d; o->tmuvtx[0].oow = d;
-    if (on_tex) { o->tmuvtx[0].sow = p->s * bound->ss * d; o->tmuvtx[0].tow = p->t * bound->ts * d; }
+    if (two) {
+        o->tmuvtx[1].oow = d; o->tmuvtx[1].sow = p->st[0][0] * bounds[0]->ss * d; o->tmuvtx[1].tow = p->st[0][1] * bounds[0]->ts * d;
+        o->tmuvtx[0].sow = p->st[1][0] * bounds[1]->ss * d; o->tmuvtx[0].tow = p->st[1][1] * bounds[1]->ts * d;
+    } else if (on_texs[0]) { o->tmuvtx[0].sow = p->st[0][0] * bounds[0]->ss * d; o->tmuvtx[0].tow = p->st[0][1] * bounds[0]->ts * d; }
+    else if (on_texs[1]) { o->tmuvtx[0].sow = p->st[1][0] * bounds[1]->ss * d; o->tmuvtx[0].tow = p->st[1][1] * bounds[1]->ts * d; }
     if (varies) { o->r = p->c[0] * 255; o->g = p->c[1] * 255; o->b = p->c[2] * 255; o->a = p->c[3] * 255; }
 }
 static void convex(const vert_t *const *in, int n) {
@@ -321,7 +347,7 @@ static void convex(const vert_t *const *in, int n) {
             o = a == bufs[0] ? bufs[1] : bufs[0];
             for (i = 0; i < n; i++) {
                 const vert_t *p = &a[i]; float dp = side(p, k);
-                if ((dp >= 0) != (ds >= 0) && m < VERTS + 7) { float f = ds / (ds - dp); int e; for (e = 0; e < 10; e++) (&o[m].x)[e] = (&s->x)[e] + f * ((&p->x)[e] - (&s->x)[e]); m++; }
+                if ((dp >= 0) != (ds >= 0) && m < VERTS + 7) { float f = ds / (ds - dp); int e; for (e = 0; e < VERT_FLOATS; e++) (&o[m].x)[e] = (&s->x)[e] + f * ((&p->x)[e] - (&s->x)[e]); m++; }
                 if (dp >= 0 && m < VERTS + 7) o[m++] = *p;
                 s = p; ds = dp;
             }
@@ -342,7 +368,7 @@ static void line(const vert_t *a, const vert_t *b) {
         if (dp < 0 && dq < 0) return;
         if (dp >= 0 && dq >= 0) continue;
         f = dp / (dp - dq);
-        for (e = 0; e < 10; e++) { float m = (&p.x)[e] + f * ((&q.x)[e] - (&p.x)[e]); if (dp < 0) (&p.x)[e] = m; else (&q.x)[e] = m; }
+        for (e = 0; e < VERT_FLOATS; e++) { float m = (&p.x)[e] + f * ((&q.x)[e] - (&p.x)[e]); if (dp < 0) (&p.x)[e] = m; else (&q.x)[e] = m; }
     }
     project(&o[0], &p); project(&o[1], &q); G(grDrawLine)(&o[0], &o[1]);
 }
@@ -393,7 +419,7 @@ void APIENTRY glVertex3f(GLfloat x, GLfloat y, GLfloat z) {
     if (!nv) first_col = c; else if (c != first_col) varies = 1;
     p->x = mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12]; p->y = mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13];
     p->z = mvp[2] * x + mvp[6] * y + mvp[10] * z + mvp[14]; p->w = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
-    p->s = cs; p->t = ct; memcpy(p->c, col, sizeof col); nv++;
+    memcpy(p->st, st_now, sizeof st_now); memcpy(p->c, col, sizeof col); nv++;
 }
 void APIENTRY glVertex3fv(const GLfloat *p) { glVertex3f(p[0], p[1], p[2]); }
 void APIENTRY glVertex2f(GLfloat x, GLfloat y) { glVertex3f(x, y, 0); }
@@ -402,19 +428,28 @@ void APIENTRY glVertex2fv(const GLfloat *p) { glVertex3f(p[0], p[1], 0); }
 void APIENTRY glVertex2i(GLint x, GLint y) { glVertex3f((float)x, (float)y, 0); }
 void APIENTRY glVertex3d(GLdouble x, GLdouble y, GLdouble z) { glVertex3f((float)x, (float)y, (float)z); }
 
+/* ------------------------------------------------------------------ two textures at once, under both of its names */
+static void pick(int u) { if (u >= 0 && u < 2) act = u; }
+static void coord(int u, float s, float t) { if (u >= 0 && u < 2) { st_now[u][0] = s; st_now[u][1] = t; } }
+void APIENTRY glSelectTextureSGIS(GLenum t) { pick((int)t - 0x835E); }
+void APIENTRY glMTexCoord2fSGIS(GLenum t, GLfloat a, GLfloat b) { coord((int)t - 0x835E, a, b); }
+void APIENTRY glActiveTextureARB(GLenum t) { pick((int)t - 0x84C0); }
+void APIENTRY glMultiTexCoord2fARB(GLenum t, GLfloat a, GLfloat b) { coord((int)t - 0x84C0, a, b); }
+void APIENTRY glMultiTexCoord2fvARB(GLenum t, const GLfloat *p) { coord((int)t - 0x84C0, p[0], p[1]); }
+
 /* ------------------------------------------------------------------ vertex arrays */
 typedef struct { int on, n, type, stride; const u8 *p; } array_t;
-static array_t av, ac, at;
+static array_t av, ac, ats[2]; static int client_unit;
 static void set_array(array_t *a, int n, int type, int stride, const void *p) { a->n = n; a->type = type; a->p = p; a->stride = stride ? stride : n * (type == GL_UNSIGNED_BYTE ? 1 : 4); }
 void APIENTRY glVertexPointer(GLint n, GLenum t, GLsizei s, const GLvoid *p) { set_array(&av, n, (int)t, s, p); }
 void APIENTRY glColorPointer(GLint n, GLenum t, GLsizei s, const GLvoid *p) { set_array(&ac, n, (int)t, s, p); }
-void APIENTRY glTexCoordPointer(GLint n, GLenum t, GLsizei s, const GLvoid *p) { set_array(&at, n, (int)t, s, p); }
-static void client(GLenum a, int on) { if (a == GL_VERTEX_ARRAY) av.on = on; else if (a == GL_COLOR_ARRAY) ac.on = on; else if (a == GL_TEXTURE_COORD_ARRAY) at.on = on; }
+void APIENTRY glTexCoordPointer(GLint n, GLenum t, GLsizei s, const GLvoid *p) { set_array(&ats[client_unit], n, (int)t, s, p); }
+static void client(GLenum a, int on) { if (a == GL_VERTEX_ARRAY) av.on = on; else if (a == GL_COLOR_ARRAY) ac.on = on; else if (a == GL_TEXTURE_COORD_ARRAY) ats[client_unit].on = on; }
 void APIENTRY glEnableClientState(GLenum a) { client(a, 1); }
 void APIENTRY glDisableClientState(GLenum a) { client(a, 0); }
 void APIENTRY glArrayElement(GLint i) {
     if (ac.on) { const u8 *p = ac.p + i * ac.stride; if (ac.type == GL_UNSIGNED_BYTE) glColor4ub(p[0], p[1], p[2], ac.n == 4 ? p[3] : 255); else { const float *f = (const float *)p; glColor4f(f[0], f[1], f[2], ac.n == 4 ? f[3] : 1); } }
-    if (at.on) glTexCoord2fv((const float *)(at.p + i * at.stride));
+    { int u; for (u = 0; u < units; u++) if (ats[u].on) memcpy(st_now[u], ats[u].p + i * ats[u].stride, 8); }
     if (av.on) { const float *f = (const float *)(av.p + i * av.stride); glVertex3f(f[0], f[1], av.n > 2 ? f[2] : 0); }
 }
 void APIENTRY glDrawArrays(GLenum m, GLint f, GLsizei n) { glBegin(m); while (n-- > 0) glArrayElement(f++); glEnd(); }
@@ -423,6 +458,7 @@ void APIENTRY glDrawElements(GLenum m, GLsizei n, GLenum t, const GLvoid *p) {
     for (i = 0; i < n; i++) glArrayElement(t == GL_UNSIGNED_INT ? ((const int *)p)[i] : t == GL_UNSIGNED_SHORT ? ((const u16 *)p)[i] : ((const u8 *)p)[i]);
     glEnd();
 }
+void APIENTRY glClientActiveTextureARB(GLenum t) { if (t == 0x84C0 || t == 0x84C1) client_unit = (int)t - 0x84C0; }
 void APIENTRY glLockArraysEXT(GLint f, GLsizei n) { (void)f; (void)n; }
 void APIENTRY glUnlockArraysEXT(void) { }
 
@@ -433,21 +469,27 @@ int mgl_open(int w, int h) {
     while (k < 4 && size[k][0] < w) k++;
     connect_glide(); G(grGlideInit)();
     if (!G(grSstQueryHardware)(&hw)) return 0;
+    units = !hw.sst[0].type && hw.sst[0].u.voodoo.nTexelfx > 1 ? 2 : 1;
     G(grSstSelect)(0);
     if (!G(grSstWinOpen)(0, size[k][2], 0, 0, 0, 2, 1)) return 0;
     scr_w = size[k][0]; scr_h = size[k][1]; to_x = (float)scr_w / w; to_y = (float)scr_h / h; opened = 1; last_varies = -1; dirty = 3; tmu_size = (int)G(grTexMaxAddress)(0) + 8;
     for (cur = 0; cur < 2; cur++) glLoadIdentity();
-    cur = 0; for (i = 0; i < TEXTURES; i++) { tex[i].addr = -1; tex[i].min = tex[i].mag = GL_LINEAR; }
+    cur = 0; for (i = 0; i < TEXTURES; i++) { tex[i].addr[0] = tex[i].addr[1] = -1; tex[i].min = tex[i].mag = GL_LINEAR; }
     glViewport(0, 0, w, h);
     return 1;
 }
 void mgl_close(void) { if (opened) { opened = 0; G(grGlideShutdown)(); } }
 void mgl_swap(int interval) { G(grBufferSwap)(interval); }
-const GLubyte *APIENTRY glGetString(GLenum n) { return (const GLubyte *)(n == GL_VENDOR ? "Glide ISA" : n == GL_RENDERER ? "3Dfx Glide ISA MiniGL" : n == GL_VERSION ? "1.1" : n == GL_EXTENSIONS ? "GL_EXT_paletted_texture GL_EXT_shared_texture_palette GL_EXT_compiled_vertex_array GL_3DFX_set_global_palette" : ""); }
+#define EXTENSIONS "GL_EXT_paletted_texture GL_EXT_shared_texture_palette GL_EXT_compiled_vertex_array GL_3DFX_set_global_palette"
+const GLubyte *APIENTRY glGetString(GLenum n) {
+    return (const GLubyte *)(n == GL_VENDOR ? "Glide ISA" : n == GL_RENDERER ? "3Dfx Glide ISA MiniGL" : n == GL_VERSION ? "1.1" :
+        n == GL_EXTENSIONS ? (units > 1 ? "GL_SGIS_multitexture GL_ARB_multitexture " EXTENSIONS : EXTENSIONS) : "");
+}
 void APIENTRY glReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, GLvoid *p) { (void)x; (void)y; (void)t; memset(p, 0, w * h * (f == GL_RGB ? 3 : 4)); }
 void APIENTRY glDrawBuffer(GLenum b) { if (opened) G(grRenderBuffer)(b != GL_FRONT && b != GL_FRONT_LEFT); }
 GLenum APIENTRY glGetError(void) { return 0; }
-void APIENTRY glGetIntegerv(GLenum p, GLint *o) { if (p == GL_MAX_TEXTURE_SIZE) *o = 256; else if (p == GL_VIEWPORT) memcpy(o, view, sizeof view); else *o = 0; }
+void APIENTRY glGetIntegerv(GLenum p, GLint *o) { if (p == GL_MAX_TEXTURE_SIZE) *o = 256; else if (p == GL_VIEWPORT) memcpy(o, view, sizeof view); else if (p == 0x84E2) *o = units;   /* GL_MAX_TEXTURE_UNITS_ARB */
+     else *o = 0; }
 void APIENTRY glReadBuffer(GLenum b) { (void)b; }
 void APIENTRY glFinish(void) { }
 void APIENTRY glFlush(void) { }

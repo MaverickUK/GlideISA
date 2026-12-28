@@ -68,4 +68,6 @@ enum { LFB_565, LFB_555, LFB_1555, LFB_888 = 4, LFB_8888 = 5, LFB_565_Z = 12, LF
 #define CMP_ALWAYS 7
 #define NULL_MIPMAP ((u32)-1)
 #define HINT_W_DIFF_TMU0 2u
+#define HINT_W_DIFF_TMU1 8u
+#define HINT_ST_DIFF_TMU1 16u
 #endif

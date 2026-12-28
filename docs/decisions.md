@@ -11,7 +11,8 @@
 | 16-bit only | Half the bus cycles. IOCS16# is driven in hardware | An 8-bit version: ~1 MB/s |
 | Economic JLCPCB assembly, no gold-finger option | Cost. ENIG is good enough for a prototype's edge contacts | OSP: bare copper contacts. HASL: uneven for the 0.4 mm-pitch chip, and spoils the gold logo |
 | Pi parallel to the board on a hand-soldered header | Component side out, HDMI at the bracket | A Zero 2 **WH**: its header is on the wrong side and mirrors the pinout |
-| Driver culls and clips, and joins triangles into fans | Bytes saved on the bus are worth more than processor time | |
+| Driver culls, clips and packs triangles | Bytes saved on the bus are worth more than processor time, down to about a Pentium 100 | Fans and strips alone: twice the bytes |
+| Two texture units | A wall and its light map go once, not twice. GLQuake, Quake II and Voodoo 2 games look for it | A Quake-only command |
 | Windows 95/98/Me only, no VxD | They let programs use ports directly, so one DLL in the game's folder is enough | NT, 2000 and XP: need a kernel driver, and few such PCs have ISA |
 | Our own small OpenGL | Quake-family games need about 60 calls. Half the texture data with shared palettes | Porting Mesa: large, and built for speed on PCI |
 
@@ -24,4 +25,7 @@
 - **The OVL has no C start-up code**, so nothing in it may call the C library.
 - **The BIOS clock cannot be trusted.** Games reprogram the timer. Driver 0.1 used it for its time-outs and frame rate; 0.2 reads the battery-backed clock.
 - **Open Watcom's DOS/4GW loads no DLLs**, not even 3dfx's own (error 2302). GTA's built-in DOS/4GW Professional does. Run a control before blaming the driver.
+- **Measure before choosing what to speed up.** Sending Quake's walls once was meant to halve the data. In the busiest demo it saved 9%: that scene is mostly monsters. Packing every triangle saved far more.
+- **Count the processor's cost too.** The first packing code would have eaten most of its own gain on a Pentium 100.
+- **A test must check that a new picture arrived.** One passed with a broken driver, because the picture before it looked the same.
 - **A vertex can be 6 dwords**, not 5: position, colour, 1/w, 1/z, s, t. The tests caught that one.

@@ -50,6 +50,11 @@ W BOOL WINAPI wglSwapIntervalEXT(int n) { interval = n; return TRUE; }
 
 /* "..EXT" functions are found by name in this file's own export list. */
 static HINSTANCE self;
-W PROC WINAPI wglGetProcAddress(LPCSTR n) { return !strcmp(n, "glColorTableEXT") || !strcmp(n, "gl3DfxSetPaletteEXT") || !strcmp(n, "glLockArraysEXT") || !strcmp(n, "glUnlockArraysEXT") || !strcmp(n, "wglSwapIntervalEXT") ? (PROC)GetProcAddress(self, n) : 0; }
+W PROC WINAPI wglGetProcAddress(LPCSTR n) {
+    static const char *const ext[] = { "glColorTableEXT", "gl3DfxSetPaletteEXT", "glLockArraysEXT", "glUnlockArraysEXT", "wglSwapIntervalEXT", "glSelectTextureSGIS", "glMTexCoord2fSGIS",
+        "glActiveTextureARB", "glClientActiveTextureARB", "glMultiTexCoord2fARB", "glMultiTexCoord2fvARB" };
+    int i; for (i = 0; i < (int)(sizeof ext / sizeof *ext); i++) if (!strcmp(n, ext[i])) return (PROC)GetProcAddress(self, n);
+    return 0;
+}
 W PROC WINAPI wglGetDefaultProcAddress(LPCSTR n) { return wglGetProcAddress(n); }
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r; if (why == DLL_PROCESS_ATTACH) self = h; return TRUE; }

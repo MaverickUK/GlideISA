@@ -13,9 +13,9 @@ extern void GAPI grTexCombine(int, int, int, int, int, FxBool, FxBool);
 #define MAX_MM 1024
 static GrMipMapInfo mm[MAX_MM];
 static float mm_bias[MAX_MM];
-static u32 mm_next, mm_free;
+static u32 mm_next, mm_used[2];                /* bytes taken, for each texture unit */
 
-void gutex_reset(void) { mm_next = mm_free = 0; drv.s.mm_current = -1; }
+void gutex_reset(void) { mm_next = mm_used[0] = mm_used[1] = 0; drv.s.mm_current[0] = drv.s.mm_current[1] = -1; }
 static int ok(u32 id) { return id < mm_next; }
 /* tmu_base_address is where a 256-texel level would start, as in 3dfx's own driver. */
 static u32 above(const GrMipMapInfo *m) { return m->lod_max ? tex_mem(m->lod_max - 1, 0, m->aspect_ratio, m->format, 3) : 0; }
@@ -23,17 +23,17 @@ static u32 above(const GrMipMapInfo *m) { return m->lod_max ? tex_mem(m->lod_max
 u32 GAPI guTexAllocateMemory(int tmu, u8 mask, int w, int h, int format, int mip, int small_lod, int large_lod, int aspect,
                              int sclamp, int tclamp, int minf, int magf, float bias, FxBool trilinear) {
     GrMipMapInfo *m; u32 n;
-    if (tmu || mm_next >= MAX_MM || small_lod < 0 || small_lod > 8 || large_lod < 0 || large_lod > small_lod || aspect < 0 || aspect > 6) return NULL_MIPMAP;
+    if (tmu < 0 || tmu >= settings.tmus || mm_next >= MAX_MM || small_lod < 0 || small_lod > 8 || large_lod < 0 || large_lod > small_lod || aspect < 0 || aspect > 6) return NULL_MIPMAP;
     n = tex_mem(small_lod, large_lod, aspect, format, 3);
-    if (mm_free < 0x200000u && mm_free + n > 0x200000u) mm_free = 0x200000u;       /* a rule of the real chip some games count on */
-    if (mm_free + n > GS_TEXMEM_SIZE) return NULL_MIPMAP;
+    if (mm_used[tmu] < 0x200000u && mm_used[tmu] + n > 0x200000u) mm_used[tmu] = 0x200000u;       /* a rule of the real chip some games count on */
+    if (mm_used[tmu] + n > GS_TEXMEM_SIZE) return NULL_MIPMAP;
     m = &mm[mm_next];
     m->sst = 0; m->valid = 1; m->width = w; m->height = h; m->aspect_ratio = aspect; m->data = 0; m->format = format;
     m->mipmap_mode = mip; m->magfilter_mode = magf; m->minfilter_mode = minf; m->s_clamp_mode = sclamp; m->t_clamp_mode = tclamp;
     m->lod_min = small_lod; m->lod_max = large_lod; m->tmu = tmu; m->odd_even_mask = mask; m->trilinear = trilinear;
     m->lod_bias = (u32)f2i(bias * 4.0f) & 63; mm_bias[mm_next] = bias;
-    m->tmu_base_address = mm_free - above(m);
-    mm_free += n;
+    m->tmu_base_address = mm_used[tmu] - above(m);
+    mm_used[tmu] += n;
     return mm_next++;
 }
 FxBool GAPI guTexChangeAttributes(u32 id, int w, int h, int format, int mip, int small_lod, int large_lod, int aspect, int sclamp, int tclamp, int minf, int magf) {
@@ -64,7 +64,7 @@ void GAPI guTexDownloadMipMapLevel(u32 id, int lod, const void **src) {
     GrMipMapInfo *m;
     if (!ok(id) || lod < 0 || lod > 8) return;
     m = &mm[id];
-    grTexDownloadMipMapLevel(0, m->tmu_base_address + above(m), lod, m->lod_max, m->aspect_ratio, m->format, 3, (void *)*src);
+    grTexDownloadMipMapLevel(m->tmu, m->tmu_base_address + above(m), lod, m->lod_max, m->aspect_ratio, m->format, 3, (void *)*src);
     *src = (const u8 *)*src + level_bytes(m, lod);
 }
 void GAPI guTexDownloadMipMap(u32 id, const void *src, const GuNccTable *t) {
@@ -77,18 +77,18 @@ void GAPI guTexDownloadMipMap(u32 id, const void *src, const GuNccTable *t) {
 void GAPI guTexSource(u32 id) {
     GrMipMapInfo *m; GrTexInfo i;
     if (!ok(id)) return;
-    m = &mm[id]; drv.s.mm_current = (int)id;
+    m = &mm[id]; drv.s.mm_current[m->tmu] = (int)id;
     i.smallLod = m->lod_min; i.largeLod = m->lod_max; i.aspectRatio = m->aspect_ratio; i.format = m->format; i.data = 0;
-    if (m->format == FMT_YIQ || m->format == FMT_AYIQ) tex_set_ncc(m->ncc_table.packed);
-    grTexSource(0, m->tmu_base_address + above(m), 3, &i);
-    grTexFilterMode(0, m->minfilter_mode, m->magfilter_mode);
-    grTexClampMode(0, m->s_clamp_mode, m->t_clamp_mode);
-    grTexMipMapMode(0, m->mipmap_mode, 0);
-    grTexLodBiasValue(0, mm_bias[id]);
+    if (m->format == FMT_YIQ || m->format == FMT_AYIQ) tex_set_ncc(m->tmu, m->ncc_table.packed);
+    grTexSource(m->tmu, m->tmu_base_address + above(m), 3, &i);
+    grTexFilterMode(m->tmu, m->minfilter_mode, m->magfilter_mode);
+    grTexClampMode(m->tmu, m->s_clamp_mode, m->t_clamp_mode);
+    grTexMipMapMode(m->tmu, m->mipmap_mode, 0);
+    grTexLodBiasValue(m->tmu, mm_bias[id]);
 }
-u32 GAPI guTexGetCurrentMipMap(int tmu) { return tmu ? NULL_MIPMAP : (u32)drv.s.mm_current; }
+u32 GAPI guTexGetCurrentMipMap(int tmu) { return tmu < 0 || tmu >= settings.tmus ? NULL_MIPMAP : (u32)drv.s.mm_current[tmu]; }
 GrMipMapInfo *GAPI guTexGetMipMapInfo(u32 id) { return id < MAX_MM ? &mm[id] : 0; }
-u32 GAPI guTexMemQueryAvail(int tmu) { return tmu ? 0 : GS_TEXMEM_SIZE - mm_free; }
+u32 GAPI guTexMemQueryAvail(int tmu) { return tmu < 0 || tmu >= settings.tmus ? 0 : GS_TEXMEM_SIZE - mm_used[tmu]; }
 void GAPI guTexMemReset(void) { gutex_reset(); }
 
 void GAPI guTexCombineFunction(int tmu, int fn) {

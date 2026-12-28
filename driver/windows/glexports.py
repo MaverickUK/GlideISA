@@ -6,7 +6,8 @@ here = __file__.rsplit('/', 1)[0] if '/' in __file__ else '.'
 want = {n: int(b) for n, b in re.findall(rb'_(w?gl[A-Za-z0-9]+)@(\d+)', open(sys.argv[1], 'rb').read())}
 want = {n.decode(): b if b % 4 == 0 and b < 100 else b // 10 for n, b in want.items()}      # the next byte can look like another digit
 have = set(re.findall(r'\b(gl[A-Z0-9]\w*)\(', open(here + '/../opengl/GL/gl.h').read())) | set(re.findall(r'^W .*?\b(wgl\w+)\(', open(here + '/wgl.c').read(), re.M))
-ext = {'glColorTableEXT': 24, 'gl3DfxSetPaletteEXT': 4, 'glLockArraysEXT': 8, 'glUnlockArraysEXT': 0, 'wglSwapIntervalEXT': 4,
+ext = {'glColorTableEXT': 24, 'gl3DfxSetPaletteEXT': 4, 'glLockArraysEXT': 8, 'glUnlockArraysEXT': 0, 'glSelectTextureSGIS': 4, 'glMTexCoord2fSGIS': 12, 'glActiveTextureARB': 4,
+       'glClientActiveTextureARB': 4, 'glMultiTexCoord2fARB': 12, 'glMultiTexCoord2fvARB': 8, 'wglSwapIntervalEXT': 4,
        'wglChoosePixelFormat': 8, 'wglDescribePixelFormat': 16, 'wglGetPixelFormat': 4, 'wglSetPixelFormat': 12, 'wglSwapBuffers': 4, 'wglGetDefaultProcAddress': 4}      # for GDI32
 lost = sorted(n for n in want if n not in have)
 with open(sys.argv[2] + '/stubs.c', 'w') as f:

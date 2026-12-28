@@ -1,4 +1,4 @@
-# Windows 95/98/Me driver 0.3
+# Windows 95/98/Me driver 0.4
 
 | File | For |
 |---|---|
@@ -6,7 +6,7 @@
 | `opengl32.dll` | GLQuake and games built on Quake's engine. A small OpenGL that draws through `glide2x.dll`, like 3dfx's MiniGL |
 
 **Not yet run on real Windows or with a real card.** Tested under Wine set to act as Windows 98, with a virtual card. [What has been tested](../../docs/status.md).
-Needs `glide_pi` 0.3 or later. There is no driver for NT, 2000 or XP: they do not let programs use ports.
+Needs `glide_pi` 0.4 or later. There is no driver for NT, 2000 or XP: they do not let programs use ports.
 
 ## Using it
 1. Copy `glide2x.dll` into the game's folder. For OpenGL games copy `opengl32.dll` there too. Keep the originals. Nothing goes in `WINDOWS\SYSTEM`.
@@ -19,7 +19,7 @@ Games that use Glide 3 (`glide3x.dll`), the older `glide.dll`, or Direct3D are n
 ## How it works
 Windows 95, 98 and Me let any program use I/O ports, so there is no VxD or installer. `hw_win.c` is the only Windows-specific part of `glide2x.dll`; the rest is
 [the DOS driver's code](../dos/README.md). `opengl32.dll` is [`driver/opengl/minigl.c`](../opengl/minigl.c), also used by [Quake for DOS](../../games/quake/README.md), plus `wgl.c`.
-It has every OpenGL 1.1 function so that games start, but the ones Quake-family games never use do nothing. One texture at a time, textures up to 256x256, no reading back.
+It has every OpenGL 1.1 function so that games start, but the ones Quake-family games never use do nothing. Two textures at once (`GL_SGIS_multitexture`, which GLQuake and Quake II look for, and `GL_ARB_multitexture`), textures up to 256x256, no reading back.
 
 ## Building and testing
     make WATCOM=/path/to/watcom           # build/glide2x.dll and build/opengl32.dll

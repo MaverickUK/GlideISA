@@ -39,7 +39,7 @@ Copy our `GLIDE2X.OVL` over the one in the demo's folder. Program names are from
 | Quake (GLQuake) | **id's Windows source runs under Wine** with our `opengl32.dll` ([details](status.md)) |
 | Need for Speed II SE, Need for Speed III, Turok, Unreal, FreeSpace | Heavy for ISA, Unreal most of all |
 | POD | Only once patched to POD Gold: earlier versions use the older `glide.dll` ([source](https://www.vogons.org/viewtopic.php?p=275198)) |
-| Quake II | Uses OpenGL. Our `opengl32.dll` has the calls its source names, but it has never been run: there is no free game data |
+| Quake II | Uses OpenGL. Our `opengl32.dll` has every call its source makes, and the two-texture mode it looks for (0.4). It has never been run: there is no free game data |
 
 | Will not work | |
 |---|---|
