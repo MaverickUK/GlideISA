@@ -35,10 +35,12 @@
  * rows of w 16-bit pixels, each row padded to a dword. y counts down from the top.
  * Flags: 1 = write to the front buffer, 2 = show the front buffer now,
  * 4 = leave out pixels equal to bits 31-16 of the format dword (renderer 0.2 and later),
+ * 16 = the pixels are 16-bit depths, as the game has them, for the depth buffer (renderer 0.7 and later),
  * 8 = also keep the rows: a fourth dword, before them, says where in the keep, in dwords (renderer 0.5 and later). */
 #define GS_LFB      0x0A
 #define GS_LFB_KEEP 8
-/* LFBAGAIN: draws kept rows again. The same four dwords and flags 1, 2 and 4 as LFB, and no pixels.
+#define GS_LFB_DEPTH 16
+/* LFBAGAIN: draws kept rows again. The same four dwords and flags 1, 2, 4 and 16 as LFB, and no pixels.
  * The PC decides what goes where in the keep, and overwrites it as it likes (renderer 0.5 and later). */
 #define GS_LFBAGAIN 0x0F
 #define GS_KEEP     0x80000ul                   /* dwords: 2 MB */

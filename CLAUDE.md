@@ -25,6 +25,7 @@ Change both sides together, and their tests.
 ## Conventions
 - The driver may not call the C library, use `malloc`, or rely on start-up code. Watcom warnings are errors.
 - A new driver call must keep the exported names exactly equal to `driver/dos/tests/exports.txt`.
+- When a game is tested, in simulation or on the card, update its row in the README's "Games tested" table.
 - Say plainly what has only been simulated. Update `docs/status.md` when something runs on real hardware.
 - Board changes after rev A's order mean a new revision; keep the ordered files as they are.
 - Do not copy code from 3dfx's released Glide source or from Glidulator (GPL): read them for behaviour only.

@@ -129,6 +129,32 @@ static void t_aspect_mips(void) {
     }
 }
 
+// Depths written straight into the buffer, and comparing with a fixed value while storing the real depth (Archimedean Dynasty's cockpit).
+static void depth_rows(int x, int y, int w, int h, const uint16_t *p, uint32_t flags, uint32_t key) {
+    int row = (w + 1) / 2; gs_cmd(&g, GS_LFB, flags | GS_LFB_DEPTH, (uint32_t)(3 + row * h)); gs_w(&g, (uint32_t)x | (uint32_t)y << 16); gs_w(&g, (uint32_t)w | (uint32_t)h << 16); gs_w(&g, key << 16);
+    for (int j = 0; j < h; j++) for (int i = 0; i < row; i++) gs_w(&g, p[j * w + 2 * i] | (uint32_t)(2 * i + 1 < w ? p[j * w + 2 * i + 1] : 0) << 16);
+}
+static void t_fixed_depth(void) {
+    static uint16_t d[W * H]; static char nm[90]; srand(3);
+    for (int m = 1; m < 3; m++) for (int f = 0; f < 8; f++) for (int own = 0; own < 2; own++) {
+        snprintf(nm, sizeof nm, "%c compared with a fixed value, test %d, stored %d", m == 1 ? 'z' : 'w', f, own); begin(nm);
+        const int v0 = 0x5000; int X = 3, Y = 5, WW = W - 7, HH = H - 9;     // three values around the fixed one, in random pieces
+        for (int j = 0; j < HH; j++) for (int i = 0; i < WW; i++) d[j * WW + i] = (uint16_t)(rand() % 3 && i ? d[j * WW + i - 1] : rand() % 2 && j ? d[(j - 1) * WW + i] : v0 - 1 + rand() % 4);
+        gs_state(&g, GS_R_DEPTH, gs_depth(m, 7, 1, 0)); gs_clear(&g, 0xff0000ff, 0x4000); depth_rows(X, Y, WW, HH, d, 4, (uint32_t)v0 + 2);      // v0 + 2 = leave alone
+        // stored: 0x6800, which is w = 96. Two triangles over each other: the second sees what the first stored.
+        gs_state(&g, GS_R_DEPTH, gs_depth(m + 2, f, (unsigned)own, v0)); rect(0, 0, W, H, 0xffff0000, 1 / 96.0f, 0x6800, 0, 0); rect(0, 0, W, H, 0xff00ff00, 1 / 96.0f, 0x6800, 0, 0);
+        gs_state(&g, GS_R_DEPTH, gs_depth(m, 1, 0, 0)); rect(0, 0, W / 2, H, 0xffffffff, 1 / 88.0f, 0x6600, 0, 0); grab(); int bad = 0;      // white where the depth is beyond 0x6600
+        for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
+            int in = i >= X && i < X + WW && j >= Y && j < Y + HH, z = in ? d[(j - Y) * WW + i - X] : 0x4000; if (z == v0 + 2) z = 0x4000;
+            uint32_t c = 0x0000ff; for (int k = 0; k < 2; k++) { int less = v0 < z, eq = v0 == z; if (less ? f & 1 : eq ? f & 2 : f & 4) { c = k ? 0x00ff00 : 0xff0000; if (own) z = 0x6800; } }
+            if (i < W / 2 && z > 0x6600) c = 0xffffff;
+            const uint8_t *q = px + (j * W + i) * 4; if (((uint32_t)q[0] << 16 | (uint32_t)q[1] << 8 | q[2]) != c) bad++;
+        }
+        ok(!bad, "every pixel"); if (bad) printf("  %d pixels wrong\n", bad);
+    }
+    begin("depth before the mode is set"); gs_state(&g, GS_R_DEPTH, gs_depth(2, 7, 1, 0)); gs_state(&g, GS_R_DEPTH, 0); d[0] = d[1] = 0; depth_rows(8, 8, 2, 1, d, 0, 0);
+    gs_state(&g, GS_R_DEPTH, gs_depth(4, 5, 1, 0)); full(0xffff0000); grab(); want(8, 8, 0x000000, 0); want(10, 8, 0xff0000, 0); want(8, 9, 0xff0000, 0);
+}
 static void t_tests(void) {
     for (int f = 0; f < 8; f++) for (int d = -1; d <= 1; d++) {
         bool pass = f == 7 || (f & 1 && d < 0) || (f & 2 && d == 0) || (f & 4 && d > 0); static char nm[60];
@@ -206,7 +232,7 @@ static void t_stream(void) {
 int main(void) {
     unsigned fbo; setvbuf(stdout, NULL, _IONBF, 0);
     if (!offscreen_open(320, 120, &fbo) || !render_init(320, 120, fbo, NULL)) return 2;
-    t_cover(); t_combine(); t_formats(); t_perspective(); t_aspect_mips(); t_tests(); t_blend(); t_fog(); t_memory(); t_lfb(fbo);
+    t_cover(); t_combine(); t_formats(); t_perspective(); t_aspect_mips(); t_tests(); t_fixed_depth(); t_blend(); t_fog(); t_memory(); t_lfb(fbo);
     what = "GL"; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
     t_stream();
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);

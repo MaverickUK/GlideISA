@@ -1,7 +1,7 @@
 # What has been run
 
 Everything here ran with the real driver files, on DOS (DOSBox 0.74-3) or on Windows (Wine 9 set to act as Windows 98), with a **virtual card**.
-Nothing has run on real hardware yet. 28 December 2026, driver 0.7, renderer 0.6.
+Nothing has run on real hardware yet. 28 December 2026, driver 0.8, renderer 0.7.
 
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|
@@ -15,7 +15,7 @@ Nothing has run on real hardware yet. 28 December 2026, driver 0.7, renderer 0.6
 | Extreme Assault demo | yes, unmodified | | not compared |
 | Redguard demo | yes, unmodified. World, characters, fog, water, text | | not compared; looks right, except black squares in the menu where it shows a picture of the game |
 | Burnout: Championship Drag Racing demo | yes, unmodified. A race, the garage and a drive | | not compared; looks right |
-| Archimedean Dynasty demo, 3dfx patch | starts and opens the card; no mission tried yet | | not compared |
+| Archimedean Dynasty demo, 3dfx patch | yes, unmodified: one mission | | not compared; looks right |
 | Outlaws demo | | yes, unmodified. [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) for its 2D menus, as Wine's DirectDraw crashed on them | by eye: matches, except the in-game menu's background |
 | Turok demo | | yes, unmodified | by eye: matches |
 | Quake: [our DOS build](../games/quake/README.md) | yes | | not compared |
@@ -55,6 +55,9 @@ Where the two disagreed, 3dfx's own source and the test's description decided.
 - 0.6: Outlaws' in-game menu needs more than a screen of kept pieces, so all of it was sent again every frame: 665 KB, now about 8.
 
 - 0.7: Redguard's menu sends the same 256 KB of textures every frame. The driver now skips a large texture the card already has: about 9 KB a frame.
+
+- 0.8: Archimedean Dynasty marks its cockpit in the depth buffer, then draws the sea only where there is no mark. The driver dropped writes to the depth buffer,
+  and the "compare to bias" depth modes stored the fixed value in place of the real distance. The world was missing.
 
 ## Will not run
 Demos tried: Carmageddon Splat Pack has Glide 2.11 built in. The Tomb Raider 3dfx demo has no separate Glide file either.

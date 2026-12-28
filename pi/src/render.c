@@ -368,6 +368,8 @@ static void pointers(const vert_t *v) {
 }
 
 static void draw_batch(void);
+static float depth_value(uint32_t v);
+static bool has_stencil, depth_is_w;
 // Blending with the colour before fog: a light map over a fogged wall. GL has no such factor, so draw twice:
 // first multiply the picture by the plain colour, then add the fogged one.
 static void flush(void) {
@@ -400,15 +402,29 @@ static void draw_batch(void) {
     if (b == 0x0404) glDisable(GL_BLEND);
     else { glEnable(GL_BLEND); glBlendFuncSeparate(blend(b & 15, true), blend(b >> 4 & 15, false), blend(b >> 8 & 15, true), blend(b >> 12 & 15, false)); }
     pointers(batch);
-    glDrawArrays(batch_mode, 0, nbatch);
-    rstats.draws++;
+    if (mode < 3) { glDrawArrays(batch_mode, 0, nbatch); rstats.draws++; nbatch = 0; return; }
+    // "Compare to bias": a fixed value is compared with the buffer, but the real depth is what gets stored. GL cannot do that
+    // in one go. For each shape: draw it with the fixed value and mark where it passed, then store its depth there.
+    float fixed = depth_value(reg[GS_R_DEPTH] >> 16);
+    int step = !R(GS_R_DEPTH, 8, 1) || !has_stencil ? nbatch : batch_mode == GL_TRIANGLES ? 3 : batch_mode == GL_LINES ? 2 : 1;
+    for (int i = 0; i < nbatch; i += step) {
+        glDepthRangef(fixed, fixed);
+        if (step < nbatch || has_stencil) { glDepthMask(0); glEnable(GL_STENCIL_TEST); glStencilFunc(GL_ALWAYS, 1, 1); glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE); }
+        glDrawArrays(batch_mode, i, step); rstats.draws++;
+        glDepthRangef(0, 1);
+        if (!has_stencil) continue;
+        glColorMask(0, 0, 0, 0); glDepthMask(R(GS_R_DEPTH, 8, 1)); glDepthFunc(GL_ALWAYS); glStencilFunc(GL_EQUAL, 1, 1); glStencilOp(GL_KEEP, GL_KEEP, GL_ZERO);
+        glDrawArrays(batch_mode, i, step); rstats.draws++;
+        glDisable(GL_STENCIL_TEST); glDepthFunc(GL_NEVER + R(GS_R_DEPTH, 4, 3)); apply_masks();
+    }
     nbatch = 0;
 }
 
 static float w16(uint32_t v) { return (1.0f + (v & 0xfff) / 4096.0f) * (float)(1u << (v >> 12)); } // 4.12 float
 static float depth_value(uint32_t v) {         // a 16-bit clear or bias value as GL depth
     uint32_t m = R(GS_R_DEPTH, 0, 4);
-    if (m == 2 || m == 4) return v >= 0xffff ? 1.0f : 1.0f - 1.0f / w16(v);
+    if (m) depth_is_w = m == 2 || m == 4;      // while depth is off, as it was last
+    if (depth_is_w) return v >= 0xffff ? 1.0f : 1.0f - 1.0f / w16(v);
     return v / 65535.0f;
 }
 
@@ -447,6 +463,45 @@ static void show(int vsyncs, bool counted) {
     glViewport(0, 0, scr_w, scr_h);
 }
 
+// Depths written directly, such as a cockpit's outline. Rows of equal values become rectangles, drawn one value at a time.
+typedef struct { uint16_t x0, x1, y0, y1; uint32_t v; } run_t;
+static int by_value(const void *a, const void *b) { uint32_t x = ((const run_t *)a)->v, y = ((const run_t *)b)->v; return (x > y) - (x < y); }
+static void depth_write(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t row, const uint32_t *px, bool keyed, uint32_t key) {
+    static run_t *runs; static vert_t *v; static uint32_t room, vroom;
+    uint32_t n = 0, above = 0, start;
+    for (uint32_t j = 0; j < h; j++) {
+        const uint16_t *s = (const uint16_t *)(px + j * row); start = n;
+        if (n + w > room) { room = (n + w) * 2; runs = realloc(runs, room * sizeof *runs); if (!runs) abort(); }
+        for (uint32_t i = 0, e; i < w; i = e) {
+            for (e = i + 1; e < w && s[e] == s[i]; e++) {}
+            if (keyed && s[i] == key) continue;
+            while (above < start && (runs[above].y1 != y + j || runs[above].x0 < x + i)) above++;       // joins the rectangle just above it?
+            if (above < start && runs[above].x0 == x + i && runs[above].x1 == x + e && runs[above].v == s[i]) { run_t r = runs[above]; r.y1++; runs[above].y1 = runs[above].y0; runs[n++] = r; }
+            else runs[n++] = (run_t){ (uint16_t)(x + i), (uint16_t)(x + e), (uint16_t)(y + j), (uint16_t)(y + j + 1), s[i] };
+        }
+        above = start;
+    }
+    uint32_t k = 0; for (uint32_t i = 0; i < n; i++) if (runs[i].y1 > runs[i].y0) runs[k++] = runs[i];
+    if (!(n = k)) return;
+    qsort(runs, n, sizeof *runs, by_value);
+    if (n * 6 > vroom) { vroom = n * 12; v = realloc(v, vroom * sizeof *v); if (!v) abort(); }
+    float sx = 2.0f / scr_w, sy = 2.0f / scr_h;
+    for (uint32_t i = 0; i < n; i++) for (int c = 0; c < 6; c++) {
+        bool right = c == 1 || c == 2 || c == 4, low = c == 2 || c == 4 || c == 5;
+        v[i * 6 + (uint32_t)c] = (vert_t){ .x = (right ? runs[i].x1 : runs[i].x0) * sx - 1, .y = (low ? runs[i].y1 : runs[i].y0) * sy - 1, .oow = 1, .fogw = 1 };
+    }
+    glUseProgram(blit_prog); glUniform2f(blit_gamma, 1, -1);
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, white_tex);
+    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(1); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glColorMask(0, 0, 0, 0);
+    pointers(v);
+    for (uint32_t i = 0, e; i < n; i = e) {
+        for (e = i + 1; e < n && runs[e].v == runs[i].v; e++) {}
+        float z = depth_value(runs[i].v); glDepthRangef(z, z);
+        glDrawArrays(GL_TRIANGLES, (GLint)(i * 6), (GLsizei)((e - i) * 6)); rstats.draws++;
+    }
+    glDepthRangef(0, 1);
+}
+
 static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len, bool again) {
     static uint32_t keep[GS_KEEP];
     static uint32_t img[MAX_SIZE * MAX_SIZE];
@@ -459,6 +514,7 @@ static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len, bool agai
         if (!again) memcpy(keep + p[3], p + 4, row * h * 4);
     } else if (len != 3 + row * h) { rstats.bad++; return; }
     flush();
+    if (flags & GS_LFB_DEPTH) { depth_write(x, y, w, h, row, px, flags & 4, key); return; }
     for (uint32_t j = 0; j < h; j++) {
         const uint8_t *s = (const uint8_t *)(px + j * row);
         for (uint32_t i = 0; i < w; i++) {
@@ -504,7 +560,7 @@ static void draw(uint32_t flags, const uint32_t *p, uint32_t len, bool two, bool
     uint32_t dmode = R(GS_R_DEPTH, 0, 4); int bias = s16(reg[GS_R_DEPTH] >> 16);
     float su, sv, su1, sv1;
     scales(reg[GS_R_TEXFORMAT], &su, &sv); scales(reg[GS_R_TEXFORMAT1], &su1, &sv1);
-    float wscale = bias > -4096 ? 1.0f / (1.0f + bias / 4096.0f) : 1.0f, fixed = depth_value((uint16_t)bias);
+    float wscale = bias > -4096 ? 1.0f / (1.0f + bias / 4096.0f) : 1.0f;
     bool lower = R(GS_R_MISC, 6, 1);
     for (int i = 0; i < n; i++) {
         vert_t *o = &v[i];
@@ -523,7 +579,7 @@ static void draw(uint32_t flags, const uint32_t *p, uint32_t len, bool two, bool
         if (two && flags & GS_V_STF) { s = f32(p[0]); t = f32(p[1]); p += 2; }
         o->s1 = s * su1; o->t1 = t * sv1;
         o->c[0] = c >> 16; o->c[1] = c >> 8; o->c[2] = c; o->c[3] = c >> 24;
-        o->z = dmode == 1 ? (ooz + bias) / 65535.0f : dmode == 2 ? 1.0f - o->fogw * wscale : dmode ? fixed : 0;
+        o->z = dmode == 1 ? (ooz + bias) / 65535.0f : dmode == 2 ? 1.0f - o->fogw * wscale : dmode == 3 ? ooz / 65535.0f : dmode == 4 ? 1.0f - o->fogw : 0;
         o->z = clampf(o->z, 0, 1);
     }
     uint32_t shape = flags & 0xe0;
@@ -623,19 +679,21 @@ static void set_size(int w, int h) {
         const char *ext = (const char *)glGetString(GL_EXTENSIONS);
         glActiveTexture(GL_TEXTURE0);
         glGenRenderbuffers(1, &fb_depth); glBindRenderbuffer(GL_RENDERBUFFER, fb_depth);
-        glRenderbufferStorage(GL_RENDERBUFFER, strstr(ext, "GL_OES_depth24") ? GL_DEPTH_COMPONENT24_OES : GL_DEPTH_COMPONENT16, w, h);
+        has_stencil = strstr(ext, "GL_OES_packed_depth_stencil");
+        glRenderbufferStorage(GL_RENDERBUFFER, has_stencil ? GL_DEPTH24_STENCIL8_OES : strstr(ext, "GL_OES_depth24") ? GL_DEPTH_COMPONENT24_OES : GL_DEPTH_COMPONENT16, w, h);
         glGenFramebuffers(2, fbo);
         for (int i = 0; i < 2; i++) {
             fb_tex[i] = new_tex(w, h, GL_RGBA, NULL, GL_NEAREST);
             glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fb_tex[i], 0);
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
+            if (has_stencil) glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "frame buffer %d is not complete\n", i);
         }
     }
     glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1); glDepthMask(1); glClearColor(0, 0, 0, 1); glClearDepthf(1);
-    for (int i = 0; i < 2; i++) { glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); }
-    back = 1; to_front = front_drawn = false; glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]); glViewport(0, 0, w, h);
+    for (int i = 0; i < 2; i++) { glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT); }
+    back = 1; depth_is_w = false; to_front = front_drawn = false; glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]); glViewport(0, 0, w, h);
 }
 
 static void hello(int w, int h) {

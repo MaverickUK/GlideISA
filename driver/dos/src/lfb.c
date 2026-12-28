@@ -1,5 +1,5 @@
 /* Direct drawing. Games get a pointer to memory in the PC, filled with a colour nobody uses. On unlock,
- * whatever is no longer that colour was drawn by the game, and only those parts go to the card.
+ * whatever is no longer that colour was drawn by the game, and only those parts go to the card. The depth buffer the same.
  * The card has no way back, so reads see black. */
 #include "drv.h"
 
@@ -42,6 +42,7 @@ static void convert(u16 *d, const u8 *s, int n, int mode, int pipeline) {
     for (i = 0; i < n; i++) {
         u32 v, c; int opaque = 1;
         if (bpp(mode) == 2) v = ((const u16 *)s)[i]; else v = ((const u32 *)s)[i];
+        if (mode == LFB_ZA16) { d[i] = (u16)v; continue; }
         if (bpp(mode) == 2 ? v == KEY16 : v == KEY32) { d[i] = KEY16; continue; }
         if (mode == LFB_888 || mode == LFB_8888) {
             if (bgr) v = swap_rb(v);
@@ -104,15 +105,16 @@ static int equal(const u32 *a, const u32 *b, int n) { while (n--) if (*a++ != *b
 static void send_rect(int buffer, int x, int y, int w, int h, const u8 *src, int stride, int mode, int pipeline, int keyed) {
     static u32 row[MAX_W / 2 + 1];
     int direct = mode == LFB_565 && !(w & 1) && !((u32)(size_t)src & 3) && !(stride & 3) && !(drv.s.lfb_format & 1) && !(pipeline && ((drv.s.reg[GS_R_CHROMA] >> 24) || (drv.s.reg[GS_R_ALPHATEST] & 7) != CMP_ALWAYS));
-    int words = (w + 1) / 2, i, j;
+    int words = (w + 1) / 2, i, j, depth = mode == LFB_ZA16;
+    if (depth) { buffer = BUF_BACK; pipeline = 0; direct = !(w & 1) && !((u32)(size_t)src & 3) && !(stride & 3); }
     if (pipeline && !direct) keyed = 1;
     while (h > 0) {
         int k = BAND - y % BAND, known = 0, same = 0, flags;
         u32 head[4], *old; const u32 *p = NULL;
         if (k > h) k = h;
-        flags = (buffer == BUF_FRONT ? (h == k ? 3 : 1) : 0) | (keyed ? KEYED : 0);
+        flags = (buffer == BUF_FRONT ? (h == k ? 3 : 1) : 0) | (keyed ? KEYED : 0) | (depth ? GS_LFB_DEPTH : 0);
         head[0] = (u32)x | (u32)y << 16; head[1] = (u32)w | (u32)k << 16; head[2] = keyed ? (u32)KEY16 << 16 : 0; head[3] = 0;
-        old = find_piece(x, y, w, k, keyed, (u32)(words * k), &head[3], &known);
+        old = find_piece(x, y, w, k, keyed | depth << 1, (u32)(words * k), &head[3], &known);
         for (i = 0; i < k; i++, src += stride) {
             if (direct) p = (const u32 *)src; else { row[words - 1] = 0; convert((u16 *)row, src, w, mode, pipeline); p = row; }
             if (known && same == i && equal(p, old + i * words, words)) { same++; continue; }
@@ -138,7 +140,7 @@ static void send_rect(int buffer, int x, int y, int w, int h, const u8 *src, int
 typedef struct { int x0, x1, y0, y1, keyed; } rect_t;
 static void emit(const rect_t *r) {
     u32 stride = stride_of(wr.mode); int b = bpp(wr.mode), y;
-    if (wr.buffer != BUF_AUX && wr.mode != LFB_ZA16) {
+    {
         if (wr.origin == 1) send_rect(wr.buffer, r->x0, drv.h - r->y1, r->x1 - r->x0, r->y1 - r->y0, mem + (r->y1 - 1) * stride + r->x0 * b, -(int)stride, wr.mode, wr.pipeline, r->keyed);
         else send_rect(wr.buffer, r->x0, r->y0, r->x1 - r->x0, r->y1 - r->y0, mem + r->y0 * stride + r->x0 * b, (int)stride, wr.mode, wr.pipeline, r->keyed);
     }
@@ -182,6 +184,7 @@ FxBool GAPI grLfbLock(u32 type, int buffer, int mode, int origin, FxBool pipelin
     if (!write) mode = LFB_565;
     else if (mode == LFB_ANY) mode = buffer == BUF_AUX ? LFB_ZA16 : LFB_565;
     if (mode < 0 || mode > LFB_ZA16 || mode == 3 || (mode > LFB_8888 && mode < LFB_565_Z)) return 0;
+    if (write && buffer == BUF_AUX && mode != LFB_ZA16) return 0;
     stride = stride_of(mode);
     if (!need(stride * (u32)drv.h)) return 0;
     if (!write && !wr.on) { fill((u32 *)mem, stride * (u32)drv.h >> 2, 0); clean = 0; }
@@ -201,7 +204,8 @@ FxBool GAPI grLfbWriteRegion(int buffer, u32 x, u32 y, int format, u32 w, u32 h,
     if (x >= (u32)drv.w || y >= (u32)drv.h) return 1;
     if (w > (u32)drv.w - x) w = (u32)drv.w - x;
     if (h > (u32)drv.h - y) h = (u32)drv.h - y;
-    if (buffer != BUF_AUX && format != LFB_ZA16 && w && h) send_rect(buffer, (int)x, (int)y, (int)w, (int)h, (const u8 *)data, stride, format, 0, 0);
+    if (buffer == BUF_AUX && format != LFB_ZA16) return 0;
+    if (w && h) send_rect(buffer, (int)x, (int)y, (int)w, (int)h, (const u8 *)data, stride, format, 0, 0);
     return 1;
 }
 FxBool GAPI grLfbReadRegion(int buffer, u32 x, u32 y, u32 w, u32 h, u32 stride, void *data) {

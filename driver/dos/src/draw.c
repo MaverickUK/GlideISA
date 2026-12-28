@@ -61,8 +61,9 @@ static void work_out_needs(void) {
         n |= GS_V_ST16 | GS_V_OOW;
         if (settings.tmus > 1 && wants_unit1(r[GS_R_TEXCOMBINE])) n |= drv.s.hints & HINT_ST_DIFF_TMU1 ? NEED_UNIT1 | NEED_ST1 : NEED_UNIT1;
     }
-    if (depth == DEPTH_W || fog == 2) n |= tex && (drv.s.hints & HINT_W_DIFF_TMU0) ? GS_V_OOW | NEED_FOGW : GS_V_OOW;
-    if (depth == DEPTH_Z) n |= GS_V_OOZ;
+    /* The "compare to bias" modes, 2 higher, still store the real depth. */
+    if (depth == DEPTH_W || depth == DEPTH_W + 2 || fog == 2) n |= tex && (drv.s.hints & HINT_W_DIFF_TMU0) ? GS_V_OOW | NEED_FOGW : GS_V_OOW;
+    if (depth == DEPTH_Z || depth == DEPTH_Z + 2) n |= GS_V_OOZ;
     drv.need = n;
 }
 

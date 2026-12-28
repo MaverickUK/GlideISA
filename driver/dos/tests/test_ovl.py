@@ -154,10 +154,10 @@ def scene(g, seed):
         elif k == 19: getattr(g, '__call__')('guFogGenerateExp' + R.choice(['', '2']), g.ptr(0x22000), f(0.00001, 0.05)); g('grFogTable', g.ptr(0x22000)); g('grFogMode', R.choice([0, 1, 2, 0x102, 0x202])); g('grFogColorValue', R.getrandbits(32))
         elif k == 20: g('guFogGenerateLinear', g.ptr(0x22000), 1.0, f(20, 5000)); g('grFogTable', g.ptr(0x22000)); g('grClipWindow', R.randrange(100), R.randrange(100), R.randrange(100, 900), R.randrange(100, 700)); g('grGammaCorrectionValue', f(1, 2))
         elif k == 21:
-            m = R.choice([0, 1, 2, 4, 5, 12]); out.append(g.lock(1, R.randrange(2), m, R.randrange(2), R.randrange(2)))
-            for _ in range(30): g.lfb_put(R.randrange(200) * (2048 if m < 4 else 4096) + 4 * R.randrange(60), bytes(R.getrandbits(8) for _ in range(4 * R.randrange(1, 20))))
+            m = R.choice([0, 1, 2, 4, 5, 12, 15]); out.append(g.lock(1, 2 if m == 15 else R.randrange(2), m, R.randrange(2), R.randrange(2)))
+            for _ in range(30): g.lfb_put(R.randrange(200) * (2048 if m < 4 or m == 15 else 4096) + 4 * R.randrange(60), bytes(R.getrandbits(8) for _ in range(4 * R.randrange(1, 20))))
             b = 0
-            for b in (0, 1): out.append(g('grLfbUnlock', 1, b))
+            for b in (0, 1, 2): out.append(g('grLfbUnlock', 1, b))
         elif k == 22: g('grLfbWriteRegion', 1, R.randrange(300), R.randrange(200), R.choice([0, 1, 2, 5]), R.randrange(1, 70), R.randrange(1, 30), 300, g.ptr(0x40000))
         else:
             u = R.randrange(2); a = g('guTexAllocateMemory', u, 3, 64, 64, 10, 1, 4, 2, R.randrange(7), 0, 1, 1, 0, f(-2, 2), 0); out.append(a); g('guTexDownloadMipMap', a, g.ptr(0x40000), 0); g('guTexSource', a)
@@ -178,6 +178,6 @@ for seed in range(n):
         if i < 0 and len(x) == len(y): continue
         raise SystemExit('scene %d differs at dword %d of %d/%d: dos %s pc %s' % (seed, i // 4, len(x) // 4, len(y) // 4, x[i - 8:i + 16].hex(' ', 4), y[i - 8:i + 16].hex(' ', 4)))
 assert ovl.clock, 'the clock was read'
-log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.7\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
+log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.8\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
 print('ovl: ok, %d scenes, %.1f MB sent, %d dwords rounded differently, %d exports, settings and log work' % (n, len(ovl.stream) / 1e6, rounded, len(ovl.proc)))
 if len(sys.argv) > 3: open(sys.argv[3], 'wb').write(ovl.stream)

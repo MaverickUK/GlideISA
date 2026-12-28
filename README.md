@@ -18,6 +18,26 @@ Both are DOS programs [built from id's source](games/quake/README.md), running i
 Some monsters differ because Quake moves them partly at random.
 Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) contributors, [BSD-3-Clause](LICENSES/LibreQuake-BSD-3-Clause.txt).
 
+## Games tested
+
+"Simulation" is the real driver file on a PC emulator with a virtual card, and the real Pi renderer drawing the result. It shows whether a game works and looks right, not how fast it is.
+
+| Game | Version | System | Simulation | Real hardware |
+|---|---|---|---|---|
+| Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | Not yet |
+| Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | Not yet |
+| Extreme Assault | Demo | DOS | ✅ Plays, looks right | Not yet |
+| Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | Not yet |
+| Outlaws | Demo | Windows | 🟡 Plays; wrong background in the in-game menu | Not yet |
+| Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound or mouse | Not yet |
+| Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet |
+| Redguard | 3dfx demo | DOS | 🟡 Plays; black squares in the menu | Not yet |
+| Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | Not yet |
+| Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | Will not work |
+
+The demos ran unmodified, for minutes rather than hours, and without checking sound. 🟡 marks games that read the picture back, which this card cannot do.
+More detail, and test programs: [docs/compatibility.md](docs/compatibility.md). Games that should work but are untested: [docs/games.md](docs/games.md).
+
 ## How it fits together
 
 | Step | Part | Folder |

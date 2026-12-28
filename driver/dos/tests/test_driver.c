@@ -147,6 +147,22 @@ static void t_depth(void) {
         float cross = (1 / 10.0f - 1 / 4.0f) / (1 / 40.0f - 1 / 4.0f) * 200; want((int)cross - 5, 100, 0xff0000, 0); want((int)cross + 5, 100, 0x00ff00, 0); }
 }
 
+// Depth written by the game itself, by pointer and as a region, either way up: a cockpit's outline that nothing may cover.
+static void t_depth_writes(void) {
+    for (int way = 0; way < 2; way++) for (int org = 0; org < 2; org++) for (int odd = 0; odd < 2; odd++) {
+        open_("depth written directly", 7, 0); grColorCombine(1, 0, 0, 2, 0); grDepthBufferMode(4); grDepthBufferFunction(5); grDepthMask(1); grBufferClear(0x000080, 0, 65535);
+        int x0 = 40 + odd, x1 = 301 + odd * 2, y0 = 101, y1 = 163; static u16 z[62 * 400]; memset(z, 0, sizeof z);
+        if (way) { if (org) continue; ok(grLfbWriteRegion(2, (u32)x0, (u32)y0, 15, (u32)(x1 - x0), (u32)(y1 - y0), 800, z), "region"); }
+        else { GrLfbInfo_t i = { .size = sizeof i }; ok(grLfbLock(1, 2, 0xff, org, 0, &i) && i.writeMode == 15, "lock");
+            for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) ((u16 *)((u8 *)i.lfbPtr + (org ? 479 - y : y) * (int)i.strideInBytes))[x] = 0; ok(grLfbUnlock(1, 2), "unlock"); }
+        for (int f = 0; f < 3; f++) { grDepthMask(f == 0); grBufferClear(0, 0, 65535); if (f == 0) grLfbWriteRegion(2, (u32)x0, (u32)y0, 15, (u32)(x1 - x0), (u32)(y1 - y0), 800, z);
+            GrVertex a[4]; float x[4] = { 0, 640, 640, 0 }, y[4] = { 0, 0, 480, 480 }; for (int k = 0; k < 4; k++) { a[k] = V(x[k], y[k], 255, 0, 0, 0); a[k].oow = 0.01f; }
+            grDrawPolygonVertexList(4, a); grab(); u32 in = 0, out = 0xff0000;
+            want(x0, y0, in, 0); want(x1 - 1, y1 - 1, in, 0); want(x0 - 1, y0, out, 0); want(x1, y0, out, 0); want(x0, y0 - 1, out, 0); want(x0, y1, out, 0); want(170, 130, in, 0); }
+    }
+    open_("depth written directly", 7, 0); GrLfbInfo_t i = { .size = sizeof i }; ok(!grLfbLock(1, 2, 0, 0, 0, &i), "colours do not go in the depth buffer");
+}
+
 static void t_lfb(void) {
     static const int modes[] = { 0, 1, 2, 4, 5, 12 };
     for (int m = 0; m < 6; m++) for (int org = 0; org < 2; org++) {
@@ -350,7 +366,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_lfb(); t_kept(); t_same_texture(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_lfb(); t_kept(); t_same_texture(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;
