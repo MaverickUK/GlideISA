@@ -15,7 +15,7 @@ Our driver replaces the file a game loads: `GLIDE2X.OVL` (DOS) or `glide2x.dll` 
 | Extreme Assault | **The demo runs in DOSBox**: menus, briefing and flight. 43 KB a frame in flight (busiest tenth 72), much of it the cockpit's radar and scrolling text |
 | Carmageddon Splat Pack | The full game only. Its demo has Glide 2.11 built in and cannot work |
 | Screamer 2, Blood, Archimedean Dynasty | |
-| Redguard | Heavy for ISA |
+| Redguard | Tested with its demo: plays and looks right, about 84 KB a frame. The menu shows black where a picture of the game belongs |
 
 ## Free demos to test with
 Playable demos their publishers gave away, from the [DOS Games Archive](https://www.dosgamesarchive.com/related-games/3dfx).
@@ -25,7 +25,7 @@ Copy our `GLIDE2X.OVL` over the one in the demo's folder. Program names are from
 |---|---|---|
 | Grand Theft Auto, `gta3dfx.zip` | `DEMOFX.EXE` in `GTA3DFX\GTADOS` | First choice: 2D scenery, `guTex` textures, direct drawing |
 | Archimedean Dynasty | `AD3DFX.EXE` in `ADDEMO` | A full 3D game |
-| Burnout: Championship Drag Racing, `burndemo.zip` | `BURNOUT.EXE` in `BURNDEMO` | Fog, lines. Its motion blur reads the screen back, which we cannot do |
+| Burnout: Championship Drag Racing, `burndemo.zip` | `BURNOUT.EXE` in `BURNDEMO` | Tested: a race, the garage and a drive look right, about 25 KB a frame while driving. Nothing wrong seen with motion blur on |
 | Extreme Assault, [`xa_demo.exe`](https://archive.org/details/ExtremeAssault_1020) | `XA_3DFX.EXE`, after installing | **Works.** Cockpit drawn directly, over 3D |
 
 | Cannot work | |

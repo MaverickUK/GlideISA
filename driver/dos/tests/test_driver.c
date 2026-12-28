@@ -238,6 +238,31 @@ static void t_kept(void) {
     ok(cost[11] < cost[0] * 4 / 5 && cost[10] == cost[11], "some of it is reused, every frame"); u16 c = full[3][200][300 - 6]; want(300, 200, (uint32_t)((c >> 11) * 255 / 31) << 16 | (uint32_t)((c >> 5 & 63) * 255 / 63) << 8 | (uint32_t)((c & 31) * 255 / 31), 2);
 }
 
+// Textures sent again: nothing goes to the card if it already has them, and it always shows the last one.
+static void t_same_texture(void) {
+    static u16 art[6][256 * 256]; srand(9); GrVertex q[4]; int at[4] = { -1, -1, -1, -1 }, lod[4] = { 0 }, big[4] = { 0 }, bigl[4]; uint64_t skipped = 0, sent = 0;
+    for (int k = 0; k < 6; k++) for (int y = 0; y < 256 * 256; y++) art[k][y] = (u16)(0x0841 * (k * 5 + 1));
+    open_("textures sent again", 7, 0); guColorCombineFunction(4); grTexCombine(0, 1, 0, 1, 0, 0, 0);
+    for (int f = 0; f < 400; f++) {                              // four places that overlap: 128 KB pieces, 64 KB apart, in sizes from 128 KB to 32 bytes
+        int s = rand() % 4, k = rand() % 6, l = rand() % 3 ? 0 : rand() % 7; if (big[s] && rand() % 2) { k = big[s] - 1; l = bigl[s]; } if (l < 5) { big[s] = k + 1; bigl[s] = l; } u16 keep = 0; int e = -1; bool same = at[s] == k && lod[s] == l;
+        if (rand() % 4 == 0) { e = rand() % ((256 >> l) * (256 >> l)); keep = art[k][e]; art[k][e] ^= 0x8000; same = false; }       // one pixel, one bit
+        GrTexInfo i = { l, l, 3, 10, art[k] }; uint64_t d = host.dwords; grTexDownloadMipMap(0, (u32)s << 16, 3, &i); grSstIdle(); d = host.dwords - d;
+        u32 bytes = (u32)(2 * (256 >> l) * (256 >> l));
+        if (same && l < 5) { ok(d < 64, "not sent twice"); skipped++; } else { ok(d >= bytes / 4, "sent"); sent++; }
+        for (int o = 0; o < 4; o++) if (o != s && at[o] >= 0 && (u32)o * 65536 < (u32)s * 65536 + bytes && (u32)s * 65536 < (u32)o * 65536 + (u32)(2 * (256 >> lod[o]) * (256 >> lod[o]))) at[o] = -1;
+        at[s] = e < 0 ? k : -1; lod[s] = l;
+        for (int o = 0; o < 4; o++) if (at[o] >= 0 && f % 8 == 0) {
+            i.smallLod = i.largeLod = lod[o]; grTexSource(0, (u32)o << 16, 3, &i); grBufferClear(0, 0, 0);
+            for (int c = 0; c < 4; c++) { q[c] = T(100 + (c == 1 || c == 2 ? 200 : 0), 100 + (c > 1 ? 200 : 0), 1, 0, 0); q[c].tmuvtx[0].oow = 1; q[c].tmuvtx[0].sow = c == 1 || c == 2 ? 255 : 0; q[c].tmuvtx[0].tow = c > 1 ? 255 : 0; }
+            grDrawPolygonVertexList(4, q); grab(); int g = (at[o] * 5 + 1) * 255 / 31, g2 = (at[o] * 5 + 1) * 2 * 255 / 63;
+            want(120, 120, (uint32_t)g << 16 | (uint32_t)g2 << 8 | (uint32_t)g, 5); want(280, 250, (uint32_t)g << 16 | (uint32_t)g2 << 8 | (uint32_t)g, 5); what = "textures sent again";
+        }
+        if (e >= 0) art[k][e] = keep;
+    }
+    GrTexInfo i = { 0, 0, 3, 10, art[2] }; grTexDownloadMipMap(0, 0, 3, &i); open_("textures after a new start", 7, 0); uint64_t d = host.dwords; grTexDownloadMipMap(0, 0, 3, &i); grSstIdle(); ok(host.dwords - d > 32768, "sent again");
+    ok(skipped > 10 && sent > 100, "both happened"); printf("  %d textures sent, %d skipped\n", (int)sent, (int)skipped);
+}
+
 // The texture's 1/w and the one for fog and depth can differ (Turok).
 static void t_two_ws(void) {
     open_("two 1/w", 7, 0); static u16 t[64]; for (int k = 0; k < 64; k++) t[k] = 0xf800; GrTexInfo i = { 5, 5, 3, 10, t }; grTexDownloadMipMap(0, 0, 3, &i); grTexSource(0, 0, 3, &i); guColorCombineFunction(4);
@@ -325,7 +350,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_lfb(); t_kept(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_lfb(); t_kept(); t_same_texture(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

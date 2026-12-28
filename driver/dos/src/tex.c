@@ -36,9 +36,30 @@ u32 tex_mem(int small_lod, int large, int aspect, int format, u32 even_odd) {
 }
 static int bad(int small_lod, int large, int aspect) { return small_lod < 0 || small_lod > 8 || large < 0 || large > small_lod || aspect < 0 || aspect > 6; }
 
+/* The last large pieces sent, with two checksums. Redguard's menu sends the same 256 KB every frame: reading it
+ * costs a small part of sending it. Whatever is sent over a piece takes it off the list. */
+#define SENT 128
+static struct { u32 addr, bytes, a, b; } sent[SENT];
+static int nsent, next_sent;
+
+static void overwritten(u32 addr, u32 bytes) {
+    int i = 0;
+    while (i < nsent) if (sent[i].addr < addr + bytes && addr < sent[i].addr + sent[i].bytes) sent[i] = sent[--nsent]; else i++;
+}
+static int already_there(u32 addr, const u32 *p, u32 n) {
+    u32 a = n, b = 0, k; int i;
+    for (k = 0; k < n; k++) { a = (a ^ p[k]) * 0x9E3779B1u; a = a << 15 | a >> 17; b += a; }
+    n <<= 2;
+    for (i = 0; i < nsent; i++) if (sent[i].addr == addr) { if (sent[i].bytes == n && sent[i].a == a && sent[i].b == b) return 1; break; }
+    overwritten(addr, n);
+    if (nsent < SENT) i = nsent++; else { i = next_sent; next_sent = (next_sent + 1) % SENT; }
+    sent[i].addr = addr; sent[i].bytes = n; sent[i].a = a; sent[i].b = b;
+    return 0;
+}
+
 void tex_multi_reset(void);
 void tex_reset(void) {
-    int i, u; tex_multi_reset();
+    int i, u; tex_multi_reset(); nsent = 0;
     for (u = 0; u < 2; u++) { pal_dirty[u] = ncc_dirty[u] = 1; for (i = 0; i < 12; i++) ncc_on_pi[u][i] = 0; }
 }
 
@@ -84,6 +105,7 @@ void GAPI grTexDownloadMipMapLevelPartial(int tmu, u32 start, int lod, int large
         u32 *p, v = 0, i;
         if (first) return;                /* a 1- or 2-byte row in the middle: too small to see */
         for (i = 0; i < n; i++) v |= (u32)((u8 *)data)[i] << (8 * i);
+        overwritten(addr, 4);
         prim_close();
         p = cmd_begin(GS_TEXMEM, 0, 2); p[0] = addr; p[1] = v;
         return;
@@ -93,11 +115,13 @@ void GAPI grTexDownloadMipMapLevelPartial(int tmu, u32 start, int lod, int large
     n >>= 2;
     if (n <= 64) {                        /* small ones wait in the staging buffer */
         u32 *p, i;
+        overwritten(addr, n << 2);
         prim_close();
         p = cmd_begin(GS_TEXMEM, 0, n + 1); p[0] = addr;
         for (i = 0; i < n; i++) p[1 + i] = ((u32 *)data)[i];
         return;
     }
+    if (already_there(addr, (const u32 *)data, n)) return;
     cmd_bulk(GS_TEXMEM, 0, &head, 1, n);
     out_data(data, n);
 }

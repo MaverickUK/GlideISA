@@ -1,7 +1,7 @@
 # What has been run
 
 Everything here ran with the real driver files, on DOS (DOSBox 0.74-3) or on Windows (Wine 9 set to act as Windows 98), with a **virtual card**.
-Nothing has run on real hardware yet. 28 December 2026, driver and renderer 0.6.
+Nothing has run on real hardware yet. 28 December 2026, driver 0.7, renderer 0.6.
 
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|
@@ -13,13 +13,16 @@ Nothing has run on real hardware yet. 28 December 2026, driver and renderer 0.6.
 | [Nostalgic Glide demo](https://github.com/efliks/nostalgic-glide-demo) | yes | DOS only | not compared |
 | Grand Theft Auto, official 3dfx demo | yes, unmodified | not tried | not compared |
 | Extreme Assault demo | yes, unmodified | | not compared |
+| Redguard demo | yes, unmodified. World, characters, fog, water, text | | not compared; looks right, except black squares in the menu where it shows a picture of the game |
+| Burnout: Championship Drag Racing demo | yes, unmodified. A race, the garage and a drive | | not compared; looks right |
+| Archimedean Dynasty demo, 3dfx patch | starts and opens the card; no mission tried yet | | not compared |
 | Outlaws demo | | yes, unmodified. [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) for its 2D menus, as Wine's DirectDraw crashed on them | by eye: matches, except the in-game menu's background |
 | Turok demo | | yes, unmodified | by eye: matches |
 | Quake: [our DOS build](../games/quake/README.md) | yes | | not compared |
 | Quake: id's Windows GLQuake, through our `opengl32.dll` | | yes, windowed and full-screen | yes: 0.2% at most, apart from moving sky and water. With two texture units Glidulator draws light maps on the sky: it does not notice when a texture differs only in its format |
 | [Chocolate GLQuake](https://github.com/quakecodex/chocolate-glquake), through SDL 1.2 and our `opengl32.dll` | | yes, 320x240 to 1024x768 | not compared |
 
-Apart from GTA these were built from source for the test, with small changes to run without a keyboard. The Quake versions used [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) levels.
+Apart from the game demos these were built from source for the test, with small changes to run without a keyboard. The Quake versions used [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) levels.
 
 ![A software Voodoo on the left, Glide ISA on the right](reference-comparison.jpg)
 
@@ -51,7 +54,12 @@ Where the two disagreed, 3dfx's own source and the test's description decided.
 - 0.6: Turok gives fog and textures different distances. We used the texture's for both, and everything vanished in fog.
 - 0.6: Outlaws' in-game menu needs more than a screen of kept pieces, so all of it was sent again every frame: 665 KB, now about 8.
 
+- 0.7: Redguard's menu sends the same 256 KB of textures every frame. The driver now skips a large texture the card already has: about 9 KB a frame.
+
 ## Will not run
+Demos tried: Carmageddon Splat Pack has Glide 2.11 built in. The Tomb Raider 3dfx demo has no separate Glide file either.
+The December 1996 Screamer 2 demo shows no sign of 3dfx support.
+
 Programs that drive the Voodoo's registers themselves, such as the Blob Dylan intro, and anything for Glide 3.
 
 ## Doing it again
