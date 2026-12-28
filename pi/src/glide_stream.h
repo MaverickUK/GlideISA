@@ -35,12 +35,16 @@
  * rows of w 16-bit pixels, each row padded to a dword. y counts down from the top.
  * Flags: 1 = write to the front buffer, 2 = show the front buffer now,
  * 4 = leave out pixels equal to bits 31-16 of the format dword (renderer 0.2 and later),
+ * 32 = through the pixel pipeline: blending, depth test, masks and clip window as for triangles, with the alpha and depth
+ *      in the LFB register. 64 = with alpha 255 instead (both renderer 0.8 and later),
  * 16 = the pixels are 16-bit depths, as the game has them, for the depth buffer (renderer 0.7 and later),
  * 8 = also keep the rows: a fourth dword, before them, says where in the keep, in dwords (renderer 0.5 and later). */
 #define GS_LFB      0x0A
 #define GS_LFB_KEEP 8
 #define GS_LFB_DEPTH 16
-/* LFBAGAIN: draws kept rows again. The same four dwords and flags 1, 2, 4 and 16 as LFB, and no pixels.
+#define GS_LFB_PIPE 32
+#define GS_LFB_OPAQUE 64
+/* LFBAGAIN: draws kept rows again. The same four dwords and flags 1, 2, 4, 16, 32 and 64 as LFB, and no pixels.
  * The PC decides what goes where in the keep, and overwrites it as it likes (renderer 0.5 and later). */
 #define GS_LFBAGAIN 0x0F
 #define GS_KEEP     0x80000ul                   /* dwords: 2 MB */
@@ -108,7 +112,8 @@
 #define GS_R_TEXADDR1    17  /* counted from the start of unit 0's memory */
 #define GS_R_TEXFORMAT1  18
 #define GS_R_TEXMODE1    19
-#define GS_REGS          20
+#define GS_R_LFB         20  /* direct writes through the pipeline: constant depth | constant alpha << 16 (renderer 0.8 and later) */
+#define GS_REGS          21
 
 #define GS_TEXMEM_SIZE (4ul << 20)              /* one texture unit, 4 MB */
 #define GS_TEXMEM_TOTAL (2 * GS_TEXMEM_SIZE)

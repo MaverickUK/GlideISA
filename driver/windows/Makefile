@@ -7,9 +7,15 @@ HDR = $(wildcard ../dos/src/*.h ../../pi/src/glide_stream.h ../../firmware/src/r
 WFLAGS = -bt=nt -mf -5s -ox -s -fp5 -fpi87 -bd -zl -zls -zastd=c99 -zq -wx -we -ei -j $(INC)
 OBJ = $(patsubst %,build/%.obj,$(SRC) hw_win)
 
-all: build/glide2x.dll build/opengl32.dll
+all: build/glide2x.dll build/glide.dll build/opengl32.dll
 build/glide2x.dll: $(OBJ) glide2x.lnk
 	$(OW) wlink @glide2x.lnk libpath $(WATCOM)/lib386/nt name $@ option map=build/glide2x.map $(addprefix file ,$(OBJ))
+# Glide 2.1, for the first Voodoo games: the same driver and the calls that 2.2 dropped.
+build/glide.dll: $(OBJ) build/glide21.obj glide.lnk
+	$(OW) wlink @glide.lnk libpath $(WATCOM)/lib386/nt name $@ option map=build/glide.map $(addprefix file ,$(OBJ) build/glide21.obj)
+build/glide21.obj: glide21.c $(HDR)
+	@mkdir -p build
+	$(OW) wcc386 $(WFLAGS) -fo=$@ $<
 build/%.obj: ../dos/src/%.c $(HDR)
 	@mkdir -p build
 	$(OW) wcc386 $(WFLAGS) -fo=$@ $<

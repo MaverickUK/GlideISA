@@ -43,8 +43,8 @@ Tried under Wine with the virtual card: GLQuake, and the demos of [Outlaws](http
 | Outlaws | **The demo runs**: choose "3Dfx Glide 2.3" in `OLCFG.EXE`. Matches the software Voodoo by eye, except the in-game menu's background, which is plain purple: the game reads the screen back, and our card cannot. About 30 KB a frame |
 | Turok: Dinosaur Hunter | **The 3dfx demo runs** into the first level. Matches the software Voodoo by eye. About 26 KB a frame (busiest tenth 42) |
 | Need for Speed II SE, Need for Speed III, Unreal, FreeSpace | Heavy for ISA, Unreal most of all |
-| POD | Only once patched to POD Gold: earlier versions use the older `glide.dll` ([source](https://www.vogons.org/viewtopic.php?p=275198)) |
-| Quake II | Uses OpenGL. Our `opengl32.dll` has every call its source makes, and the two-texture mode it looks for (0.4). It has never been run: there is no free game data |
+| POD | Works with our `glide.dll` ([tested](compatibility.md)). Patched to POD Gold it uses `glide2x.dll` ([source](https://www.vogons.org/viewtopic.php?p=275198)) |
+| Quake II | Uses OpenGL. The test release runs with 3dfx's own `3dfxgl.dll` on top of our `glide2x.dll`. Our `opengl32.dll` has every call its source makes, but has not been run with it |
 
 | Will not work | |
 |---|---|

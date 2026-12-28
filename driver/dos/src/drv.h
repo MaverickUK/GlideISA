@@ -5,7 +5,7 @@
 #include "glide_stream.h"
 #include "hw.h"
 
-#define DRIVER_VERSION "Glide ISA 0.9"
+#define DRIVER_VERSION "Glide ISA 0.10"
 #define MAX_W 1024
 #define MAX_H 768
 
@@ -60,6 +60,7 @@ u32  tex_mem(int small_lod, int large, int aspect, int format, u32 even_odd);
 void tex_set_ncc(int tmu, const u32 *packed);
 void lfb_reset(void);
 void lfb_push(void);
+extern int lfb_region_pipe;
 void gutex_reset(void);
 
 typedef union { u32 u; float f; } bits_t;

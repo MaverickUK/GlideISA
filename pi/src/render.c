@@ -51,8 +51,8 @@ static const char vs_blit[] =
     "attribute vec3 a_pos; attribute vec3 a_tex; varying highp vec2 v_uv;\n"
     "void main() { gl_Position = vec4(a_pos, 1.0); v_uv = a_tex.xy; }\n";
 static const char fs_blit[] =
-    "precision highp float; varying highp vec2 v_uv; uniform sampler2D u_tex; uniform vec2 u_gamma;\n"
-    "void main() { vec4 c = texture2D(u_tex, v_uv); if (c.a < u_gamma.y) discard; gl_FragColor = vec4(pow(c.rgb, vec3(u_gamma.x)), 1.0); }\n";
+    "precision highp float; varying highp vec2 v_uv; uniform sampler2D u_tex; uniform vec3 u_gamma;\n"
+    "void main() { vec4 c = texture2D(u_tex, v_uv); if (c.a < u_gamma.y) discard; gl_FragColor = vec4(pow(c.rgb, vec3(u_gamma.x)), u_gamma.z); }\n";
 
 static GLuint compile(GLenum type, const char *src) {
     GLuint s = glCreateShader(type); GLint ok;
@@ -359,6 +359,11 @@ static GLenum blend(uint32_t f, bool src) {
     if (f == 15) return src ? GL_SRC_ALPHA_SATURATE : GL_SRC_COLOR; // without fog there is no difference
     return f < 8 ? (src ? s : d)[f] : GL_ZERO;
 }
+static void apply_blend(void) {
+    uint32_t b = reg[GS_R_BLEND] & 0xffff;
+    if (b == 0x0404) glDisable(GL_BLEND);
+    else { glEnable(GL_BLEND); glBlendFuncSeparate(blend(b & 15, true), blend(b >> 4 & 15, false), blend(b >> 8 & 15, true), blend(b >> 12 & 15, false)); }
+}
 static void col3(GLint u, uint32_t c) { glUniform3f(u, (c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f); }
 static void pointers(const vert_t *v) {
     glVertexAttribPointer(A_POS, 3, GL_FLOAT, GL_FALSE, sizeof *v, &v->x);
@@ -398,9 +403,7 @@ static void draw_batch(void) {
     apply_clip(); apply_masks();
     uint32_t mode = R(GS_R_DEPTH, 0, 4);
     if (mode) { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_NEVER + R(GS_R_DEPTH, 4, 3)); } else glDisable(GL_DEPTH_TEST);
-    uint32_t b = reg[GS_R_BLEND] & 0xffff;
-    if (b == 0x0404) glDisable(GL_BLEND);
-    else { glEnable(GL_BLEND); glBlendFuncSeparate(blend(b & 15, true), blend(b >> 4 & 15, false), blend(b >> 8 & 15, true), blend(b >> 12 & 15, false)); }
+    apply_blend();
     pointers(batch);
     if (mode < 3) { glDrawArrays(batch_mode, 0, nbatch); rstats.draws++; nbatch = 0; return; }
     // "Compare to bias": a fixed value is compared with the buffer, but the real depth is what gets stored. GL cannot do that
@@ -435,17 +438,23 @@ static void clear_buf(uint32_t argb, uint32_t depth) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
-// A plain textured quad: LFB writes (gamma 1) and showing the finished frame.
-static void quad(GLuint tex, float x0, float y0, float x1, float y1, float v0, float v1, bool smooth, float gamma, bool holes) {
+// A plain textured quad: LFB writes (gamma 1) and showing the finished frame. pipe: LFB flags, for writes that blend and so on.
+static void quad(GLuint tex, float x0, float y0, float x1, float y1, float v0, float v1, bool smooth, float gamma, bool holes, uint32_t pipe) {
     vert_t q[4] = { { x0, y0, 0, {0}, 0, v0, 1, 0, 0, 1 }, { x1, y0, 0, {0}, 1, v0, 1, 0, 0, 1 }, { x0, y1, 0, {0}, 0, v1, 1, 0, 0, 1 }, { x1, y1, 0, {0}, 1, v1, 1, 0, 0, 1 } };
-    glUseProgram(blit_prog); glUniform2f(blit_gamma, 1.0f / gamma, holes ? 0.5f : -1.0f);
+    glUseProgram(blit_prog); glUniform3f(blit_gamma, 1.0f / gamma, holes ? 0.5f : -1.0f, pipe & GS_LFB_PIPE && !(pipe & GS_LFB_OPAQUE) ? R(GS_R_LFB, 16, 8) / 255.0f : 1.0f);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
     glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST);
     glColorMask(1, 1, 1, 1); glDepthMask(0);
+    if (pipe & GS_LFB_PIPE) {
+        float z = depth_value(R(GS_R_LFB, 0, 16));
+        apply_clip(); apply_masks(); apply_blend();
+        if (R(GS_R_DEPTH, 0, 4)) { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_NEVER + R(GS_R_DEPTH, 4, 3)); glDepthRangef(z, z); }
+    }
     pointers(q);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    if (pipe & GS_LFB_PIPE) glDepthRangef(0, 1);
 }
 
 static void show(int vsyncs, bool counted) {
@@ -456,7 +465,7 @@ static void show(int vsyncs, bool counted) {
     glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1);
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
     glViewport((out_w - w) / 2, (out_h - h) / 2, w, h);
-    quad(fb_tex[back ^ 1], -1, -1, 1, 1, 1, 0, w != scr_w || h != scr_h, gamma_, false);
+    quad(fb_tex[back ^ 1], -1, -1, 1, 1, 1, 0, w != scr_w || h != scr_h, gamma_, false, 0);
     if (present_cb) present_cb(vsyncs, counted);
     front_drawn = false;
     glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ to_front]);
@@ -490,7 +499,7 @@ static void depth_write(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t
         bool right = c == 1 || c == 2 || c == 4, low = c == 2 || c == 4 || c == 5;
         v[i * 6 + (uint32_t)c] = (vert_t){ .x = (right ? runs[i].x1 : runs[i].x0) * sx - 1, .y = (low ? runs[i].y1 : runs[i].y0) * sy - 1, .oow = 1, .fogw = 1 };
     }
-    glUseProgram(blit_prog); glUniform2f(blit_gamma, 1, -1);
+    glUseProgram(blit_prog); glUniform3f(blit_gamma, 1, -1, 1);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, white_tex);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(1); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glColorMask(0, 0, 0, 0);
     pointers(v);
@@ -527,7 +536,7 @@ static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len, bool agai
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo[flags & 1 ? back ^ 1 : back]);
     float sx = 2.0f / scr_w, sy = 2.0f / scr_h;
-    quad(lfb_tex, x * sx - 1, y * sy - 1, (x + w) * sx - 1, (y + h) * sy - 1, 0, 1, false, 1.0f, flags & 4);
+    quad(lfb_tex, x * sx - 1, y * sy - 1, (x + w) * sx - 1, (y + h) * sy - 1, 0, 1, false, 1.0f, flags & 4, flags);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ to_front]);
     if (flags & 2) show(0, false);
 }
@@ -702,10 +711,10 @@ static void hello(int w, int h) {
     reg[GS_R_TEXCOMBINE] = 1 | 1 << 16;                                  // the texture as it is
     reg[GS_R_BLEND] = 0x0404; reg[GS_R_ALPHATEST] = 7; reg[GS_R_DEPTH] = 7 << 4;
     reg[GS_R_CLIPMAX] = (uint32_t)w | (uint32_t)h << 16;
-    reg[GS_R_CONSTCOLOR] = 0xffffffff; reg[GS_R_MISC] = 1 << 4;
+    reg[GS_R_CONSTCOLOR] = 0xffffffff; reg[GS_R_LFB] = 255u << 16; reg[GS_R_MISC] = 1 << 4;
     reg[GS_R_TEXFORMAT] = reg[GS_R_TEXFORMAT1] = 0xa | 3 << 16;
     gamma_ = 1; nbatch = 0;
-    memset(texmem, 0, sizeof texmem);
+    // Texture memory stays: POD loads its textures, then opens the display again.
     for (int i = 0; i < TEXTURES; i++) if (texs[i].used) tex_free(&texs[i]);
     set_size(w, h);
     session = true;

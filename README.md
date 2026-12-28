@@ -29,8 +29,8 @@ Glide games see our driver in place of 3dfx's.
 </tr>
 <tr>
 <td width="33%" align="center"><img src="docs/games/archimedean-dynasty.jpg" alt="Archimedean Dynasty drawn by Glide ISA"><br>Archimedean Dynasty</td>
-<td width="33%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing</td>
-<td width="33%" align="center"><img src="docs/games/extreme-assault.jpg" alt="Extreme Assault drawn by Glide ISA"><br>Extreme Assault</td>
+<td width="33%" align="center"><img src="docs/games/carmageddon-2.jpg" alt="Carmageddon 2 drawn by Glide ISA"><br>Carmageddon 2</td>
+<td width="33%" align="center"><img src="docs/games/pod.jpg" alt="POD drawn by Glide ISA"><br>POD</td>
 </tr>
 </table>
 
@@ -54,12 +54,14 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 |---|---|---|---|---|---|
 | Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | Not yet | 28 |
 | Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | Not yet | 24 |
+| Carmageddon 2 | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 56 |
 | Die by the Sword | Demo | Windows | ✅ Tutorial plays, looks right | Not yet | 17 |
 | Extreme Assault | Demo | DOS | ✅ Plays, looks right | Not yet | 43 |
 | Formula 1 (1997) | 3dfx demo | Windows | 🟡 Menu draws; no race tried yet | Not yet | – |
 | Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 3 |
 | Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
 | Outlaws | Demo | Windows | 🟡 Plays; wrong background in the in-game menu | Not yet | 30 |
+| POD | 3dfx demo, uses the older `glide.dll` | Windows | ✅ Menus and a race, look right | Not yet | 18 |
 | Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound or mouse | Not yet | 19-78 |
 | Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet | – |
 | Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | Not yet | 35 |
@@ -93,7 +95,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 - **Working on it, with or without Claude?** [CLAUDE.md](CLAUDE.md) has the rules and the test commands.
 
 ## Ready-made files
-`prebuilt/` has the card firmware (`glide_isa.uf2`), the DOS driver (`GLIDE2X.OVL`), the Windows drivers (`glide2x.dll`, `opengl32.dll`) and the bus test (`ISATEST.COM`).
+`prebuilt/` has the card firmware (`glide_isa.uf2`), the DOS driver (`GLIDE2X.OVL`), the Windows drivers (`glide2x.dll`, `glide.dll`, `opengl32.dll`) and the bus test (`ISATEST.COM`).
 
 The logos and back-of-board jokes, including the ones not used, are in [`art`](art/README.md).
 

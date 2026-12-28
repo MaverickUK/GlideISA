@@ -169,6 +169,37 @@ static void t_busy(void) {
     grab(); want(300, 200, 0x204060, 0);
 }
 
+// Direct writes through the pixel pipeline: blended by the constant or their own alpha, behind what is nearer, inside the clip window.
+static void t_lfb_pipe(void) {
+    static u16 white[64 * 40], half[64 * 40]; for (int k = 0; k < 64 * 40; k++) { white[k] = 0xffff; half[k] = k & 1 ? 0xffff : 0x7fff; }
+    for (int way = 0; way < 2; way++) {
+        open_("direct writes through the pipeline", 7, 0); grColorCombine(1, 0, 0, 2, 0); grDepthBufferMode(2); grDepthBufferFunction(1); grDepthMask(1); grBufferClear(0x000000, 0, 65535);
+        GrVertex q[4]; float X[4] = { 100, 120, 120, 100 }, Y[4] = { 100, 100, 140, 140 }; for (int k = 0; k < 4; k++) { q[k] = V(X[k], Y[k], 255, 0, 0, 0); q[k].oow = 1 / 4.0f; } grDrawPolygonVertexList(4, q);
+        grLfbConstantAlpha(0x80); grLfbConstantDepth(5 << 12); grAlphaBlendFunction(1, 5, 4, 0); grClipWindow(0, 0, 150, 480);        // at distance 32
+        GrLfbInfo_t i = { .size = sizeof i }; ok(grLfbLock(1, 1, way ? 2 : 0, 0, 1, &i), "lock");
+        for (int y = 0; y < 40; y++) for (int x = 0; x < 64; x++) ((u16 *)i.lfbPtr)[(100 + y) * 1024 + 96 + x] = way ? half[y * 64 + x] : white[y * 64 + x];
+        grLfbUnlock(1, 1); grab();
+        want(110, 120, 0xff0000, 0); want(96, 120, way ? 0x000000 : 0x808080, 3); want(97, 120, way ? 0xffffff : 0x808080, 3); want(149, 120, way ? 0xffffff : 0x808080, 3); want(151, 120, 0x000000, 0);
+        grDepthBufferFunction(7); grClipWindow(0, 0, 640, 480); ok(grLfbLock(1, 1, 0, 0, 0, &i), "lock"); for (int x = 200; x < 264; x++) ((u16 *)i.lfbPtr)[100 * 1024 + x] = 0xffff; grLfbUnlock(1, 1); grab(); want(230, 100, 0xffffff, 0);   // not through it
+    }
+}
+
+// The old calls in glide.dll: a pointer asked for once and used again, settings that change half-way, and texture memory that outlives an opening.
+FxBool grSstOpen(u32, u32, int, int, int, int); void grLfbBegin(void); void grLfbEnd(void); void *grLfbGetWritePtr(int); const u32 *grLfbGetReadPtr(int); void grLfbWriteMode(int); void grLfbBypassMode(int); void grLfbOrigin(int); void grSstPassthruMode(int);
+static void t_glide21(void) {
+    static u16 art[64]; for (int k = 0; k < 64; k++) art[k] = 0x07e0; GrTexInfo t = { 5, 5, 3, 10, art };
+    open_("Glide 2.1", 7, 0); grTexDownloadMipMap(0, 8192, 3, &t); ok(grSstOpen(7, 0, 0, 0, 1, 2), "grSstOpen"); grSstPassthruMode(1);
+    grTexSource(0, 8192, 3, &t); guColorCombineFunction(4); grTexCombine(0, 1, 0, 1, 0, 0, 0); grBufferClear(0x000080, 0, 0);
+    GrVertex q[4]; for (int c = 0; c < 4; c++) { q[c] = T(400 + (c == 1 || c == 2 ? 100 : 0), 300 + (c > 1 ? 100 : 0), 1, 0, 0); q[c].tmuvtx[0].oow = 1; } grDrawPolygonVertexList(4, q);
+    grLfbBegin(); u16 *p = grLfbGetWritePtr(1); ok(p != NULL, "a pointer"); for (int x = 10; x < 60; x++) p[1024 * 20 + x] = 0xf800;
+    grLfbOrigin(1); u16 *r = grLfbGetWritePtr(1); for (int x = 10; x < 60; x++) r[1024 * 20 + x] = 0xffff;          // from the bottom
+    grLfbOrigin(0); grLfbWriteMode(2); grAlphaTestFunction(4); grAlphaTestReferenceValue(128); r = grLfbGetWritePtr(1); for (int x = 100; x < 160; x++) r[1024 * 20 + x] = (u16)(x & 1 ? 0xfc00 : 0x7c00);      // every other one see-through
+    grLfbBypassMode(1); r = grLfbGetWritePtr(1); for (int x = 200; x < 260; x++) r[1024 * 20 + x] = 0x7c00; grLfbEnd(); grab();                                                 // all of them, whatever the alpha
+    want(450, 350, 0x00ff00, 0); want(30, 20, 0xff0000, 0); want(30, 459, 0xffffff, 0); want(30, 40, 0x000080, 0); want(101, 20, 0xff0000, 0); want(102, 20, 0x000080, 0); want(201, 20, 0xff0000, 0); want(202, 20, 0xff0000, 0);
+    grBufferClear(0x000080, 0, 0); grLfbWriteMode(0); grLfbBegin(); for (int x = 10; x < 60; x++) p[1024 * 30 + x] = 0xf800; grLfbEnd(); grab(); want(30, 30, 0xff0000, 0); want(30, 20, 0x000080, 0);   // the first pointer again
+    const u32 *b = grLfbGetReadPtr(0); ok(b && !b[512 * 30 + 10], "reads are black"); grGlideShutdown(); ok(!grLfbGetWritePtr(1), "no pointer when closed");
+}
+
 static void t_lfb(void) {
     static const int modes[] = { 0, 1, 2, 4, 5, 12 };
     for (int m = 0; m < 6; m++) for (int org = 0; org < 2; org++) {
@@ -372,7 +403,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb(); t_kept(); t_same_texture(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

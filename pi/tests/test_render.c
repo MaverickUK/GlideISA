@@ -199,6 +199,11 @@ static void t_fog(void) {
     begin("fog from vertex alpha"); gs_state(&g, GS_R_FOGMODE, 1); gs_state(&g, GS_R_FOGCOLOR, pack(fcc)); gs_clear(&g, 0, 0xffff); full(pack(cc)); grab(); float o[3]; for (int i = 0; i < 3; i++) o[i] = col[i] * 0.75f + fc[i] * 0.25f; near4(9, 9, o, 1.6f);
 }
 
+static void t_reopen(void) {
+    static uint16_t t[64]; for (int i = 0; i < 64; i++) t[i] = 0x07e0;
+    begin("textures stay when the display is opened again"); tex1(4096, 10, t, 128); run(); begin("textures stay when the display is opened again");
+    gs_state(&g, GS_R_TEXADDR, 4096); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 5, 5, 3)); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff); full(0xffffffff); grab(); want(20, 20, 0x00ff00, 0);
+}
 static void t_memory(void) {
     begin("texture changed after use"); uint16_t t = 0xf800; tex1(0x3000, 10, &t, 2); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff); rect(0, 0, 32, H, ~0u, 1, 0, 0, 0); t = 0x07e0; gs_mem(&g, GS_TEXMEM, 0x3000, &t, 2); rect(32, 0, W, H, ~0u, 1, 0, 0, 0); grab(); want(9, 9, 0xff0000, 0); want(50, 9, 0x00ff00, 0);
     begin("palette changed after use"); uint32_t p[256] = { 0 }; p[7] = 0x123456; gs_cmd(&g, GS_PALETTE, 0, 256); memcpy(gs_room(&g, 256), p, 1024); uint8_t v = 7; tex1(0x3000, 5, &v, 1); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff); rect(0, 0, 32, H, ~0u, 1, 0, 0, 0); p[7] = 0x654321; gs_cmd(&g, GS_PALETTE, 0, 256); memcpy(gs_room(&g, 256), p, 1024); rect(32, 0, W, H, ~0u, 1, 0, 0, 0); grab(); want(9, 9, 0x123456, 0); want(50, 9, 0x654321, 0);
@@ -232,7 +237,7 @@ static void t_stream(void) {
 int main(void) {
     unsigned fbo; setvbuf(stdout, NULL, _IONBF, 0);
     if (!offscreen_open(320, 120, &fbo) || !render_init(320, 120, fbo, NULL)) return 2;
-    t_cover(); t_combine(); t_formats(); t_perspective(); t_aspect_mips(); t_tests(); t_fixed_depth(); t_blend(); t_fog(); t_memory(); t_lfb(fbo);
+    t_cover(); t_combine(); t_formats(); t_perspective(); t_aspect_mips(); t_tests(); t_fixed_depth(); t_blend(); t_fog(); t_memory(); t_reopen(); t_lfb(fbo);
     what = "GL"; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
     t_stream();
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);

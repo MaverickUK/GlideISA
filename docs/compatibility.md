@@ -1,7 +1,7 @@
 # What has been run
 
 Everything here ran with the real driver files, on DOS (DOSBox 0.74-3) or on Windows (Wine 9 set to act as Windows 98), with a **virtual card**.
-Nothing has run on real hardware yet. 28 December 2026, driver 0.9, renderer 0.7.
+Nothing has run on real hardware yet. 28 December 2026, driver 0.10, renderer 0.8.
 
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|
@@ -20,6 +20,8 @@ Nothing has run on real hardware yet. 28 December 2026, driver 0.9, renderer 0.7
 | Outlaws demo | | yes, unmodified. [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) for its 2D menus, as Wine's DirectDraw crashed on them | by eye: matches, except the in-game menu's background |
 | Turok demo | | yes, unmodified | by eye: matches |
 | Need for Speed II SE demo | | yes, unmodified: a drive, about 101 KB a frame | by eye: matches |
+| POD demo, through `glide.dll` (Glide 2.1) | | yes, unmodified: menus and a race, 18 KB a frame (21) | no: the software Voodoo draws no menu. Looks right; how bright the car menu should be is a guess |
+| Carmageddon 2 demo | | yes, unmodified: a race, 56 KB a frame (90) | not compared; looks right |
 | Quake II test release, with 3dfx's `3dfxgl.dll` | | yes: a recorded demo, 35 KB a frame (busiest tenth 70) | console screen matches by eye; the levels look right but were not compared at the same spot |
 | Unreal Tournament demo | | yes: a bot match, 20 KB a frame (43) | not compared; looks right |
 | Die by the Sword demo | | yes, unmodified: the tutorial | not compared; looks right |
@@ -70,7 +72,10 @@ Where the two disagreed, 3dfx's own source and the test's description decided.
 Need for Speed II SE often stops while loading under Wine, with any driver whose timing is unlucky: it ends threads that are still leaving, which locks Wine up.
 The test let each thread finish first. Whether real Windows 95 minds is not known.
 
-Not run: Ultimate Race Pro (its 3D was not reached) and the Esoteria prequel (black screen, cause not looked into).
+- 0.10: POD loads its textures, then opens the display again and expects to find them. The Pi renderer cleared them on every opening.
+- 0.10: POD's car menu is written half see-through over the car. Direct writes "through the pixel pipeline" now blend, and obey the depth buffer, masks and clip window. Fog is still left out.
+
+Not run: NHL 98 (will not start without its installer), Ultimate Race Pro (its 3D was not reached) and the Esoteria prequel (black screen, cause not looked into).
 
 ### How Tomb Raider was run
 The patch is for the full game, and only the free demo's data was at hand. The demo keeps its palette before the cameras in the level files, the full game after the light map, so the two

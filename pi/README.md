@@ -1,4 +1,4 @@
-# glide_pi 0.7: the Pi renderer for the Glide card
+# glide_pi 0.8: the Pi renderer for the Glide card
 
 Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU (OpenGL ES 2, no desktop needed).
 **Tested on a PC with a software GPU and a model of the card. Not yet run on a Pi or with a real card.**
@@ -29,6 +29,7 @@ What to look for:
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.8: texture memory outlives a new opening, and direct writes can blend (`GS_LFB_PIPE`).
 New in 0.7: depths written directly (`GS_LFB_DEPTH`), and the fixed-value depth modes store the real depth.
 New in 0.6: a second 1/w for fog and depth (`GS_K_FOGW`).
 New in 0.5: keeps screen writes and draws them again on request (`GS_LFBAGAIN`).

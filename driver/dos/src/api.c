@@ -51,7 +51,7 @@ FxBool GAPI grSstWinOpen(u32 hwnd, u32 res, u32 refresh, int color_format, int o
     drv.s.reg[GS_R_BLEND] = 0x0404; drv.s.reg[GS_R_ALPHATEST] = CMP_ALWAYS; drv.s.reg[GS_R_DEPTH] = 1 << 4;
     drv.s.reg[GS_R_CONSTCOLOR] = ~0u; drv.s.reg[GS_R_MISC] = 1 << 4 | (origin == 1) << 6;
     drv.s.reg[GS_R_TEXFORMAT] = drv.s.reg[GS_R_TEXFORMAT1] = 0xa | 8 << 8 | 8 << 12 | 3 << 16; drv.s.reg[GS_R_TEXMODE] = drv.s.reg[GS_R_TEXMODE1] = 3 << 2;
-    drv.s.reg[GS_R_TEXADDR1] = GS_TEXMEM_SIZE;
+    drv.s.reg[GS_R_TEXADDR1] = GS_TEXMEM_SIZE; drv.s.reg[GS_R_LFB] = 255u << 16;
     grColorCombine(FN_SCALE, FAC_ONE, ITERATED, OTHER_ITERATED, 0);
     grAlphaCombine(FN_SCALE, FAC_ONE, CONSTANT, OTHER_CONSTANT, 0);
     grTexCombine(0, FN_LOCAL, 0, FN_LOCAL, 0, 0, 0); grTexCombine(1, FN_ZERO, 0, FN_ZERO, 0, 0, 0);

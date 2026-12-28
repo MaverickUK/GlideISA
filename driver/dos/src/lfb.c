@@ -31,9 +31,17 @@ void lfb_reset(void) { wr.on = rd.on = 0; clean = 0; forget(); }
 static int dropped(u32 c565, int opaque) {
     const u32 *r = drv.s.reg;
     u32 fn = r[GS_R_ALPHATEST] & 7;
+    if (!opaque && (r[GS_R_BLEND] & 0xff) == 0x51) return 1;            /* blended in by its own alpha of 0 */
     if (!opaque && (fn == 4 || fn == 5 || fn == 6)) return 1;
     if (r[GS_R_CHROMA] >> 24) { u32 k = r[GS_R_CHROMA]; if (c565 == ((k >> 8 & 0xf800) | (k >> 5 & 0x7e0) | (k >> 3 & 0x1f))) return 1; }
     return 0;
+}
+
+/* Writes through the pipeline also blend, are clipped and look at the depth. Usually none of that is on. */
+static int pipe_matters(void) {
+    const u32 *r = drv.s.reg; u32 z = r[GS_R_DEPTH];
+    return (r[GS_R_BLEND] & 0xff) != 0x04 || ((z & 15) && ((z >> 4 & 7) != CMP_ALWAYS || (z >> 8 & 1))) || !(r[GS_R_MISC] >> 4 & 1)
+        || r[GS_R_CLIPMIN] || r[GS_R_CLIPMAX] != ((u32)drv.w | (u32)drv.h << 16);
 }
 
 /* One row to 16-bit pixels in the format the card will be told about. */
@@ -105,14 +113,15 @@ static int equal(const u32 *a, const u32 *b, int n) { while (n--) if (*a++ != *b
 static void send_rect(int buffer, int x, int y, int w, int h, const u8 *src, int stride, int mode, int pipeline, int keyed) {
     static u32 row[MAX_W / 2 + 1];
     int direct = mode == LFB_565 && !(w & 1) && !((u32)(size_t)src & 3) && !(stride & 3) && !(drv.s.lfb_format & 1) && !(pipeline && ((drv.s.reg[GS_R_CHROMA] >> 24) || (drv.s.reg[GS_R_ALPHATEST] & 7) != CMP_ALWAYS));
-    int words = (w + 1) / 2, i, j, depth = mode == LFB_ZA16;
+    int words = (w + 1) / 2, i, j, depth = mode == LFB_ZA16, pipe = 0;
     if (depth) { buffer = BUF_BACK; pipeline = 0; direct = !(w & 1) && !((u32)(size_t)src & 3) && !(stride & 3); }
     if (pipeline && !direct) keyed = 1;
+    if (pipeline && pipe_matters()) { pipe = GS_LFB_PIPE | (mode == LFB_1555 || mode == LFB_1555_Z || mode == LFB_8888 ? GS_LFB_OPAQUE : 0); state_flush(); }
     while (h > 0) {
         int k = BAND - y % BAND, known = 0, same = 0, flags;
         u32 head[4], *old; const u32 *p = NULL;
         if (k > h) k = h;
-        flags = (buffer == BUF_FRONT ? (h == k ? 3 : 1) : 0) | (keyed ? KEYED : 0) | (depth ? GS_LFB_DEPTH : 0);
+        flags = (buffer == BUF_FRONT ? (h == k ? 3 : 1) : 0) | (keyed ? KEYED : 0) | (depth ? GS_LFB_DEPTH : 0) | pipe;
         head[0] = (u32)x | (u32)y << 16; head[1] = (u32)w | (u32)k << 16; head[2] = keyed ? (u32)KEY16 << 16 : 0; head[3] = 0;
         old = find_piece(x, y, w, k, keyed | depth << 1, (u32)(words * k), &head[3], &known);
         for (i = 0; i < k; i++, src += stride) {
@@ -215,8 +224,15 @@ FxBool GAPI grLfbReadRegion(int buffer, u32 x, u32 y, u32 w, u32 h, u32 stride, 
     return 1;
 }
 FxBool GAPI guFbReadRegion(int x, int y, int w, int h, void *d, int stride) { return grLfbReadRegion(BUF_BACK, (u32)x, (u32)y, (u32)w, (u32)h, (u32)stride, d); }
-FxBool GAPI guFbWriteRegion(int x, int y, int w, int h, const void *s, int stride) { return x < 0 || y < 0 || w < 0 || h < 0 ? 0 : grLfbWriteRegion(BUF_BACK, (u32)x, (u32)y, LFB_565, (u32)w, (u32)h, stride, (void *)s); }
-void GAPI grLfbConstantAlpha(u8 a) { (void)a; }
-void GAPI grLfbConstantDepth(u16 d) { (void)d; }
+int lfb_region_pipe;                /* glide.dll: like all direct writes then, through the pipeline unless told otherwise */
+FxBool GAPI guFbWriteRegion(int x, int y, int w, int h, const void *s, int stride) {
+    if (!drv.open || x < 0 || y < 0 || x >= drv.w || y >= drv.h) return 0;
+    if (w > drv.w - x) w = drv.w - x;
+    if (h > drv.h - y) h = drv.h - y;
+    if (w > 0 && h > 0) send_rect(BUF_BACK, x, y, w, h, (const u8 *)s, stride, LFB_565, lfb_region_pipe, 0);
+    return 1;
+}
+void GAPI grLfbConstantAlpha(u8 a) { set_reg(GS_R_LFB, (drv.s.reg[GS_R_LFB] & 0xffff) | (u32)a << 16); }
+void GAPI grLfbConstantDepth(u16 d) { set_reg(GS_R_LFB, (drv.s.reg[GS_R_LFB] & 0xff0000) | d); }
 void GAPI grLfbWriteColorFormat(int f) { drv.s.lfb_format = f; }
 void GAPI grLfbWriteColorSwizzle(FxBool b, FxBool w) { (void)b; (void)w; }
