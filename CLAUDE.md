@@ -18,6 +18,7 @@ Change both sides together, and their tests.
 | Windows driver (shares `driver/dos/src`: run both) | `make WATCOM=... test` |
 | `driver/opengl` | Build and run `games/quake`, and `driver/windows` |
 | Pi | `make test` |
+| Anything that changes the picture | Compare with a software Voodoo: `docs/compatibility.md`, `tools/compare` |
 | Firmware | the four commands at the end of `firmware/README.md` |
 | Board | `cd hardware/checks && python3 verify.py`, then KiCad's own DRC |
 

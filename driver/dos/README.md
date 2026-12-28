@@ -37,7 +37,7 @@ Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) fo
 
 `tests/dosbox/run_demo.sh` runs a real 3dfx program under DOS/4GW, in DOSBox with a [virtual card](../../tools/dosbox/README.md).
 
-New in 0.3: games can draw straight to the visible picture (`grRenderBuffer`), as some do for loading screens.
+New in 0.3: games can draw straight to the visible picture (`grRenderBuffer`), as some do for loading screens. Separately placed texture levels (`grTexMultibase`).
 Changed in 0.2: timing uses the battery-backed clock, because games speed up the BIOS one.
 
 `make test` also needs the Pi renderer's packages, listed in [pi/README.md](../../pi/README.md).

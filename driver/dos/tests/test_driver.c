@@ -89,6 +89,11 @@ static void t_texture(void) {
     for (int k = 0; k < 4; k++) q[k] = T(k == 0 || k == 3 ? 100 : 356, k < 2 ? 100 : 356, 1, k == 0 || k == 3 ? 0 : 256, k < 2 ? 0 : 256);
     grDrawPolygonVertexList(4, q); pal[50] = 0xffffff; grTexDownloadTablePartial(0, 2, pal, 50, 50); for (int k = 0; k < 4; k++) q[k].y += 260; q[2].y = q[3].y = 470; grDrawPolygonVertexList(4, q); grab();
     want(150, 200, pal[51 - 1 + 0] == 0xffffff ? 0x32cd10 : 0, 1); want(150, 400, 0xffffff, 1); want(151, 400, 0x33cc10, 1);
+    what = "multibase"; static u16 lv[65536]; for (int k = 0; k < 65536; k++) lv[k] = 0xf800;
+    grTexDownloadMipMapLevel(0, 600000, 0, 0, 3, 10, 3, lv); for (int k = 0; k < 65536; k++) lv[k] = 0x07e0; grTexDownloadMipMapLevel(0, 900000, 1, 1, 3, 10, 3, lv);
+    GrTexInfo mb = { 1, 0, 3, 10, 0 }; grTexSource(0, 900000, 3, &mb); grTexMultibase(0, 1); grTexMultibaseAddress(0, 0, 600000, 3, &mb); grTexMultibaseAddress(0, 1, 900000, 3, &mb);
+    for (int k = 0; k < 4; k++) q[k] = T(k == 0 || k == 3 ? 100 : 356, k < 2 ? 100 : 356, 1, k == 0 || k == 3 ? 0 : 256, k < 2 ? 0 : 256);
+    grBufferClear(0, 0, 0); grDrawPolygonVertexList(4, q); mb.largeLod = 1; grTexSource(0, 900000, 3, &mb); for (int k = 0; k < 4; k++) q[k].x += 260; grDrawPolygonVertexList(4, q); grab(); want(200, 200, 0xff0000, 0); want(460, 200, 0x00ff00, 0); grTexMultibase(0, 0);
     what = "small levels and aspect ratios"; grTexFilterMode(0, 0, 0);
     for (int as = 0; as < 7; as++) for (int l = 0; l < 9; l++) for (int f = 2; f < 13; f += 10) {
         static u8 d[180000]; memset(d, 0x77, sizeof d); if (f == 12) for (int k = 0; k < 90000; k++) ((u16 *)d)[k] = (u16)(0xf000 | l << 8 | as << 4 | 5);

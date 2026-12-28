@@ -341,7 +341,7 @@ static void apply_masks(void) {
 static GLenum blend(uint32_t f, bool src) {
     static const GLenum s[8] = { GL_ZERO, GL_SRC_ALPHA, GL_DST_COLOR, GL_DST_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_DST_ALPHA };
     static const GLenum d[8] = { GL_ZERO, GL_SRC_ALPHA, GL_SRC_COLOR, GL_DST_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE_MINUS_SRC_COLOR, GL_ONE_MINUS_DST_ALPHA };
-    if (f == 15) return src ? GL_SRC_ALPHA_SATURATE : GL_SRC_COLOR; // the pre-fog colour is approximated
+    if (f == 15) return src ? GL_SRC_ALPHA_SATURATE : GL_SRC_COLOR; // without fog there is no difference
     return f < 8 ? (src ? s : d)[f] : GL_ZERO;
 }
 static void col3(GLint u, uint32_t c) { glUniform3f(u, (c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f); }
@@ -351,8 +351,21 @@ static void pointers(const vert_t *v) {
     glVertexAttribPointer(A_TEX, 3, GL_FLOAT, GL_FALSE, sizeof *v, &v->s);
 }
 
+static void draw_batch(void);
+// Blending with the colour before fog: a light map over a fogged wall. GL has no such factor, so draw twice:
+// first multiply the picture by the plain colour, then add the fogged one.
 static void flush(void) {
     if (!nbatch) return;
+    int n = nbatch; uint32_t blend = reg[GS_R_BLEND], fog = reg[GS_R_FOGMODE], depth = reg[GS_R_DEPTH];
+    if ((blend >> 4 & 15) == 15 && fog & 0xff) {
+        reg[GS_R_BLEND] = (blend & 0xff00) | 0x20; reg[GS_R_FOGMODE] = 0; reg[GS_R_DEPTH] = depth & ~0x100u;
+        draw_batch();
+        nbatch = n; reg[GS_R_BLEND] = (blend & ~0xf0u) | 0x40; reg[GS_R_FOGMODE] = fog; reg[GS_R_DEPTH] = depth;
+        draw_batch();
+        reg[GS_R_BLEND] = blend;
+    } else draw_batch();
+}
+static void draw_batch(void) {
     shader_t *sh = get_shader();
     glUseProgram(sh->prog);
     glUniform2f(sh->u_size, 2.0f / scr_w, 2.0f / scr_h);
@@ -360,7 +373,8 @@ static void flush(void) {
     glUniform4f(sh->u_const, (k >> 16 & 255) / 255.0f, (k >> 8 & 255) / 255.0f, (k & 255) / 255.0f, (k >> 24) / 255.0f);
     col3(sh->u_fog, reg[GS_R_FOGCOLOR]); col3(sh->u_key, reg[GS_R_CHROMA]);
     glUniform1f(sh->u_aref, R(GS_R_ALPHATEST, 8, 8));
-    glUniform1f(sh->u_bias, s16(reg[GS_R_TEXMODE] >> 16) / 4.0f);
+    // The Voodoo goes to the next smaller level only once it is a whole level away. GL goes half-way.
+    glUniform1f(sh->u_bias, s16(reg[GS_R_TEXMODE] >> 16) / 4.0f - 0.49f);
     bind_texture();
     apply_clip(); apply_masks();
     uint32_t mode = R(GS_R_DEPTH, 0, 4);

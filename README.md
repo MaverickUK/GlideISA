@@ -31,6 +31,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 
 ## Where to start
 - **Built a card?** [docs/bring-up.md](docs/bring-up.md), in order.
+- **What has been run on it?** [docs/compatibility.md](docs/compatibility.md): DOS and Windows, compared with a software Voodoo
 - **Which games?** [docs/games.md](docs/games.md)
 - **Want to run the Quake test?** [games/quake](games/quake/README.md)
 - **Why is it like this?** [docs/decisions.md](docs/decisions.md) for the short version, [docs/thinking.md](docs/thinking.md) for how we got here

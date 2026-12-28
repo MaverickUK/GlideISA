@@ -169,6 +169,7 @@ static void t_fog(void) {
         float f = tab[63] / 255.0f; for (int i = 0; i < 63; i++) { float a = powf(2, 3 + (float)(i / 4)) / (float)(8 - i % 4), b = powf(2, 3 + (float)((i + 1) / 4)) / (float)(8 - (i + 1) % 4); if (w >= a && w < b) { float k = (1 / a - 1 / w) / (1 / a - 1 / b); f = (tab[i] + (tab[i + 1] - tab[i]) * k) / 255.0f; } }
         static char nm[60]; snprintf(nm, sizeof nm, "table fog mode %d w=%g", m, w); begin(nm); gs_cmd(&g, GS_FOGTABLE, 0, 16); memcpy(gs_room(&g, 16), tab, 64); gs_state(&g, GS_R_FOGMODE, 2u | (uint32_t)m << 8); gs_state(&g, GS_R_FOGCOLOR, pack(fcc)); gs_clear(&g, 0, 0xffff); rect(0, 0, W, H, pack(cc), 1 / w, 0, 0, 0); grab();
         float o[3]; for (int i = 0; i < 3; i++) o[i] = (m & 1 ? 0 : col[i] * (1 - f)) + (m & 2 ? 0 : fc[i] * f); near4(9, 9, o, 2.2f); }
+    begin("blend with the colour before fog"); gs_state(&g, GS_R_FOGMODE, 1); gs_state(&g, GS_R_FOGCOLOR, pack(fcc)); gs_state(&g, GS_R_BLEND, 0x04f4); gs_clear(&g, 0xff808080, 0xffff); full(pack(cc)); grab(); float pf[3]; for (int i = 0; i < 3; i++) pf[i] = fminf(1, 128 / 255.0f * col[i] + col[i] * 0.75f + fc[i] * 0.25f); near4(9, 9, pf, 2.2f);
     begin("fog from vertex alpha"); gs_state(&g, GS_R_FOGMODE, 1); gs_state(&g, GS_R_FOGCOLOR, pack(fcc)); gs_clear(&g, 0, 0xffff); full(pack(cc)); grab(); float o[3]; for (int i = 0; i < 3; i++) o[i] = col[i] * 0.75f + fc[i] * 0.25f; near4(9, 9, o, 1.6f);
 }
 

@@ -21,7 +21,10 @@ static FILE *record;
 static void on_signal(int s) { (void)s; stop = true; }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 
+static const char *every;
+static bool save_ppm(const char *path);
 static void present(int vsyncs, bool counted) {
+    if (every && counted) { char n[300]; snprintf(n, sizeof n, "%s%04u.ppm", every, rstats.swaps); save_ppm(n); }
     if (screen) kms_present(vsyncs);
     if (counted && card) link_sync();
 }
@@ -100,6 +103,7 @@ static void usage(void) {
          "         --offscreen       no display\n"
          "         --frames N        stop after N frames\n"
          "         --shot FILE.ppm   save the last frame\n"
+         "         --shots PREFIX    save every frame, as PREFIX0001.ppm and so on\n"
          "         --record FILE     also write the stream to a file\n"
          "         --link-delay N    slow the card link down\n"
          "         --stats           print speeds once a second");
@@ -124,6 +128,7 @@ int main(int argc, char **argv) {
         else if (v && !strcmp(a, "--mode") && sscanf(v, "%dx%d", &want_w, &want_h) == 2) i++;
         else if (v && !strcmp(a, "--frames")) { frames = (unsigned)atoi(v); i++; }
         else if (v && !strcmp(a, "--shot")) { shot = v; i++; }
+        else if (v && !strcmp(a, "--shots")) { every = v; i++; }
         else if (v && !strcmp(a, "--record")) { if (!(record = fopen(v, "wb"))) { perror(v); return 1; } i++; }
         else if (v && !strcmp(a, "--link-delay")) { link_extra_reads = atoi(v); i++; }
         else { usage(); return strcmp(a, "--help") ? 2 : 0; }

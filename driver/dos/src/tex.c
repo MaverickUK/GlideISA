@@ -34,7 +34,8 @@ u32 tex_mem(int small_lod, int large, int aspect, int format, u32 even_odd) {
 }
 static int bad(int small_lod, int large, int aspect) { return small_lod < 0 || small_lod > 8 || large < 0 || large > small_lod || aspect < 0 || aspect > 6; }
 
-void tex_reset(void) { int i; pal_dirty = ncc_dirty = 1; for (i = 0; i < 12; i++) ncc_on_pi[i] = 0; }
+void tex_multi_reset(void);
+void tex_reset(void) { int i; tex_multi_reset(); pal_dirty = ncc_dirty = 1; for (i = 0; i < 12; i++) ncc_on_pi[i] = 0; }
 
 void tex_flush(void) {
     int f = drv.s.reg[GS_R_TEXFORMAT] & 15, i, diff = 0;
@@ -125,11 +126,26 @@ void GAPI grTexNCCTable(int tmu, u32 table) { if (!tmu) { drv.s.ncc_sel = (int)(
 void tex_set_ncc(const u32 *packed) { int i; for (i = 0; i < 12; i++) ncc[0][i] = packed[i]; drv.s.ncc_sel = 0; ncc_dirty = 1; }
 
 static void mode_bits(int shift, u32 mask, u32 v) { set_reg(GS_R_TEXMODE, (drv.s.reg[GS_R_TEXMODE] & ~(mask << shift)) | (v & mask) << shift); }
+/* Multibase: the 256, 128, 64 and 32-and-smaller levels each have their own address. The Pi wants the levels in one piece, and they
+ * nearly always are. If not, levels after the gap are left out, and the Pi makes its own by averaging. */
+static u32 src_start, src_format, multi[4]; static int multi_on;
+static void use_source(void) {
+    u32 start = src_start, f = src_format;
+    if (multi_on) {
+        int l = (int)(f >> 12 & 15), small_ = (int)(f >> 8 & 15), aspect = (int)(f >> 16 & 7), fmt = (int)(f & 15), last;
+        start = multi[l > 3 ? 3 : l] + (l > 3 ? tex_level_offset(3, l, aspect, fmt) : 0);
+        for (last = l; last < small_ && (last >= 3 || multi[last + 1] == multi[last] + tex_level_offset(last, last + 1, aspect, fmt)); last++) {}
+        f = (f & ~0xf00u) | (u32)last << 8;
+    }
+    set_reg(GS_R_TEXADDR, start); set_reg(GS_R_TEXFORMAT, f);
+}
+void tex_multi_reset(void) { multi_on = 0; }
 void GAPI grTexSource(int tmu, u32 start, u32 even_odd, GrTexInfo *i) {
     (void)even_odd;
     if (tmu || bad(i->smallLod, i->largeLod, i->aspectRatio)) return;
-    set_reg(GS_R_TEXADDR, start);
-    set_reg(GS_R_TEXFORMAT, (u32)(i->format & 15) | (u32)i->smallLod << 8 | (u32)i->largeLod << 12 | (u32)i->aspectRatio << 16);
+    src_start = start; if (!i->largeLod) multi[0] = start;
+    src_format = (u32)(i->format & 15) | (u32)i->smallLod << 8 | (u32)i->largeLod << 12 | (u32)i->aspectRatio << 16;
+    use_source();
     ncc_dirty = 1;
 }
 void GAPI grTexFilterMode(int tmu, int min, int mag) { if (!tmu) mode_bits(0, 3, (u32)!!min | (u32)!!mag << 1); }
@@ -138,7 +154,14 @@ void GAPI grTexMipMapMode(int tmu, int mode, FxBool blend) { (void)blend; if (!t
 void GAPI grTexLodBiasValue(int tmu, float v) { if (!tmu) mode_bits(16, 0xffff, (u32)f2i(v * 4.0f)); }
 void GAPI grTexDetailControl(int tmu, int bias, u8 scale, float max) { (void)tmu; (void)bias; (void)scale; (void)max; }
 void GAPI _grTexDetailControl(int tmu, u32 v) { (void)tmu; (void)v; }
-void GAPI grTexMultibase(int tmu, FxBool on) { (void)tmu; (void)on; }
-void GAPI grTexMultibaseAddress(int tmu, u32 range, u32 start, u32 even_odd, GrTexInfo *i) { (void)tmu; (void)range; (void)start; (void)even_odd; (void)i; }
+void GAPI grTexMultibase(int tmu, FxBool on) { if (!tmu && multi_on != !!on) { multi_on = !!on; use_source(); } }
+void GAPI grTexMultibaseAddress(int tmu, u32 range, u32 start, u32 even_odd, GrTexInfo *i) {
+    (void)even_odd; (void)i;
+    if (tmu || range > 3) return;
+    multi[range] = start;
+    /* The chip has one register for this and for grTexSource, so it stays when multibase goes off again. */
+    if (!range) src_start = start + tex_level_offset(0, (int)(src_format >> 12 & 15), (int)(src_format >> 16 & 7), (int)(src_format & 15));
+    use_source();
+}
 void GAPI _grTexDownloadNccTable(int tmu, u32 table, const GuNccTable *t, int first, int last) { grTexDownloadTablePartial(tmu, table & 1, (void *)t, first, last); }
 void GAPI _grTexDownloadPalette(int tmu, const u32 *p, int first, int last) { grTexDownloadTablePartial(tmu, TAB_PALETTE, (void *)p, first, last); }
