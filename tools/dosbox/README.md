@@ -1,7 +1,7 @@
 # A virtual Glide ISA card for DOSBox
 
 Adds the card's ports to DOSBox 0.74-3, so that real games can be tried with our driver before, or without, the hardware.
-What the PC sends goes to a file or a named pipe, for `glide_pi --play`. **It compiles, but has not been run yet.**
+What the PC sends goes to a file or a named pipe, for `glide_pi --play`. Tested with a small 3dfx demo; the card never makes the PC wait, so speeds mean nothing.
 
     apt-get source dosbox && cd dosbox-0.74-3
     cp <this folder>/glideisa.cpp src/hardware/ && patch -p1 < <this folder>/dosbox-0.74-3.patch

@@ -15,7 +15,7 @@ void hw_write(const void *p, u32 n) { memcpy(cap + cap_n, p, n * 4);
     }
     cap_n += n; total += n;
 }
-u32 hw_ticks(void) { return 0; }
+u32 hw_seconds(void) { return 0; }
 void *hw_alloc(u32 n) { void *p = arena + used; used += n; return p; }
 int hw_open(const char *n) { (void)n; return -1; }
 int hw_read(int f, void *p, u32 n) { (void)f; (void)p; (void)n; return 0; }

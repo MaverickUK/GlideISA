@@ -8,7 +8,7 @@ int   hw_find(void);                           /* reads the settings, looks for 
 u32   hw_in(int reg);
 void  hw_out(int reg, u32 v);
 void  hw_write(const void *p, u32 dwords);     /* to the stream port, no checks */
-u32   hw_ticks(void);                          /* BIOS clock, 18.2 a second */
+u32   hw_seconds(void);                        /* time of day; the BIOS tick is no use, as games speed it up */
 void *hw_alloc(u32 bytes);                     /* never freed: DOS does that when the game ends */
 int   hw_open(const char *name);               /* read only; -1 = failed */
 int   hw_read(int file, void *p, u32 bytes);

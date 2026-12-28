@@ -5,7 +5,7 @@
 #include "glide_stream.h"
 #include "hw.h"
 
-#define DRIVER_VERSION "Glide ISA 0.1"
+#define DRIVER_VERSION "Glide ISA 0.2"
 #define MAX_W 1024
 #define MAX_H 768
 
@@ -35,6 +35,7 @@ void out_flush(void);
 void stream_start(void);
 void sent_all(void);                                  /* the Pi knows nothing: send every register */
 int  stream_dead(void);
+u32  elapsed(u32 since);                              /* seconds */
 int  stream_busy(void);
 u32  stream_sent(void);
 u32  swaps_waiting(void);

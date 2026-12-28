@@ -13,7 +13,7 @@ class Ovl:
     """A small LE loader, a DOS that knows files and memory, and the card's ports."""
     def __init__(s, path, files):
         d = s.d = open(path, 'rb').read(); s.files = files; s.handles = {}; s.stream = bytearray(); s.token = 0; s.half = None
-        s.swaps = s.left = 0; s.heap = 0x4000000; s.u = u = Uc(UC_ARCH_X86, UC_MODE_32)
+        s.swaps = s.left = s.clock = 0; s.heap = 0x4000000; s.u = u = Uc(UC_ARCH_X86, UC_MODE_32)
         u.mem_map(0, 0x100000); u.mem_map(0x1000000, 0x800000); u.mem_map(0x4000000, 0x1000000)
         le = struct.unpack_from('<I', d, 0x3c)[0]; w = lambda o: struct.unpack_from('<I', d, le + o)[0]
         assert d[le:le + 2] == b'LE'
@@ -56,11 +56,13 @@ class Ovl:
     def on_bad(s, u, kind, addr, size, v, _): print('bad memory access %x at eip %x' % (addr, u.reg_read(UC_X86_REG_EIP))); return False
     PORT = 0x320
     def on_in(s, u, port, size, _):
+        if port == 0x71: s.clock += s.reg == 0; return {0: 0x59, 2: 0x09, 4: 0x10, 11: 2}[s.reg] if size == 1 else 0     # BCD
         r = port - s.PORT
         if not 0 <= r < 32: return 0xffff
         assert size == 2, '16-bit reads only'
         return {0x10: 0x4733, 0x12: 2, 0x14: 5 | s.token << 8, 0x16: len(s.stream) // 16 & 0xffff, 0x18: s.swaps & 0xffff}[r]
     def on_out(s, u, port, size, v, _):
+        if port == 0x70: s.reg = v; return
         r = port - s.PORT
         if r == 0x10: s.token = v >> 8 & 255; return
         assert r == 0 and size == 4, 'stream writes are dwords'; s.stream += struct.pack('<I', v)
@@ -175,6 +177,7 @@ for seed in range(n):
         rounded += sum(x[i:i + 4] != y[i:i + 4] for i in range(0, len(x), 4)) if len(x) == len(y) else 0
         if i < 0 and len(x) == len(y): continue
         raise SystemExit('scene %d differs at dword %d of %d/%d: dos %s pc %s' % (seed, i // 4, len(x) // 4, len(y) // 4, x[i - 8:i + 16].hex(' ', 4), y[i - 8:i + 16].hex(' ', 4)))
-log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.1\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
+assert ovl.clock, 'the clock was read'
+log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.2\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
 print('ovl: ok, %d scenes, %.1f MB sent, %d dwords rounded differently, %d exports, settings and log work' % (n, len(ovl.stream) / 1e6, rounded, len(ovl.proc)))
 if len(sys.argv) > 3: open(sys.argv[3], 'wb').write(ovl.stream)

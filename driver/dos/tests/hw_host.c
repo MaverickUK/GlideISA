@@ -51,7 +51,7 @@ void hw_write(const void *p, u32 n) {
     for (u32 i = 0; i < n; i++) memcpy(&ring[(wr + i) % 65536], (const char *)p + 4 * i, 4);
     wr += n;
 }
-u32 hw_ticks(void) { return reads / 100; }
+u32 hw_seconds(void) { return (86390 + reads / 2000) % 86400; }   // passes midnight during the tests
 void *hw_alloc(u32 n) { return malloc(n); }
 static FILE *files[4];
 int hw_open(const char *n) { for (int i = 0; i < 4; i++) if (!files[i]) { files[i] = fopen(n, "rb"); return files[i] ? i : -1; } return -1; }

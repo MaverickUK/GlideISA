@@ -69,14 +69,16 @@ static int control(u32 bits) {
     return 0;
 }
 
+u32 elapsed(u32 since) { u32 n = hw_seconds(); return n >= since ? n - since : n + 86400u - since; }
+
 void stream_start(void) {
-    u32 t0 = hw_ticks(), spin = 0;
+    u32 t0 = hw_seconds(), spin = 0;
     dead = 0; pos = 0; sent = taken = 0;
     if (!control(CTL_RESET)) { give_up("The card does not answer a reset."); return; }
     last_units = (u16)hw_in(REG_CONSUMED);
-    /* The Pi may still be starting. The spin count covers a game that has stopped the clock. */
+    /* The Pi may still be starting. The spin count covers a PC with a stopped clock. */
     while (!(hw_in(REG_STATUS) & ST_PI_READY)) {
-        if (hw_ticks() - t0 > (u32)settings.wait * 18u || ++spin > SPINS * 8u) { give_up("The Pi is not ready. Is glide_pi running?"); return; }
+        if (elapsed(t0) > (u32)settings.wait || ++spin > SPINS * 8u) { give_up("The Pi is not ready. Is glide_pi running?"); return; }
     }
     swap_base = (u16)hw_in(REG_SWAPS); swaps = 0;
 }

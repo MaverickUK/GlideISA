@@ -56,7 +56,7 @@ FxBool GAPI grSstWinOpen(u32 hwnd, u32 res, u32 refresh, int color_format, int o
     sent_all(); tex_reset(); lfb_reset(); gutex_reset();
     grGammaCorrectionValue(1.3f);
     out_flush();
-    stat.frames = 0; stat.bytes = stream_sent(); stat.t0 = hw_ticks();
+    stat.frames = 0; stat.bytes = stream_sent(); stat.t0 = hw_seconds();
     return 1;
 }
 static char *put(char *d, const char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
@@ -67,10 +67,10 @@ void GAPI grSstWinClose(void) {
     if (!drv.open) return;
     lfb_push();
     if (settings.log) {
-        char t[160], *d = t; u32 ticks = hw_ticks() - stat.t0;
+        char t[160], *d = t; u32 secs = elapsed(stat.t0);
         d = num(d, (u32)drv.w); d = put(d, "x"); d = num(d, (u32)drv.h); d = put(d, ", frames "); d = num(d, stat.frames);
-        if (ticks && stat.frames) {
-            d = put(d, ", fps x10 "); d = num(d, stat.frames * 182u / ticks);
+        if (secs && stat.frames) {
+            d = put(d, ", frames a second "); d = num(d, (stat.frames + secs / 2) / secs);
             d = put(d, ", bytes a frame "); d = num(d, (stream_sent() - stat.bytes) / stat.frames * 4);
             d = put(d, ", triangles drawn "); d = num(d, drv.tris_out); d = put(d, " of "); d = num(d, drv.tris_in);
         }

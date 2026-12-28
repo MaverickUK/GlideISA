@@ -1,7 +1,7 @@
-# DOS Glide driver 0.1
+# DOS Glide driver 0.2
 
 `GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.2 or later.
-**Not yet run with a real card, a real game or a real DOS extender.** [What has been tested](../../docs/status.md).
+**Not yet run with a real card or a real game.** An independent demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
 
 ## Using it
 1. In the game's folder, rename the original `GLIDE2X.OVL`, then copy ours in. Some games look along the PATH instead.
@@ -33,5 +33,9 @@ Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) fo
     make WATCOM=/path/to/watcom             # build/GLIDE2X.OVL
     make test                               # the same code on a PC, pretend card, real Pi renderer, pixel checks
     make WATCOM=/path/to/watcom test-ovl    # the OVL itself on an emulated 386 (pip install unicorn)
+
+`tests/dosbox/run_demo.sh` runs a real 3dfx program under DOS/4GW, in DOSBox with a [virtual card](../../tools/dosbox/README.md).
+
+Changed in 0.2: timing uses the battery-backed clock, because games speed up the BIOS one.
 
 `make test` also needs the Pi renderer's packages, listed in [pi/README.md](../../pi/README.md).

@@ -4,6 +4,10 @@
 
 u32  inw_(int port);
 #pragma aux inw_ = "xor eax,eax" "in ax,dx" __parm [__edx] __value [__eax]
+u32  inb_(int port);
+#pragma aux inb_ = "xor eax,eax" "in al,dx" __parm [__edx] __value [__eax]
+void outb_(int port, u32 v);
+#pragma aux outb_ = "out dx,al" __parm [__edx] [__eax]
 void outw_(int port, u32 v);
 #pragma aux outw_ = "out dx,ax" __parm [__edx] [__eax]
 void outsd_(int port, const void *p, u32 n);
@@ -22,7 +26,14 @@ u32  hw_in(int reg) { return inw_(base + reg); }
 void hw_out(int reg, u32 v) { outw_(base + reg, v); }
 /* A 32-bit OUT to a 16-bit card becomes two cycles, at +0 and +2: exactly one dword of the stream. */
 void hw_write(const void *p, u32 n) { outsd_(base, p, n); }
-u32  hw_ticks(void) { return *(volatile u32 *)0x46C; }
+static u32 cmos(int r) { outb_(0x70, (u32)r); return inb_(0x71); }
+static u32 from_bcd(u32 v, int bcd) { return bcd ? (v >> 4) * 10 + (v & 15) : v; }
+/* The battery-backed clock. Read until two looks agree, so that a change half-way through does no harm. */
+u32  hw_seconds(void) {
+    u32 s, m, h, s2, tries = 0; int bcd = !(cmos(11) & 4);
+    do { s = cmos(0); m = cmos(2); h = cmos(4) & 0x3f; s2 = cmos(0); } while (s != s2 && ++tries < 10);
+    return from_bcd(h, bcd) * 3600 + from_bcd(m, bcd) * 60 + from_bcd(s, bcd);
+}
 void *hw_alloc(u32 n) { n = (n + 4095) & ~4095u; return (void *)dpmi_alloc(n >> 16, n & 0xffff); }
 int  hw_open(const char *name) { int h = dos3(0x3D00, 0, 0, name); return h < 0 ? -1 : h & 0xffff; }
 int  hw_read(int f, void *p, u32 n) { int r = dos3(0x3F00, (u32)f, n, p); return r < 0 ? 0 : r; }

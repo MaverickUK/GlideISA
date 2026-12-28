@@ -20,4 +20,6 @@
 - **Firmware 0.1** could pad in the middle of a command. 0.2 gives every block a header and a check.
 - **DOS "overlays" are DLLs.** `GLIDE2X.OVL` is a DOS/4G LE DLL. Open Watcom's `wlink` makes it, `lefix.py` corrects the module name and flags.
 - **The OVL has no C start-up code**, so nothing in it may call the C library.
+- **The BIOS clock cannot be trusted.** Games reprogram the timer. Driver 0.1 used it for its time-outs and frame rate; 0.2 reads the battery-backed clock.
+- **Open Watcom's DOS/4GW loads no DLLs**, not even 3dfx's own (error 2302). Run a control before blaming the driver.
 - **A vertex can be 6 dwords**, not 5: position, colour, 1/w, 1/z, s, t. The tests caught that one.
