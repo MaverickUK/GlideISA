@@ -32,6 +32,10 @@ Glide games see our driver in place of 3dfx's.
 <td width="33%" align="center"><img src="docs/games/carmageddon-2.jpg" alt="Carmageddon 2 drawn by Glide ISA"><br>Carmageddon 2</td>
 <td width="33%" align="center"><img src="docs/games/pod.jpg" alt="POD drawn by Glide ISA"><br>POD</td>
 </tr>
+<tr>
+<td width="33%" align="center"><img src="docs/games/extreme-assault.jpg" alt="Extreme Assault drawn by Glide ISA"><br>Extreme Assault</td>
+<td width="33%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing</td>
+</tr>
 </table>
 
 Drawn by our driver and Pi renderer **in simulation**, from the games' free demos. The pictures belong to the games' publishers and are here only to show what works; they are not covered by this project's licences.
