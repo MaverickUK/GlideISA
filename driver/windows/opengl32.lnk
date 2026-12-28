@@ -1,0 +1,8 @@
+system nt_dll initinstance terminstance
+runtime windows=4.0
+option modname='opengl32.dll'
+option offset=0x11000000
+option quiet
+disable 1027
+library kernel32,user32
+@build/gl/exports.lnk

@@ -32,15 +32,17 @@ static const short sizes[16][2] = { { 320, 200 }, { 320, 240 }, { 400, 256 }, { 
     { 800, 600 }, { 960, 720 }, { 856, 480 }, { 512, 256 }, { 1024, 768 }, { 0, 0 }, { 0, 0 }, { 400, 300 } };
 
 void GAPI grSstWinClose(void);
+void GAPI grRenderBuffer(int);
 FxBool GAPI grSstWinOpen(u32 hwnd, u32 res, u32 refresh, int color_format, int origin, int ncol, int naux) {
     u32 *p; int i;
     (void)hwnd; (void)refresh; (void)ncol; (void)naux;
     grGlideInit();
     if (!drv.found || res > 15 || !sizes[res][0]) return 0;
     if (drv.open) grSstWinClose();
+    if (!hw_claim()) { hw_log("Another program is using the card."); return 0; }
     stream_start();
-    if (stream_dead()) return 0;
-    drv.w = sizes[res][0]; drv.h = sizes[res][1]; drv.open = 1; drv.frames = 0;
+    if (stream_dead()) { hw_release(); return 0; }
+    drv.w = sizes[res][0]; drv.h = sizes[res][1]; drv.open = 1; drv.frames = 0; drv.to_front = 0;
     p = cmd_begin(GS_HELLO, 0, 3);
     p[0] = GS_MAGIC; p[1] = GS_VERSION; p[2] = (u32)drv.w | (u32)drv.h << 16;
 
@@ -65,7 +67,7 @@ static char *num(char *d, u32 v) { char b[12]; int i = 0; do b[i++] = (char)('0'
 void GAPI grBufferClear(u32, u8, u16);
 void GAPI grSstWinClose(void) {
     if (!drv.open) return;
-    lfb_push();
+    lfb_push(); grRenderBuffer(BUF_BACK);
     if (settings.log) {
         char t[160], *d = t; u32 secs = elapsed(stat.t0);
         d = num(d, (u32)drv.w); d = put(d, "x"); d = num(d, (u32)drv.h); d = put(d, ", frames "); d = num(d, stat.frames);
@@ -83,6 +85,7 @@ void GAPI grSstWinClose(void) {
     swap_sent();
     wait_idle();
     drv.open = 0;
+    hw_release();
 }
 void GAPI grGlideShutdown(void) { grSstWinClose(); }
 
@@ -96,7 +99,14 @@ void GAPI grBufferSwap(int interval) {
     drv.frames++; stat.frames++;
 }
 int  GAPI grBufferNumPending(void) { return drv.open ? (int)swaps_waiting() : 0; }
-void GAPI grRenderBuffer(int b) { (void)b; }                 /* always the back buffer */
+/* Loading screens are often drawn straight to the front buffer. */
+void GAPI grRenderBuffer(int b) {
+    if (!drv.open || (b != BUF_FRONT && b != BUF_BACK) || drv.to_front == (b == BUF_FRONT)) return;
+    lfb_push(); prim_close();
+    drv.to_front = b == BUF_FRONT;
+    *cmd_begin(GS_TARGET, 0, 1) = (u32)drv.to_front;
+    if (!drv.to_front) out_flush();
+}
 void GAPI grSstIdle(void) { if (drv.open) wait_idle(); }
 FxBool GAPI grSstIsBusy(void) { return drv.open && stream_busy(); }
 

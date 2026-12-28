@@ -4,7 +4,7 @@ Builds two DOS programs from id's released source, so the same scene can be comp
 
 | Program | Draws with | Size |
 |---|---|---|
-| `QGLIDE.EXE` | id's GLQuake code, on our small OpenGL (`src/minigl.c`), on `GLIDE2X.OVL` | 640x480 |
+| `QGLIDE.EXE` | id's GLQuake code, on our small OpenGL ([`driver/opengl`](../../driver/opengl/minigl.c)), on `GLIDE2X.OVL` | 640x480 |
 | `QSOFT.EXE` | id's software renderer in plain C, on ordinary VGA | 320x200 |
 
 ![Software on the left, Glide on the right](../../docs/quake-comparison.jpg)

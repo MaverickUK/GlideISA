@@ -1,4 +1,4 @@
-/* The few things that differ between DOS and the test program on a PC. */
+/* The few things that differ between DOS, Windows and the test program on a PC. */
 #ifndef HW_H
 #define HW_H
 #include "glide2x.h"
@@ -9,7 +9,10 @@ u32   hw_in(int reg);
 void  hw_out(int reg, u32 v);
 void  hw_write(const void *p, u32 dwords);     /* to the stream port, no checks */
 u32   hw_seconds(void);                        /* time of day; the BIOS tick is no use, as games speed it up */
-void *hw_alloc(u32 bytes);                     /* never freed: DOS does that when the game ends */
+void *hw_alloc(u32 bytes);                     /* never freed: the system does that when the game ends */
+int   hw_claim(void);                          /* 0 = another program is using the card */
+void  hw_release(void);
+int   hw_may_use_ports(void);
 int   hw_open(const char *name);               /* read only; -1 = failed */
 int   hw_read(int file, void *p, u32 bytes);
 void  hw_close(int file);

@@ -1,4 +1,4 @@
-# glide_pi 0.2: the Pi renderer for the Glide card
+# glide_pi 0.3: the Pi renderer for the Glide card
 
 Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU (OpenGL ES 2, no desktop needed).
 **Tested on a PC with a software GPU and a model of the card. Not yet run on a Pi or with a real card.**
@@ -29,6 +29,7 @@ What to look for:
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.3: drawing straight to the visible picture. `--frames N` stops exactly at the Nth frame.
 New in 0.2: swap intervals above 1 are honoured, and frame-buffer writes can leave pixels out (needed by the DOS driver).
 
 ## Command stream

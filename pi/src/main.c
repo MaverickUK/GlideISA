@@ -150,14 +150,15 @@ int main(int argc, char **argv) {
         FILE *f = strcmp(file, "-") ? fopen(file, "rb") : stdin;
         static uint32_t buf[1024]; size_t n;
         if (!f) { perror(file); rc = 1; }
-        while (f && !stop && (!frames || rstats.swaps < frames) && (n = fread(buf, 4, 1024, f)) > 0) { render_feed(buf, n); if (stats) report(); }
+        while (f && !stop && (!frames || rstats.swaps < frames) && (n = fread(buf, 4, frames && rstats.swaps + 1 >= frames ? 1 : 1024, f)) > 0) { render_feed(buf, n); if (stats) report(); }
     } else if (!gpio_open()) rc = 1;
     else {
         card = true;
         if (pthread_create(&th, NULL, link_thread, NULL)) { perror("thread"); gpio_close(); kms_close(); return 1; }
-        while (!stop && (!frames || rstats.swaps < frames)) {
+        for (unsigned quiet = 0; !stop && (!frames || rstats.swaps < frames);) {
             uint32_t n; bool reset; const uint32_t *d = link_peek(&n, &reset);
-            if (!d) { usleep(100); if (stats) report(); continue; }
+            if (!d) { if (++quiet == 50) render_pause(); usleep(100); if (stats) report(); continue; }
+            quiet = 0;
             if (reset) render_reset();
             render_feed(d, n);
             if (record) fwrite(d, 4, n, record);

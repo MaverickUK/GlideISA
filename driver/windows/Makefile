@@ -1,0 +1,41 @@
+# The DOS driver's code with a Windows front end. Needs Open Watcom 2: make WATCOM=/path/to/it
+WATCOM ?= /opt/watcom
+OW = env WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(PATH)
+SRC = stream draw tex lfb gu api setup
+INC = -i=../dos/src -i=../../pi/src -i=../../firmware/src
+HDR = $(wildcard ../dos/src/*.h ../../pi/src/glide_stream.h ../../firmware/src/regs.h)
+WFLAGS = -bt=nt -mf -5s -ox -s -fp5 -fpi87 -bd -zl -zls -zastd=c99 -zq -wx -we -ei -j $(INC)
+OBJ = $(patsubst %,build/%.obj,$(SRC) hw_win)
+
+all: build/glide2x.dll build/opengl32.dll
+build/glide2x.dll: $(OBJ) glide2x.lnk
+	$(OW) wlink @glide2x.lnk libpath $(WATCOM)/lib386/nt name $@ option map=build/glide2x.map $(addprefix file ,$(OBJ))
+build/%.obj: ../dos/src/%.c $(HDR)
+	@mkdir -p build
+	$(OW) wcc386 $(WFLAGS) -fo=$@ $<
+build/hw_win.obj: hw_win.c $(HDR)
+	@mkdir -p build
+	$(OW) wcc386 $(WFLAGS) -wcd=202 -fo=$@ $<
+
+# OpenGL for Quake-family games, on top of glide2x.dll. This one uses the C library.
+GLFLAGS = -bt=nt -bd -mf -5s -otexl+ -s -fp5 -fpi87 -zq -w3 -ei -j -dMGL_DLL -i=../opengl -i=../dos/src
+build/glide2x.lib: build/glide2x.dll
+	cd build && $(OW) wlib -q -n -b glide2x.lib +glide2x.dll
+build/opengl32.dll: ../opengl/minigl.c ../opengl/glide_calls.h ../opengl/GL/gl.h wgl.c glexports.py opengl32.lnk build/glide2x.lib
+	@mkdir -p build/gl
+	python3 ./glexports.py $(WATCOM)/lib386/nt/opengl32.lib build/gl
+	$(OW) wcc386 $(GLFLAGS) -fo=build/gl/minigl.obj ../opengl/minigl.c
+	$(OW) wcc386 $(GLFLAGS) -fo=build/gl/wgl.obj wgl.c
+	$(OW) wcc386 $(GLFLAGS) -w0 -fo=build/gl/stubs.obj build/gl/stubs.c
+	$(OW) wlink @opengl32.lnk libpath $(WATCOM)/lib386/nt libpath $(WATCOM)/lib386 name $@ file build/gl/minigl.obj,build/gl/wgl.obj,build/gl/stubs.obj library build/glide2x.lib
+
+# The real DLL under Wine, set to act as Windows 98.
+build/%.exe: tests/%.c build/glide2x.lib
+	cd build && $(OW) wcl386 -q -s -l=nt -bt=nt -wcd=202 -fe=$*.exe ../$< glide2x.lib
+build/card.dll: tests/card.c build/glide2x.lib
+	cd build && $(OW) wcl386 -q -s -l=nt_dll -bt=nt -bd -wcd=202 -fe=card.dll ../$<
+test: all build/card.dll build/run.exe build/life.exe
+	./tests/run_tests.sh build
+clean:
+	rm -rf build
+.PHONY: all test clean

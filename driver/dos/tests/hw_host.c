@@ -59,3 +59,5 @@ int hw_read(int f, void *p, u32 n) { return (int)fread(p, 1, n, files[f]); }
 void hw_close(int f) { fclose(files[f]); files[f] = NULL; }
 void hw_log(const char *t) { snprintf(host.log, sizeof host.log, "%s", t); }
 int hw_find(void) { return hw_in(REG_ID) == CARD_ID; }
+int hw_claim(void) { return 1; }
+void hw_release(void) { }

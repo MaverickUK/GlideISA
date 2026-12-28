@@ -6,7 +6,7 @@ INC = -Isrc -I../../pi/src -I../../firmware/src
 HDR = $(wildcard src/*.h ../../pi/src/glide_stream.h ../../firmware/src/regs.h)
 # 5s: Pentium scheduling, arguments on the stack. No C library, so no start-up code is needed.
 WFLAGS = -bt=dos -mf -5s -ox -s -fp5 -fpi87 -bd -zl -zls -zastd=c99 -zq -wx -we -ei -j $(subst -I,-i=,$(INC))
-OBJ = $(patsubst %,build/%.obj,$(SRC) hw_dos)
+OBJ = $(patsubst %,build/%.obj,$(SRC) setup hw_dos)
 
 all: build/GLIDE2X.OVL
 build/GLIDE2X.OVL: $(OBJ) glide2x.lnk lefix.py

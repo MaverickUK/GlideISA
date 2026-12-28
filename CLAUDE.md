@@ -14,7 +14,9 @@ Change both sides together, and their tests.
 ## Tests: run the ones for what you touched
 | Part | From its folder |
 |---|---|
-| Driver | `make test`, `make WATCOM=... test-ovl` |
+| DOS driver | `make test`, `make WATCOM=... test-ovl` |
+| Windows driver (shares `driver/dos/src`: run both) | `make WATCOM=... test` |
+| `driver/opengl` | Build and run `games/quake`, and `driver/windows` |
 | Pi | `make test` |
 | Firmware | the four commands at the end of `firmware/README.md` |
 | Board | `cd hardware/checks && python3 verify.py`, then KiCad's own DRC |

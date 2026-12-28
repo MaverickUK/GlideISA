@@ -38,6 +38,9 @@
 #define GS_LFB      0x0A
 /* GAMMA: float. */
 #define GS_GAMMA    0x0B
+/* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the
+ * target goes back to 0, or when the stream pauses (renderer 0.3 and later). */
+#define GS_TARGET   0x0C
 
 /* Vertex attributes, sent in this order. x and y always come first, in one dword. */
 #define GS_V_COLOR  0x01   /* ARGB */

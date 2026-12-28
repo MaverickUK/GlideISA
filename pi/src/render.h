@@ -14,4 +14,5 @@ typedef void (*present_fn)(int vsyncs, bool counted);
 bool render_init(int out_w, int out_h, unsigned out_fbo, present_fn present);
 void render_reset(void);                                       // new session: drop a half-received command
 void render_feed(const uint32_t *words, size_t n);
+void render_pause(void);                                       // the stream has gone quiet: show what was drawn to the front buffer
 bool render_read_front(uint8_t *rgba, int *w, int *h);         // last finished frame, top row first

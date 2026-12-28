@@ -1,9 +1,11 @@
 # Games
 
-Our driver replaces the file `GLIDE2X.OVL` (DOS) that a game loads. Games with Glide built in talk straight to a Voodoo's registers and cannot work.
+Our driver replaces the file a game loads: `GLIDE2X.OVL` (DOS) or `glide2x.dll` (Windows 95/98). Games with Glide built in talk straight to a Voodoo's registers and cannot work.
 **None of these has been tried with a real card yet.** GTA's demo and our Quake build work in DOSBox with the virtual card. The split comes from
 [James Mackenzie's list](https://www.jamesfmackenzie.com/reference/dos-glide-games/),
 [VOGONS](https://www.vogons.org/viewtopic.php?t=886) and [Glidulator's compatibility list](https://github.com/ElTentakel/Glidulator).
+
+## DOS
 
 | Should be possible | Notes |
 |---|---|
@@ -28,4 +30,20 @@ Copy our `GLIDE2X.OVL` over the one in the demo's folder. Program names are from
 |---|---|
 | Glide built in | Tomb Raider's first 3dfx patch, EF2000, Whiplash / Fatal Racing, Battle Arena Toshinden, Actua Soccer 96, VR Soccer 96, Starfighter 3000 |
 
-**Quake:** the normal GLQuake needs Windows, for which we have no driver. [Our own DOS build](../games/quake/README.md) runs in DOSBox. Quake II still needs the Windows driver.
+## Windows 95 and 98
+**None of these has been tried**, only GLQuake, which we built from id's source. Names are from VOGONS' lists
+([1](https://www.vogons.org/viewtopic.php?p=219191), [2](https://www.vogons.org/viewtopic.php?p=810322)), which do not always say which Glide a game uses.
+
+| Candidates | Notes |
+|---|---|
+| Quake (GLQuake) | **id's Windows source runs under Wine** with our `opengl32.dll` ([details](status.md)) |
+| Need for Speed II SE, Need for Speed III, Turok, Unreal, FreeSpace | Heavy for ISA, Unreal most of all |
+| POD | Only once patched to POD Gold: earlier versions use the older `glide.dll` ([source](https://www.vogons.org/viewtopic.php?p=275198)) |
+| Quake II | Uses OpenGL. Our `opengl32.dll` has the calls its source names, but it has never been run: there is no free game data |
+
+| Will not work | |
+|---|---|
+| Glide 3 games | Diablo II |
+| Direct3D | Everything that only has Direct3D |
+
+Quake also has [our own DOS build](../games/quake/README.md).

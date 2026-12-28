@@ -12,6 +12,8 @@
 | Economic JLCPCB assembly, no gold-finger option | Cost. ENIG is good enough for a prototype's edge contacts | OSP: bare copper contacts. HASL: uneven for the 0.4 mm-pitch chip, and spoils the gold logo |
 | Pi parallel to the board on a hand-soldered header | Component side out, HDMI at the bracket | A Zero 2 **WH**: its header is on the wrong side and mirrors the pinout |
 | Driver culls and clips, and joins triangles into fans | Bytes saved on the bus are worth more than processor time | |
+| Windows 95/98/Me only, no VxD | They let programs use ports directly, so one DLL in the game's folder is enough | NT, 2000 and XP: need a kernel driver, and few such PCs have ISA |
+| Our own small OpenGL | Quake-family games need about 60 calls. Half the texture data with shared palettes | Porting Mesa: large, and built for speed on PCI |
 
 ## Lessons, so they are not learned twice
 - **JLCPCB rotations** differ from KiCad's. The first upload had U1 90° and L1 180° out. `hardware/jlcpcb/make_bom_cpl.py` has the

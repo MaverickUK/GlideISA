@@ -5,7 +5,7 @@
 #include "glide_stream.h"
 #include "hw.h"
 
-#define DRIVER_VERSION "Glide ISA 0.2"
+#define DRIVER_VERSION "Glide ISA 0.3"
 #define MAX_W 1024
 #define MAX_H 768
 
@@ -18,7 +18,7 @@ typedef struct {
 } state_t;
 
 typedef struct {
-    int found, open, w, h;
+    int found, open, w, h, to_front;
     state_t s;
     u32 dirty;                 /* registers that may differ from the Pi's */
     u32 need;                  /* GS_V_* attributes the current state uses */

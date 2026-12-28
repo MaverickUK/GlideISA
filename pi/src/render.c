@@ -17,6 +17,7 @@ typedef struct { float x, y, z; uint8_t c[4]; float s, t, oow; } vert_t;
 static int scr_w, scr_h, out_w, out_h;
 static GLuint out_fbo, fbo[2], fb_tex[2], fb_depth, white_tex, fog_tex, lfb_tex;
 static int back;                               // fbo[back] is being drawn
+static bool to_front, front_drawn;             // GS_TARGET
 static present_fn present_cb;
 static float gamma_ = 1.0f;
 static uint32_t reg[GS_REGS];
@@ -410,7 +411,8 @@ static void show(int vsyncs, bool counted) {
     glViewport((out_w - w) / 2, (out_h - h) / 2, w, h);
     quad(fb_tex[back ^ 1], -1, -1, 1, 1, 1, 0, w != scr_w || h != scr_h, gamma_, false);
     if (present_cb) present_cb(vsyncs, counted);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]);
+    front_drawn = false;
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ to_front]);
     glViewport(0, 0, scr_w, scr_h);
 }
 
@@ -432,7 +434,7 @@ static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len) {
     glBindFramebuffer(GL_FRAMEBUFFER, fbo[flags & 1 ? back ^ 1 : back]);
     float sx = 2.0f / scr_w, sy = 2.0f / scr_h;
     quad(lfb_tex, x * sx - 1, y * sy - 1, (x + w) * sx - 1, (y + h) * sy - 1, 0, 1, false, 1.0f, flags & 4);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ to_front]);
     if (flags & 2) show(0, false);
 }
 
@@ -518,7 +520,7 @@ static void set_size(int w, int h) {
     }
     glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1); glDepthMask(1); glClearColor(0, 0, 0, 1); glClearDepthf(1);
     for (int i = 0; i < 2; i++) { glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); }
-    back = 1; glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]); glViewport(0, 0, w, h);
+    back = 1; to_front = front_drawn = false; glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]); glViewport(0, 0, w, h);
 }
 
 static void hello(int w, int h) {
@@ -540,7 +542,7 @@ static void hello(int w, int h) {
 static int want_len(uint32_t op) {
     switch (op) {
     case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: return 2; case GS_PALETTE: return 256;
-    case GS_NCC: return 12; case GS_FOGTABLE: return 16; case GS_GAMMA: return 1;
+    case GS_NCC: return 12; case GS_FOGTABLE: return 16; case GS_GAMMA: case GS_TARGET: return 1;
     }
     return -1;
 }
@@ -564,12 +566,12 @@ static void command(uint32_t hdr, const uint32_t *p) {
         show(p[0] > 8 ? 8 : (int)p[0], true);
         trim_textures();
         break;
-    case GS_CLEAR: clear_buf(p[0], p[1]); break;
+    case GS_CLEAR: clear_buf(p[0], p[1]); front_drawn |= to_front; break;
     case GS_STATE:
         if (flags + len > GS_REGS) { rstats.bad++; return; }
         if (memcmp(&reg[flags], p, len * 4)) { flush(); memcpy(&reg[flags], p, len * 4); }
         break;
-    case GS_TRIS: draw(flags, p, len); break;
+    case GS_TRIS: draw(flags, p, len); front_drawn |= to_front; break;
     case GS_TEXMEM: {
         if (!len) { rstats.bad++; return; }
         uint32_t a = p[0], n = (len - 1) * 4;
@@ -589,6 +591,12 @@ static void command(uint32_t hdr, const uint32_t *p) {
         break;
     case GS_LFB: if (len < 3) rstats.bad++; else lfb_write(flags, p, len); break;
     case GS_GAMMA: gamma_ = clampf(f32(p[0]), 0.1f, 10.0f); break;
+    case GS_TARGET:
+        flush();
+        to_front = p[0] & 1;
+        if (!to_front && front_drawn) show(0, false);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ to_front]);
+        break;
     default: rstats.unknown++;
     }
 }
@@ -615,13 +623,15 @@ void render_feed(const uint32_t *w, size_t n) {
     }
 }
 
+void render_pause(void) { if (session && front_drawn && !in_cmd) { flush(); show(0, false); } }
+
 bool render_read_front(uint8_t *px, int *w, int *h) {
     *w = scr_w; *h = scr_h;
     if (!scr_w) return false;
     glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ 1]);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     glReadPixels(0, 0, scr_w, scr_h, GL_RGBA, GL_UNSIGNED_BYTE, px); // row 0 is the top line
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ to_front]);
     return true;
 }
 

@@ -1,0 +1,27 @@
+#!/bin/bash
+# The real glide2x.dll under Wine set to Windows 98, with a virtual card. Needs 32-bit Wine and xvfb. Usage: run_tests.sh BUILD_FOLDER
+[ "$DISPLAY" ] || exec xvfb-run -a "$0" "$1"
+cd "$1" || exit 1; export WINEPREFIX=$PWD/wine WINEARCH=win32 WINEDEBUG=-all XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$PWD}; bad=0
+W=$(command -v wine); [ -x /usr/lib/wine/wine ] && W=/usr/lib/wine/wine
+w() { "$W" "$@" 2>/dev/null | tr -d '\r'; }
+version() { w reg add 'HKCU\Software\Wine' /v Version /d "$1" /f >/dev/null; }
+want() { if grep -q "$2" <<<"$3"; then echo "ok   $1"; else echo "FAIL $1: $3"; bad=1; fi; }
+stream() { export GLIDEISA_STREAM="Z:$(tr / '\\' <<<"$PWD/$1")"; }
+version win98; echo LOG=1 > GLIDEISA.CFG
+unset GLIDEISA_STREAM;             want "no card, answer" "no card" "$(w life.exe)"; want "no card, log" "No Glide ISA card" "$(<GLIDEISA.LOG)"
+stream a.gs;                       want "opens" "opened" "$(w run.exe life.exe)"; want "log" "frames 5" "$(<GLIDEISA.LOG)"
+want "leaves a black screen after a game that just quits" "^5 clears and swaps, then black: True" "$(python3 - a.gs <<'P'
+import struct, sys
+d = open(sys.argv[1], 'rb').read(); i = 0; o = []
+while i + 4 <= len(d):
+    h = struct.unpack_from('<I', d, i)[0]; n = h & 0xffff
+    if h >> 24 in (2, 3): o.append((h >> 24, struct.unpack_from('<I', d, i + 4)[0] & 0xffffff))
+    i += 4 + 4 * n
+print(len(o) // 2 - 1, 'clears and swaps, then black:', o[-2:] == [(3, 0), (2, 0)] and i == len(d))
+P
+)"
+(w run.exe life.exe hold >/dev/null &); sleep 2; stream b.gs
+want "a second program is refused" "not opened" "$(w run.exe life.exe)"; want "and told why" "Another program" "$(<GLIDEISA.LOG)"; sleep 4
+want "then allowed" "opened" "$(w run.exe life.exe)"
+version nt40;                      want "Windows NT, answer" "no card" "$(w run.exe life.exe)"; want "Windows NT, log" "needs Windows 95" "$(<GLIDEISA.LOG)"; version win98
+exit $bad

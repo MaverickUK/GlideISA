@@ -183,6 +183,8 @@ static void t_lfb(unsigned fbo) {
     begin("LFB write"); gs_clear(&g, 0xff000040, 0xffff); uint16_t px3[3 * 2] = { 0xf800, 0x07e0, 0x001f, 0xffff, 0x0000, 0xf81f }; gs_cmd(&g, GS_LFB, 0, 3 + 4); gs_w(&g, 5 | 7 << 16); gs_w(&g, 3 | 2 << 16); gs_w(&g, 0); for (int j = 0; j < 2; j++) { gs_w(&g, px3[j * 3] | (uint32_t)px3[j * 3 + 1] << 16); gs_w(&g, px3[j * 3 + 2]); }
     grab(); static const uint32_t e[6] = { 0xff0000, 0x00ff00, 0x0000ff, 0xffffff, 0, 0xff00ff }; for (int i = 0; i < 6; i++) want(5 + i % 3, 7 + i / 3, e[i], 0); want(4, 7, 0x40, 0); want(8, 7, 0x40, 0); want(5, 9, 0x40, 0);
     begin("LFB write to the front, shown at once"); gs_clear(&g, 0xff000000, 0xffff); gs_swap(&g, 0); gs_cmd(&g, GS_LFB, 3, 4); gs_w(&g, 0); gs_w(&g, 1 | 1 << 16); gs_w(&g, 0); gs_w(&g, 0xffff); run(); render_read_front(px, &pw, &ph); want(0, 0, 0xffffff, 0); want(1, 0, 0, 0);
+    begin("drawing to the front"); gs_clear(&g, 0xff0000ff, 0xffff); gs_swap(&g, 0); gs_clear(&g, 0xff00ff00, 0xffff); gs_cmd(&g, GS_TARGET, 0, 1); gs_w(&g, 1); rect(0, 0, 10, 10, 0xffff0000, 1, 0, 0, 0); run(); render_pause(); render_read_front(px, &pw, &ph); want(5, 5, 0xff0000, 0); want(20, 5, 0x0000ff, 0);
+    gs_cmd(&g, GS_TARGET, 0, 1); gs_w(&g, 0); rect(20, 0, 30, 10, 0xffffffff, 1, 0, 0, 0); run(); render_read_front(px, &pw, &ph); want(25, 5, 0x0000ff, 0); grab(); want(5, 5, 0x00ff00, 0); want(25, 5, 0xffffff, 0);
     begin("output: right way up, 4:3, gamma"); gs_cmd(&g, GS_GAMMA, 0, 1); gs_w(&g, gs_f(2.0f)); gs_clear(&g, 0xff404040, 0xffff); rect(0, 0, 32, 24, 0xffff0000, 1, 0, 0, 0); grab();
     static uint8_t o[320 * 120 * 4]; glBindFramebuffer(GL_FRAMEBUFFER, fbo); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); // GL order: the first row is the bottom one
     #define O(x, y) (o + ((119 - (y)) * 320 + (x)) * 4)
@@ -196,7 +198,7 @@ static void t_stream(void) {
     for (int n = 0; n < 6; n++) { srand((unsigned)n); render_reset(); for (size_t i = 0; i < s.n; ) { size_t k = 1 + (size_t)(rand() % (n ? 400 : 2)); if (k > s.n - i) k = s.n - i; uint32_t *c = malloc(k * 4); memcpy(c, s.d + i, k * 4); render_feed(c, k); free(c); i += k; } render_read_front(px, &pw, &ph); ok(crc() == a, "the picture differs"); }
     what = "reset part-way through a command"; render_feed(s.d, s.n / 2 + 3); render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); ok(crc() == a, "the picture differs");
     what = "damaged streams"; uint32_t bad = rstats.bad; for (int n = 0; n < 300; n++) { srand((unsigned)n + 100); gs_t c = { 0 }; gs_hello(&c, 640, 480); size_t len = 20000, at = (size_t)rand() % (s.n - len); uint32_t *d = gs_room(&c, len); memcpy(d, s.d + at, len * 4); for (int k = 0; k < 40; k++) d[(size_t)rand() % len] ^= 1u << (rand() % 32);
-        for (int k = 0; k < 60; k++) { size_t q = (size_t)rand() % (len - 40); d[q] = (uint32_t)GS_HDR(rand() % 13, rand() & 255, rand() % 40); } render_reset(); render_feed(c.d, c.n); free(c.d); } ok(rstats.bad > bad, "some commands should be refused"); while (glGetError()) { }
+        for (int k = 0; k < 60; k++) { size_t q = (size_t)rand() % (len - 40); d[q] = (uint32_t)GS_HDR(rand() % 14, rand() & 255, rand() % 40); } render_reset(); render_feed(c.d, c.n); free(c.d); } ok(rstats.bad > bad, "some commands should be refused"); while (glGetError()) { }
     render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); what = "after damaged streams"; ok(crc() == a, "the picture differs"); free(s.d);
 }
 

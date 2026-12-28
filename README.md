@@ -22,7 +22,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 
 | Step | Part | Folder |
 |---|---|---|
-| 1 | A DOS game calls Glide. `GLIDE2X.OVL` turns the calls into a compact command stream. | [`driver/dos`](driver/dos) |
+| 1 | A DOS or Windows 95/98 game calls Glide. Our driver turns the calls into a compact command stream. | [`driver/dos`](driver/dos), [`driver/windows`](driver/windows) |
 | 2 | 16-bit writes over ISA, 3-4 MB/s at best. | |
 | 3 | The RP2354B buffers 256 KB and passes it on over an 8-bit link. | [`firmware`](firmware) |
 | 4 | The Pi's GPU draws it and shows it on HDMI. | [`pi`](pi) |
@@ -37,7 +37,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 - **Working on it, with or without Claude?** [CLAUDE.md](CLAUDE.md) has the rules and the test commands.
 
 ## Ready-made files
-`prebuilt/` has the card firmware (`glide_isa.uf2`), the DOS driver (`GLIDE2X.OVL`) and the bus test (`ISATEST.COM`).
+`prebuilt/` has the card firmware (`glide_isa.uf2`), the DOS driver (`GLIDE2X.OVL`), the Windows drivers (`glide2x.dll`, `opengl32.dll`) and the bus test (`ISATEST.COM`).
 
 The logos and back-of-board jokes, including the ones not used, are in [`art`](art/README.md).
 

@@ -5,7 +5,7 @@ set -e; HERE=$(cd "$(dirname "$0")" && pwd); OUT=${1:-$HERE/build}; LOADER=$HERE
 export PATH=$WATCOM/binl64:$PATH INCLUDE=$WATCOM/h
 mkdir -p "$OUT/src" "$OUT/gl" "$OUT/soft"
 [ -d "$OUT/id" ] || git clone -q --depth 1 https://github.com/id-Software/Quake "$OUT/id"
-cp "$OUT"/id/WinQuake/*.{c,h} "$OUT"/id/WinQuake/progdefs.q* "$OUT/src/"; cp -r "$HERE"/src/* "$LOADER"/loadovl.* "$OUT/src/"
+cp "$OUT"/id/WinQuake/*.{c,h} "$OUT"/id/WinQuake/progdefs.q* "$OUT/src/"; cp -r "$HERE/../../driver/opengl/"* "$HERE"/src/* "$LOADER"/loadovl.* "$OUT/src/"
 cd "$OUT/src"; sed -i 's/#if defined __i386__ .*/#if 0/' quakedef.h                 # the C code, not the assembly
 sed -i 's#for (s2 = s ; \*s2 \&\& \*s2 != ./. ; s2--)#for (s2 = s ; s2 >= in \&\& *s2 != 47 ; s2--)#' common.c; grep -q 's2 >= in' common.c   # read before the start of the name
 COMMON="cl_demo cl_input cl_main cl_parse cl_tent chase cmd common console crc cvar host host_cmd keys menu mathlib net_loop net_main net_vcr net_none pr_cmds pr_edict pr_exec sbar sv_main sv_phys sv_move sv_user zone view wad world cd_null snd_null in_null sys_port"

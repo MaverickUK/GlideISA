@@ -1,5 +1,5 @@
-/* The Glide calls minigl.c makes. The addresses come from GLIDE2X.OVL at start-up, or from a PC build of the driver. */
-#include "../../../driver/dos/src/glide2x.h"
+/* The Glide calls minigl.c makes. DOS: the addresses come from GLIDE2X.OVL at start-up. Windows: imported from glide2x.dll. */
+#include "glide2x.h"
 #ifdef __WATCOMC__
 #define GC __stdcall
 #else
@@ -15,8 +15,16 @@
  X(void, grClipWindow, (u32, u32, u32, u32)) X(void, guTexCombineFunction, (int, int)) \
  X(u32, grTexTextureMemRequired, (u32, GrTexInfo *)) X(u32, grTexMaxAddress, (int)) X(void, grTexSource, (int, u32, u32, GrTexInfo *)) \
  X(void, grTexDownloadMipMapLevel, (int, u32, int, int, int, int, u32, void *)) X(void, grTexDownloadMipMapLevelPartial, (int, u32, int, int, int, int, u32, void *, int, int)) \
+ X(void, grRenderBuffer, (int)) X(void, grDepthBiasLevel, (s16)) X(void, grFogMode, (int)) X(void, grFogColorValue, (u32)) X(void, grFogTable, (const u8 *)) \
+ X(void, guFogGenerateExp, (u8 *, float)) X(void, guFogGenerateExp2, (u8 *, float)) X(void, guFogGenerateLinear, (u8 *, float, float)) \
+ X(void, grDrawPoint, (const GrVertex *)) X(void, grDrawLine, (const GrVertex *, const GrVertex *)) \
  X(void, grTexDownloadTable, (int, u32, void *)) X(void, grTexFilterMode, (int, int, int)) X(void, grTexClampMode, (int, int, int)) X(void, grTexMipMapMode, (int, int, FxBool))
-#ifdef __WATCOMC__
+#ifdef MGL_DLL
+#define X(r, n, a) extern r __declspec(dllimport) GC n a;
+GLIDE_CALLS(X)
+#undef X
+#define G(n) n
+#elif defined __WATCOMC__
 #define X(r, n, a) typedef r (GC *n##_t) a; extern n##_t p_##n;
 GLIDE_CALLS(X)
 #undef X
