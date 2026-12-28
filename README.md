@@ -23,6 +23,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 ## Where to start
 - **Built a card?** [docs/bring-up.md](docs/bring-up.md), in order.
 - **Which games?** [docs/games.md](docs/games.md)
+- **Quake, with and without the card:** [games/quake](games/quake/README.md)
 - **Why is it like this?** [docs/decisions.md](docs/decisions.md) for the short version, [docs/thinking.md](docs/thinking.md) for how we got here
 - **Working on it, with or without Claude?** [CLAUDE.md](CLAUDE.md) has the rules and the test commands.
 

@@ -6,3 +6,4 @@ pi/glide_pi
 pi/tests/test_render
 pi/tests/test_link
 hardware/kicad/fp-info-cache
+games/quake/build/

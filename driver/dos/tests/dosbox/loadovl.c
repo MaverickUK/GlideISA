@@ -55,3 +55,10 @@ void *ovl_proc(const char *name) {
     }
     printf("OVL: %s missing\n", name); exit(2); return 0;
 }
+
+void *ovl_find(const char *plain) {
+    unsigned long r = le + L(le + 0x58), n = strlen(plain); char full[64];
+    for (; d[r]; r += d[r] + 3) if (d[r] > n + 2 && d[r] < 60 && !strnicmp((char *)d + r + 2, plain, n) && d[r + 2 + n] == '@') {
+        memcpy(full, d + r + 1, d[r]); full[d[r]] = 0; return ovl_proc(full); }
+    printf("OVL: %s missing\n", plain); exit(2); return 0;
+}

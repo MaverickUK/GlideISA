@@ -8,7 +8,7 @@ Last updated 28 December 2026.
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | Firmware | 0.2 | PIO code against a modelled ISA bus; buffer and Pi handshake | Real bus timing |
 | Pi renderer | 0.2 | 17,902 pixel checks on a software GPU; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
-| DOS driver | 0.2 | 254,762 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA demo and an independent 3dfx demo run on it in DOSBox | Any real PC. Other games |
+| DOS driver | 0.2 | 254,762 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA demo, Quake and an independent 3dfx demo run on it in DOSBox | Any real PC. Other games |
 
 ## Open questions, most important first
 1. **Can the Pi read its pins fast enough?** `./glide_pi --link-speed` on a bare Pi Zero 2 W answers it. ISA needs up to 4 MB/s.
@@ -30,6 +30,30 @@ At 3 MB/s the bus alone would allow over 200 frames a second usually, and about 
 The processor will be the limit most of the time. GTA redraws the same text every frame, so remembering unchanged pieces on the Pi would remove most of that peak.
 Not checked: sound, a long session, leaving the game cleanly, or a pixel comparison with a real Voodoo. No log was written in this run, as DOSBox was stopped from outside.
 
+## Quake runs in DOSBox, with and without the card
+Our own DOS build of id's source ([games/quake](../games/quake/README.md)), with free LibreQuake levels. The Glide version draws through the real
+`GLIDE2X.OVL`; the software one uses VGA. The scenes match by eye. Monsters and the gun look a little darker in Glide.
+
+![Software on the left, Glide on the right](quake-comparison.jpg)
+
+What each frame needs at 640x480, and the most the bus could carry at 3 MB/s. **The processor may well be slower than this.**
+The demo was measured from the DOS program; the level walks from a PC build of the same code.
+
+| Scene | KB a frame, median | Busiest tenth | Bus limit, average | Bus limit, busiest tenth |
+|---|---|---|---|---|
+| Demo 1, a very detailed level | 158 | 167 | 18 fps | 18 fps |
+| `lq_e0m1` walk, facing walls much of the time | 4 | 23 | 301 | 128 |
+| `lq_e0m3` walk, the same | 10 | 41 | 183 | 72 |
+| `lq_e0m2` walk | 13 | 81 | 101 | 36 |
+| `lq_e0m4` walk | 23 | 70 | 98 | 42 |
+| `lq_e0m5` walk | 25 | 76 | 89 | 38 |
+| `lq_e0m6` walk, outdoors | 69 | 168 | 39 | 18 |
+| `lq_e0m7` walk | 65 | 105 | 46 | 28 |
+| `lq_e0m8` walk | 45 | 148 | 42 | 20 |
+
+LibreQuake's levels are not id's, so these are a guide only. Nearly all the data is triangles, and every wall is sent twice: texture, then light map.
+Sending each wall once with both would roughly halve that part.
+
 ## The DOSBox test
 [nostalgic-glide-demo](https://github.com/efliks/nostalgic-glide-demo), built against 3dfx's headers, drawn by our driver and Pi renderer:
 482 frames, 44,000 triangles, about 4.9 KB a frame, no errors. That is a very light scene, not a guide to games.
@@ -43,6 +67,7 @@ Not checked: sound, a long session, leaving the game cleanly, or a pixel compari
 - All 5 V comes through one ISA contact (B3). B29 and D16 are spare: add a wire if the Pi reports low voltage.
 
 ## Ideas for next
+- **Send Quake's walls once**, with texture and light map together. Needs a new command and Pi shader.
 - **Remember screen writes on the Pi.** Send unchanged text as a short reference, not pixels. Biggest win for GTA.
 - Windows 95/98 driver (`glide2x.dll`). `driver/dos/src` is mostly portable: a new `hw_*.c` is the main work.
 - Custom Quake: the Pi holds the maps and textures, the PC sends only positions. A few KB a frame.

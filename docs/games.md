@@ -1,7 +1,7 @@
 # Games
 
 Our driver replaces the file `GLIDE2X.OVL` (DOS) that a game loads. Games with Glide built in talk straight to a Voodoo's registers and cannot work.
-**None of these has been tried with a real card yet.** GTA's demo works in DOSBox with the virtual card. The split comes from
+**None of these has been tried with a real card yet.** GTA's demo and our Quake build work in DOSBox with the virtual card. The split comes from
 [James Mackenzie's list](https://www.jamesfmackenzie.com/reference/dos-glide-games/),
 [VOGONS](https://www.vogons.org/viewtopic.php?t=886) and [Glidulator's compatibility list](https://github.com/ElTentakel/Glidulator).
 
@@ -28,4 +28,4 @@ Copy our `GLIDE2X.OVL` over the one in the demo's folder. Program names are from
 |---|---|
 | Glide built in | Tomb Raider's first 3dfx patch, EF2000, Whiplash / Fatal Racing, Battle Arena Toshinden, Actua Soccer 96, VR Soccer 96, Starfighter 3000 |
 
-Quake and Quake II use OpenGL on top of Glide and need the Windows driver, which does not exist yet. They would also be slow: see the custom-Quake idea in [status.md](status.md).
+**Quake:** the normal GLQuake needs Windows, for which we have no driver. [Our own DOS build](../games/quake/README.md) runs in DOSBox. Quake II still needs the Windows driver.
