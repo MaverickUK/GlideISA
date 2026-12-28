@@ -101,5 +101,6 @@ void wait_idle(void) {
     out_flush();
     while (!dead && (!(hw_in(REG_STATUS) & ST_EMPTY) || swaps_waiting())) if (++spin > SPINS) give_up("The card did not finish.");
 }
-int stream_busy(void) { return !dead && (pos || !(hw_in(REG_STATUS) & ST_EMPTY)); }
+/* Formula 1 asks this until the answer is no, so what is still in the stage has to go first. */
+int stream_busy(void) { out_flush(); return !dead && !(hw_in(REG_STATUS) & ST_EMPTY); }
 u32 stream_sent(void) { return sent; }

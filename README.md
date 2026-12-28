@@ -26,16 +26,22 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 |---|---|---|---|---|
 | Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | Not yet |
 | Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | Not yet |
+| Die by the Sword | Demo | Windows | ✅ Tutorial plays, looks right | Not yet |
 | Extreme Assault | Demo | DOS | ✅ Plays, looks right | Not yet |
+| Formula 1 (1997) | 3dfx demo | Windows | 🟡 Starts and draws its menu; no race tried, as my key presses did not reach it | Not yet |
 | Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | Not yet |
+| Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet |
 | Outlaws | Demo | Windows | 🟡 Plays; wrong background in the in-game menu | Not yet |
 | Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound or mouse | Not yet |
 | Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet |
+| Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | Not yet |
 | Redguard | 3dfx demo | DOS | 🟡 Plays; black squares in the menu | Not yet |
 | Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | Not yet |
+| Unreal Tournament | Demo | Windows | ✅ Bot match runs, looks right. Needs a faster PC than most ISA ones | Not yet |
 | Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | Will not work |
+| Tomb Raider | 3dfx demo | DOS | ❌ Glide is built in. The full game's Voodoo Rush patch is the one to use, not tested yet | Will not work |
 
-The demos ran unmodified, for minutes rather than hours, and without checking sound. 🟡 marks games that read the picture back, which this card cannot do.
+The demos ran unmodified, for minutes rather than hours, and without checking sound. Outlaws and Redguard read the picture back, which this card cannot do.
 More detail, and test programs: [docs/compatibility.md](docs/compatibility.md). Games that should work but are untested: [docs/games.md](docs/games.md).
 
 ## How it fits together

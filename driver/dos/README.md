@@ -1,4 +1,4 @@
-# DOS Glide driver 0.8
+# DOS Glide driver 0.9
 
 `GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.7 or later.
 **Not yet run with a real card.** The Grand Theft Auto 3dfx demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
@@ -38,6 +38,7 @@ Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) fo
 
 `tests/dosbox/run_demo.sh` runs a real 3dfx program under DOS/4GW, in DOSBox with a [virtual card](../../tools/dosbox/README.md).
 
+New in 0.9: games that wait until the card is not busy no longer wait for ever (Formula 1).
 New in 0.8: writing to the depth buffer directly (Archimedean Dynasty's cockpit).
 New in 0.7: a large texture the card already has is not sent again (Redguard).
 New in 0.6: separate distances for fog and textures (Turok), and room for a screen and a half of kept pieces.

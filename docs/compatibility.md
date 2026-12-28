@@ -1,7 +1,7 @@
 # What has been run
 
 Everything here ran with the real driver files, on DOS (DOSBox 0.74-3) or on Windows (Wine 9 set to act as Windows 98), with a **virtual card**.
-Nothing has run on real hardware yet. 28 December 2026, driver 0.8, renderer 0.7.
+Nothing has run on real hardware yet. 28 December 2026, driver 0.9, renderer 0.7.
 
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|
@@ -18,6 +18,11 @@ Nothing has run on real hardware yet. 28 December 2026, driver 0.8, renderer 0.7
 | Archimedean Dynasty demo, 3dfx patch | yes, unmodified: one mission | | not compared; looks right |
 | Outlaws demo | | yes, unmodified. [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) for its 2D menus, as Wine's DirectDraw crashed on them | by eye: matches, except the in-game menu's background |
 | Turok demo | | yes, unmodified | by eye: matches |
+| Need for Speed II SE demo | | yes, unmodified: a drive, about 101 KB a frame | by eye: matches |
+| Quake II test release, with 3dfx's `3dfxgl.dll` | | yes: a recorded demo, 35 KB a frame (busiest tenth 70) | by eye: matches |
+| Unreal Tournament demo | | yes: a bot match, 20 KB a frame (43) | not compared; looks right |
+| Die by the Sword demo | | yes, unmodified: the tutorial | not compared; looks right |
+| Formula 1 demo | | menu only | by eye: menu matches |
 | Quake: [our DOS build](../games/quake/README.md) | yes | | not compared |
 | Quake: id's Windows GLQuake, through our `opengl32.dll` | | yes, windowed and full-screen | yes: 0.2% at most, apart from moving sky and water. With two texture units Glidulator draws light maps on the sky: it does not notice when a texture differs only in its format |
 | [Chocolate GLQuake](https://github.com/quakecodex/chocolate-glquake), through SDL 1.2 and our `opengl32.dll` | | yes, 320x240 to 1024x768 | not compared |
@@ -58,6 +63,13 @@ Where the two disagreed, 3dfx's own source and the test's description decided.
 
 - 0.8: Archimedean Dynasty marks its cockpit in the depth buffer, then draws the sea only where there is no mark. The driver dropped writes to the depth buffer,
   and the "compare to bias" depth modes stored the fixed value in place of the real distance. The world was missing.
+
+- 0.9: Formula 1 asks whether the card is busy until the answer is no. The driver said yes for commands it had not sent itself, so the game waited for ever.
+
+Need for Speed II SE often stops while loading under Wine, with any driver whose timing is unlucky: it ends threads that are still leaving, which locks Wine up.
+The test let each thread finish first. Whether real Windows 95 minds is not known.
+
+Not run: Ultimate Race Pro (its 3D was not reached) and the Esoteria prequel (black screen, cause not looked into).
 
 ## Will not run
 Demos tried: Carmageddon Splat Pack has Glide 2.11 built in. The Tomb Raider 3dfx demo has no separate Glide file either.

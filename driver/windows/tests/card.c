@@ -69,7 +69,8 @@ static LONG CALLBACK trap(EXCEPTION_POINTERS *e) {
 }
 typedef void *(WINAPI *add_t)(ULONG, LONG (CALLBACK *)(EXCEPTION_POINTERS *));
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
-    char path[MAX_PATH]; add_t add; (void)h; (void)r;
+    char path[MAX_PATH]; add_t add; (void)r;
+    if (why == DLL_PROCESS_ATTACH) DisableThreadLibraryCalls(h);
     if (why == DLL_PROCESS_ATTACH && GetEnvironmentVariableA("GLIDEISA_STREAM", path, MAX_PATH)) {
         out = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
         add = (add_t)GetProcAddress(GetModuleHandleA("kernel32"), "AddVectoredExceptionHandler");

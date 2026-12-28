@@ -163,6 +163,12 @@ static void t_depth_writes(void) {
     open_("depth written directly", 7, 0); GrLfbInfo_t i = { .size = sizeof i }; ok(!grLfbLock(1, 2, 0, 0, 0, &i), "colours do not go in the depth buffer");
 }
 
+// Games wait in a loop until the card is no longer busy, with commands still unsent.
+static void t_busy(void) {
+    open_("waiting until not busy", 7, 0); grColorCombine(1, 0, 0, 2, 0); grBufferClear(0, 0, 0); rect(0, 0, 640, 480, 0xff204060); int n = 0; while (grSstIsBusy() && n < 1000) n++; ok(n < 1000, "ends"); ok(!grSstIsBusy(), "stays so");
+    grab(); want(300, 200, 0x204060, 0);
+}
+
 static void t_lfb(void) {
     static const int modes[] = { 0, 1, 2, 4, 5, 12 };
     for (int m = 0; m < 6; m++) for (int org = 0; org < 2; org++) {
@@ -366,7 +372,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_lfb(); t_kept(); t_same_texture(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb(); t_kept(); t_same_texture(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;
