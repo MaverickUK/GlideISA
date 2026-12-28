@@ -6,7 +6,7 @@ Nothing has run on real hardware yet. 28 December 2026, driver and renderer 0.3.
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|
 | 3dfx's own test programs, from the [Glide source](https://github.com/sezero/glide) | 33 of 35 | all 35 | 23 of 33 match; the other 10 are explained below |
-| [Random triangle and texture stress tests](https://github.com/dsheffie/voodoo-capture) | yes | yes | yes: 0 to 4% of pixels, at mipmap edges |
+| [Random triangle and texture stress tests](https://github.com/dsheffie/voodoo-capture) | yes | yes | yes: 0 to 4% of pixels, at mipmap edges. One frame uses a clip window, and outside it Glidulator shows other leftovers, as it keeps one picture where a Voodoo keeps two |
 | [Triangle, cube, textured cube, texture viewer](https://github.com/nand2mario/3dfx_voodoo_demos) | yes | yes | yes, match |
 | [Teapot](https://github.com/nand2mario/3dfx_voodoo_demos) | not tried | yes | yes, match |
 | [Probable Worlds](https://github.com/jarnoh/probableworlds_glide), a 1997 screen saver by Complex | Windows only | yes | yes: 0.6% at most |
