@@ -13,6 +13,17 @@ Our driver replaces the file `GLIDE2X.OVL` (DOS) that a game loads. Games with G
 | Carmageddon Splat Pack, Screamer 2, Extreme Assault, Blood, Archimedean Dynasty | |
 | Redguard | Heavy for ISA |
 
+## Free demos to test with
+Playable demos their publishers gave away, from the [DOS Games Archive](https://www.dosgamesarchive.com/related-games/3dfx).
+Copy our `GLIDE2X.OVL` over the one in the demo's folder. Program names are from Glidulator's test scripts.
+
+| Demo | Start | Why it is a good test |
+|---|---|---|
+| Grand Theft Auto, `gta3dfx.zip` | `DEMOFX.EXE` in `GTA3DFX\GTADOS` | First choice: 2D scenery, `guTex` textures, direct drawing |
+| Archimedean Dynasty | `AD3DFX.EXE` in `ADDEMO` | A full 3D game |
+| Burnout: Championship Drag Racing, `burndemo.zip` | `BURNOUT.EXE` in `BURNDEMO` | Fog, lines. Its motion blur reads the screen back, which we cannot do |
+| Extreme Assault | | Shooter with a separate Glide file |
+
 | Cannot work | |
 |---|---|
 | Glide built in | Tomb Raider's first 3dfx patch, EF2000, Whiplash / Fatal Racing, Battle Arena Toshinden, Actua Soccer 96, VR Soccer 96, Starfighter 3000 |

@@ -31,4 +31,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 
 The logos and back-of-board jokes, including the ones not used, are in [`art`](art/README.md).
 
+## Licence
+MIT for the code, CERN-OHL-P-2.0 for the hardware and artwork, GPL-2.0-or-later for the DOSBox add-on. [Details](LICENSES/README.md).
+
 Not affiliated with 3dfx or NVIDIA. Glide, 3dfx and Voodoo are their owners' trademarks.
