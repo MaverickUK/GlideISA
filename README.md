@@ -42,7 +42,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | Will not work |
 | Tomb Raider | 3dfx demo as it comes | DOS | ❌ Glide is built in. Use the Voodoo Rush patch instead | Will not work |
 
-The demos ran unmodified, for minutes rather than hours, and without checking sound. Outlaws, Redguard and Tomb Raider read the picture back, which this card cannot do.
+The demos ran unmodified (Tomb Raider's level files had to be converted for the patch), for minutes rather than hours, and without checking sound. Outlaws, Redguard and Tomb Raider read the picture back, which this card cannot do.
 More detail, and test programs: [docs/compatibility.md](docs/compatibility.md). Games that should work but are untested: [docs/games.md](docs/games.md).
 
 ## How it fits together
