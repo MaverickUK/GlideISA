@@ -43,7 +43,7 @@ All three 5 V contacts are used. The Pi lies along the top edge. J3, D1 and the 
 
 ## Before ordering
 - **Build and test the switch board first** (`../switch-board`). Not known: whether the MS9292 works at 640x480 at 60 Hz (25.175 MHz, against its 25 MHz minimum) and what it does with sync polarity.
-- **Mini HDMI socket:** its pads come from the JLCEDA/EasyEDA Official Library (https://easyeda.com, https://lceda.cn), not the maker's drawing. Check against a real part.
+- **Mini HDMI socket** (the switch board tests it): its pads come from the JLCEDA/EasyEDA Official Library (https://easyeda.com, https://lceda.cn), not the maker's drawing. Check against a real part.
 - **Bracket:** needs a new one with two VGA cut-outs. The present one does not fit. Check both sockets fit an ISA slot opening.
 - **Ribbon:** mini HDMI at both ends, over the top edge. Check its height in a closed case.
 - **Parts list, placement file and gerbers** have not been made, and JLCPCB's preview has not been compared. Check stock: the MS9292 and TS5V330C were low.

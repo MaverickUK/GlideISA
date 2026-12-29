@@ -2,7 +2,7 @@
 <export version="E">
   <design>
     <source>/home/claude/glideisa/hardware/switch-board/GlideSwitch.kicad_sch</source>
-    <date>Tue Dec 29 09:24:28 2026</date>
+    <date>Tue Dec 29 14:21:37 2026</date>
     <tool>Eeschema 7.0.11+dfsg-1build4</tool>
     <sheet number="1" name="/" tstamps="/">
       <title_block>
@@ -12,7 +12,7 @@
         <date>2026-12-29</date>
         <source>GlideSwitch.kicad_sch</source>
         <comment number="1" value="Tests the VGA pass-through before it goes on the card"/>
-        <comment number="2" value="Design only: never built, no board layout yet"/>
+        <comment number="2" value="The video part is laid out as on rev B"/>
         <comment number="3" value=""/>
         <comment number="4" value=""/>
         <comment number="5" value=""/>
@@ -332,13 +332,28 @@
       <sheetpath names="/" tstamps="/"/>
       <tstamps>f146dc10-f8d6-5553-bb89-3bf6a769ae36</tstamps>
     </comp>
-    <comp ref="J6">
-      <value>HDMI</value>
-      <footprint>Connector_HDMI:HDMI_A_Molex_208658-1001_Horizontal</footprint>
-      <libsource lib="Connector" part="HDMI_A_1.4" description="HDMI 1.4+ type A connector"/>
+    <comp ref="J3">
+      <value>HDMI picture</value>
+      <footprint>Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical</footprint>
+      <libsource lib="Connector_Generic" part="Conn_01x02" description="Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)"/>
       <property name="Sheetname" value=""/>
       <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
-      <property name="ki_description" value="HDMI 1.4+ type A connector"/>
+      <property name="ki_description" value="Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)"/>
+      <property name="ki_keywords" value="connector"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>63ea989c-3e6f-525a-a764-5ded42f613f5</tstamps>
+    </comp>
+    <comp ref="J6">
+      <value>mini HDMI</value>
+      <footprint>GlideISA:HDMI_C_XUNPU_HDMI-201</footprint>
+      <fields>
+        <field name="LCSC">C720618</field>
+      </fields>
+      <libsource lib="Connector" part="HDMI_C_1.4" description="HDMI 1.4+ type C connector"/>
+      <property name="LCSC" value="C720618"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="HDMI 1.4+ type C connector"/>
       <property name="ki_keywords" value="hdmi conn"/>
       <sheetpath names="/" tstamps="/"/>
       <tstamps>6e9a9011-161c-53f4-b4dc-7b06511236e0</tstamps>
@@ -447,6 +462,21 @@
       <property name="ki_keywords" value="inductor choke coil reactor magnetic"/>
       <sheetpath names="/" tstamps="/"/>
       <tstamps>6409b6bc-8cce-5135-a7f7-287aa21183b4</tstamps>
+    </comp>
+    <comp ref="R1">
+      <value>1k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C11702</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C11702"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>26210ee1-cbaf-52b7-838d-826ebaef2eb2</tstamps>
     </comp>
     <comp ref="R40">
       <value>10k</value>
@@ -774,7 +804,7 @@
       <property name="ki_description" value="Quad 1:2 FET Multiplexer/Demultiplexer, Low-Voltage"/>
       <property name="ki_keywords" value="mux demux low-voltage"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>dc820893-fdf4-5ef4-89c1-b8375359322e e8c12057-eaf9-5123-84d7-864240312be6 5aca849c-1fe2-56f0-8f45-068706a39aff e8f13df6-dd7c-596a-a5e6-1c921dc09bef 32261458-3e3e-55b7-9aa4-96d11fb210e4</tstamps>
+      <tstamps>e8f13df6-dd7c-596a-a5e6-1c921dc09bef e8c12057-eaf9-5123-84d7-864240312be6 dc820893-fdf4-5ef4-89c1-b8375359322e 5aca849c-1fe2-56f0-8f45-068706a39aff 32261458-3e3e-55b7-9aa4-96d11fb210e4</tstamps>
     </comp>
     <comp ref="U9">
       <value>74HCT157</value>
@@ -804,7 +834,7 @@
       <property name="ki_description" value="Quad 2-input XOR"/>
       <property name="ki_keywords" value="TTL XOR2"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>ef127f19-5fd1-5311-87c6-dd95e2be4e8e f70988dc-59f2-5996-913e-974cf509d479 2d6fb4e9-6d3a-56f5-bb5b-77830e773141 d5ce1a75-66c7-55f2-8e63-5e456eb31332 0a9fc983-38ef-51ff-b471-a66aa47dcece</tstamps>
+      <tstamps>ef127f19-5fd1-5311-87c6-dd95e2be4e8e f70988dc-59f2-5996-913e-974cf509d479 d5ce1a75-66c7-55f2-8e63-5e456eb31332 2d6fb4e9-6d3a-56f5-bb5b-77830e773141 0a9fc983-38ef-51ff-b471-a66aa47dcece</tstamps>
     </comp>
     <comp ref="U11">
       <value>24C02 (not fitted)</value>
@@ -942,35 +972,35 @@
         <pin num="15" name="" type="passive"/>
       </pins>
     </libpart>
-    <libpart lib="Connector" part="HDMI_A_1.4">
-      <description>HDMI 1.4+ type A connector</description>
-      <docs>https://en.wikipedia.org/wiki/HDMI</docs>
+    <libpart lib="Connector" part="HDMI_C_1.4">
+      <description>HDMI 1.4+ type C connector</description>
+      <docs>http://pinoutguide.com/PortableDevices/mini_hdmi_pinout.shtml</docs>
       <footprints>
-        <fp>HDMI*A*</fp>
+        <fp>HDMI*C*</fp>
       </footprints>
       <fields>
         <field name="Reference">J</field>
-        <field name="Value">HDMI_A_1.4</field>
-        <field name="Datasheet">https://en.wikipedia.org/wiki/HDMI</field>
+        <field name="Value">HDMI_C_1.4</field>
+        <field name="Datasheet">http://pinoutguide.com/PortableDevices/mini_hdmi_pinout.shtml</field>
       </fields>
       <pins>
-        <pin num="1" name="D2+" type="passive"/>
-        <pin num="2" name="D2S" type="power_in"/>
+        <pin num="1" name="D2S" type="power_in"/>
+        <pin num="2" name="D2+" type="passive"/>
         <pin num="3" name="D2-" type="passive"/>
-        <pin num="4" name="D1+" type="passive"/>
-        <pin num="5" name="D1S" type="power_in"/>
+        <pin num="4" name="D1S" type="power_in"/>
+        <pin num="5" name="D1+" type="passive"/>
         <pin num="6" name="D1-" type="passive"/>
-        <pin num="7" name="D0+" type="passive"/>
-        <pin num="8" name="D0S" type="power_in"/>
+        <pin num="7" name="D0S" type="power_in"/>
+        <pin num="8" name="D0+" type="passive"/>
         <pin num="9" name="D0-" type="passive"/>
-        <pin num="10" name="CK+" type="passive"/>
-        <pin num="11" name="CKS" type="power_in"/>
+        <pin num="10" name="CKS" type="power_in"/>
+        <pin num="11" name="CK+" type="passive"/>
         <pin num="12" name="CK-" type="passive"/>
-        <pin num="13" name="CEC" type="bidirectional"/>
-        <pin num="14" name="UTILITY/HEAC+" type="passive"/>
+        <pin num="13" name="GND" type="power_in"/>
+        <pin num="14" name="CEC" type="bidirectional"/>
         <pin num="15" name="SCL" type="passive"/>
         <pin num="16" name="SDA" type="bidirectional"/>
-        <pin num="17" name="GND" type="power_in"/>
+        <pin num="17" name="UTILITY/HEAC+" type="passive"/>
         <pin num="18" name="+5V" type="power_in"/>
         <pin num="19" name="HPD/HEAC-" type="passive"/>
         <pin num="SH" name="SH" type="passive"/>
@@ -1219,6 +1249,7 @@
       <node ref="C49" pin="1" pintype="passive"/>
       <node ref="C56" pin="1" pintype="passive"/>
       <node ref="J2" pin="6" pinfunction="Pin_6" pintype="passive"/>
+      <node ref="R1" pin="1" pintype="passive"/>
       <node ref="R45" pin="1" pintype="passive"/>
       <node ref="R47" pin="1" pintype="passive"/>
       <node ref="R48" pin="1" pintype="passive"/>
@@ -1338,7 +1369,7 @@
       <node ref="U9" pin="6" pinfunction="I1b" pintype="input"/>
     </net>
     <net code="21" name="/HD0+">
-      <node ref="J6" pin="7" pinfunction="D0+" pintype="passive"/>
+      <node ref="J6" pin="8" pinfunction="D0+" pintype="passive"/>
       <node ref="U7" pin="5" pinfunction="HDRX0P" pintype="passive"/>
     </net>
     <net code="22" name="/HD0-">
@@ -1346,7 +1377,7 @@
       <node ref="U7" pin="4" pinfunction="HDRX0N" pintype="passive"/>
     </net>
     <net code="23" name="/HD1+">
-      <node ref="J6" pin="4" pinfunction="D1+" pintype="passive"/>
+      <node ref="J6" pin="5" pinfunction="D1+" pintype="passive"/>
       <node ref="U7" pin="8" pinfunction="HDRX1P" pintype="passive"/>
     </net>
     <net code="24" name="/HD1-">
@@ -1354,7 +1385,7 @@
       <node ref="U7" pin="7" pinfunction="HDRX1N" pintype="passive"/>
     </net>
     <net code="25" name="/HD2+">
-      <node ref="J6" pin="1" pinfunction="D2+" pintype="passive"/>
+      <node ref="J6" pin="2" pinfunction="D2+" pintype="passive"/>
       <node ref="U7" pin="11" pinfunction="HDRX2P" pintype="passive"/>
     </net>
     <net code="26" name="/HD2-">
@@ -1362,7 +1393,7 @@
       <node ref="U7" pin="10" pinfunction="HDRX2N" pintype="passive"/>
     </net>
     <net code="27" name="/HDC+">
-      <node ref="J6" pin="10" pinfunction="CK+" pintype="passive"/>
+      <node ref="J6" pin="11" pinfunction="CK+" pintype="passive"/>
       <node ref="U7" pin="2" pinfunction="HDRXCP" pintype="passive"/>
     </net>
     <net code="28" name="/HDC-">
@@ -1474,17 +1505,22 @@
       <node ref="R58" pin="1" pintype="passive"/>
       <node ref="U10" pin="5" pintype="input"/>
     </net>
-    <net code="53" name="/VGA_5V">
+    <net code="53" name="/SEL_ON">
+      <node ref="J3" pin="1" pinfunction="Pin_1" pintype="passive"/>
+      <node ref="R1" pin="2" pintype="passive"/>
+    </net>
+    <net code="54" name="/VGA_5V">
       <node ref="J7" pin="9" pintype="passive"/>
       <node ref="J8" pin="9" pintype="passive"/>
     </net>
-    <net code="54" name="/VGA_SEL">
+    <net code="55" name="/VGA_SEL">
       <node ref="J2" pin="3" pinfunction="Pin_3" pintype="passive"/>
+      <node ref="J3" pin="2" pinfunction="Pin_2" pintype="passive"/>
       <node ref="R46" pin="1" pintype="passive"/>
       <node ref="U8" pin="1" pinfunction="S" pintype="input"/>
       <node ref="U9" pin="1" pinfunction="S" pintype="input"/>
     </net>
-    <net code="55" name="GND">
+    <net code="56" name="GND">
       <node ref="C1" pin="2" pintype="passive"/>
       <node ref="C2" pin="2" pintype="passive"/>
       <node ref="C40" pin="2" pintype="passive"/>
@@ -1506,11 +1542,11 @@
       <node ref="C56" pin="2" pintype="passive"/>
       <node ref="J1" pin="2" pinfunction="Pin_2" pintype="passive"/>
       <node ref="J2" pin="2" pinfunction="Pin_2" pintype="passive"/>
-      <node ref="J6" pin="11" pinfunction="CKS" pintype="power_in"/>
-      <node ref="J6" pin="17" pinfunction="GND" pintype="power_in"/>
-      <node ref="J6" pin="2" pinfunction="D2S" pintype="power_in"/>
-      <node ref="J6" pin="5" pinfunction="D1S" pintype="power_in"/>
-      <node ref="J6" pin="8" pinfunction="D0S" pintype="power_in"/>
+      <node ref="J6" pin="1" pinfunction="D2S" pintype="power_in"/>
+      <node ref="J6" pin="10" pinfunction="CKS" pintype="power_in"/>
+      <node ref="J6" pin="13" pinfunction="GND" pintype="power_in"/>
+      <node ref="J6" pin="4" pinfunction="D1S" pintype="power_in"/>
+      <node ref="J6" pin="7" pinfunction="D0S" pintype="power_in"/>
       <node ref="J6" pin="SH" pinfunction="SH" pintype="passive"/>
       <node ref="J7" pin="0" pintype="passive"/>
       <node ref="J7" pin="10" pintype="passive"/>
@@ -1564,40 +1600,40 @@
       <node ref="U9" pin="15" pinfunction="E" pintype="input"/>
       <node ref="U9" pin="8" pinfunction="GND" pintype="power_in"/>
     </net>
-    <net code="56" name="unconnected-(J6-CEC-Pad13)">
-      <node ref="J6" pin="13" pinfunction="CEC" pintype="bidirectional+no_connect"/>
+    <net code="57" name="unconnected-(J6-CEC-Pad14)">
+      <node ref="J6" pin="14" pinfunction="CEC" pintype="bidirectional+no_connect"/>
     </net>
-    <net code="57" name="unconnected-(J6-UTILITY{slash}HEAC+-Pad14)">
-      <node ref="J6" pin="14" pinfunction="UTILITY/HEAC+" pintype="passive+no_connect"/>
+    <net code="58" name="unconnected-(J6-UTILITY{slash}HEAC+-Pad17)">
+      <node ref="J6" pin="17" pinfunction="UTILITY/HEAC+" pintype="passive+no_connect"/>
     </net>
-    <net code="58" name="unconnected-(U7-ALOUT-Pad21)">
+    <net code="59" name="unconnected-(U7-ALOUT-Pad21)">
       <node ref="U7" pin="21" pinfunction="ALOUT" pintype="output+no_connect"/>
     </net>
-    <net code="59" name="unconnected-(U7-AROUT-Pad18)">
+    <net code="60" name="unconnected-(U7-AROUT-Pad18)">
       <node ref="U7" pin="18" pinfunction="AROUT" pintype="output+no_connect"/>
     </net>
-    <net code="60" name="unconnected-(U7-NC-Pad26)">
+    <net code="61" name="unconnected-(U7-NC-Pad26)">
       <node ref="U7" pin="26" pinfunction="NC" pintype="passive+no_connect"/>
     </net>
-    <net code="61" name="unconnected-(U7-NC-Pad27)">
+    <net code="62" name="unconnected-(U7-NC-Pad27)">
       <node ref="U7" pin="27" pinfunction="NC" pintype="passive+no_connect"/>
     </net>
-    <net code="62" name="unconnected-(U7-NC-Pad28)">
+    <net code="63" name="unconnected-(U7-NC-Pad28)">
       <node ref="U7" pin="28" pinfunction="NC" pintype="passive+no_connect"/>
     </net>
-    <net code="63" name="unconnected-(U7-SPDIFOUT-Pad22)">
+    <net code="64" name="unconnected-(U7-SPDIFOUT-Pad22)">
       <node ref="U7" pin="22" pinfunction="SPDIFOUT" pintype="output+no_connect"/>
     </net>
-    <net code="64" name="unconnected-(U9-Zc-Pad9)">
+    <net code="65" name="unconnected-(U9-Zc-Pad9)">
       <node ref="U9" pin="9" pinfunction="Zc" pintype="output+no_connect"/>
     </net>
-    <net code="65" name="unconnected-(U9-Zd-Pad12)">
+    <net code="66" name="unconnected-(U9-Zd-Pad12)">
       <node ref="U9" pin="12" pinfunction="Zd" pintype="output+no_connect"/>
     </net>
-    <net code="66" name="unconnected-(U10-Pad8)">
+    <net code="67" name="unconnected-(U10-Pad8)">
       <node ref="U10" pin="8" pintype="output+no_connect"/>
     </net>
-    <net code="67" name="unconnected-(U10-Pad11)">
+    <net code="68" name="unconnected-(U10-Pad11)">
       <node ref="U10" pin="11" pintype="output+no_connect"/>
     </net>
   </nets>

@@ -1,27 +1,27 @@
 {
  "J6": {
   "uuid": "6e9a9011-161c-53f4-b4dc-7b06511236e0",
-  "lib": "Connector:HDMI_A_1.4",
-  "value": "HDMI",
-  "fp": "Connector_HDMI:HDMI_A_Molex_208658-1001_Horizontal",
-  "lcsc": "",
+  "lib": "Connector:HDMI_C_1.4",
+  "value": "mini HDMI",
+  "fp": "GlideISA:HDMI_C_XUNPU_HDMI-201",
+  "lcsc": "C720618",
   "nets": {
-   "1": "HD2+",
-   "10": "HDC+",
-   "11": "GND",
+   "1": "GND",
+   "10": "GND",
+   "11": "HDC+",
    "12": "HDC-",
+   "13": "GND",
    "15": "HD_SCL",
    "16": "HD_SDA",
-   "17": "GND",
    "18": "HD_5V",
    "19": "HD_HPD",
-   "2": "GND",
+   "2": "HD2+",
    "3": "HD2-",
-   "4": "HD1+",
-   "5": "GND",
+   "4": "GND",
+   "5": "HD1+",
    "6": "HD1-",
-   "7": "HD0+",
-   "8": "GND",
+   "7": "GND",
+   "8": "HD0+",
    "9": "HD0-",
    "SH": "GND"
   },
@@ -870,6 +870,32 @@
    "7": "CONV_SDA",
    "8": "CONV_SCL",
    "9": "MON_SDA_T"
+  },
+  "dnp": false,
+  "bom": true
+ },
+ "J3": {
+  "uuid": "63ea989c-3e6f-525a-a764-5ded42f613f5",
+  "lib": "Connector_Generic:Conn_01x02",
+  "value": "HDMI picture",
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+  "lcsc": "",
+  "nets": {
+   "1": "SEL_ON",
+   "2": "VGA_SEL"
+  },
+  "dnp": false,
+  "bom": true
+ },
+ "R1": {
+  "uuid": "26210ee1-cbaf-52b7-838d-826ebaef2eb2",
+  "lib": "Device:R",
+  "value": "1k",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C11702",
+  "nets": {
+   "1": "+3V3",
+   "2": "SEL_ON"
   },
   "dnp": false,
   "bom": true
