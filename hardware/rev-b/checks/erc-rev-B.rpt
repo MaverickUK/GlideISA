@@ -1,4 +1,4 @@
-ERC report (Tue Dec 29 09:25:39 2026, Encoding UTF8)
+ERC report (Tue Dec 29 13:43:55 2026, Encoding UTF8)
 
 ***** Sheet /
 [pin_to_pin]: Pins of type Output and Tri-state are connected
@@ -21,18 +21,18 @@ ERC report (Tue Dec 29 09:25:39 2026, Encoding UTF8)
     @(281.9400 mm, 93.9800 mm): Symbol U1 Pin 10 [DVDD, Power input, Line]
 [lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
     ; Severity: warning
-    @(359.4100 mm, 486.4100 mm): Symbol U10 [74HC86]
-[lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
-    ; Severity: warning
-    @(330.2000 mm, 515.6200 mm): Symbol U10 [74HC86]
-[lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
-    ; Severity: warning
-    @(330.2000 mm, 486.4100 mm): Symbol U10 [74HC86]
+    @(330.2000 mm, 472.4400 mm): Symbol U10 [74HC86]
 [lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
     ; Severity: warning
     @(330.2000 mm, 500.3800 mm): Symbol U10 [74HC86]
 [lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
     ; Severity: warning
-    @(330.2000 mm, 472.4400 mm): Symbol U10 [74HC86]
+    @(330.2000 mm, 486.4100 mm): Symbol U10 [74HC86]
+[lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
+    ; Severity: warning
+    @(330.2000 mm, 515.6200 mm): Symbol U10 [74HC86]
+[lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
+    ; Severity: warning
+    @(359.4100 mm, 486.4100 mm): Symbol U10 [74HC86]
 
  ** ERC messages: 10  Errors 2  Warnings 8

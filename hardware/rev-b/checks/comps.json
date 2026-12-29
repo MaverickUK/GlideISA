@@ -169,7 +169,7 @@
   "uuid": "5cdf7d30-b3d0-540b-8005-888c5da1e344",
   "lib": "Jumper:SolderJumper_2_Bridged",
   "value": "0x300 (default)",
-  "fp": "Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm",
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
   "lcsc": "",
   "nets": {
    "1": "Y300#",
@@ -182,7 +182,7 @@
   "uuid": "e647ecec-dfae-5ef9-b516-a78828c8fe53",
   "lib": "Jumper:SolderJumper_2_Open",
   "value": "0x320",
-  "fp": "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm",
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
   "lcsc": "",
   "nets": {
    "1": "Y320#",
@@ -195,7 +195,7 @@
   "uuid": "2f53df14-381b-55de-8557-6d493a92e96a",
   "lib": "Jumper:SolderJumper_2_Open",
   "value": "0x340",
-  "fp": "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm",
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
   "lcsc": "",
   "nets": {
    "1": "Y340#",
@@ -208,7 +208,7 @@
   "uuid": "5ef6f2ca-f24d-558a-b981-ab0e82e54ee1",
   "lib": "Jumper:SolderJumper_2_Open",
   "value": "0x240",
-  "fp": "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm",
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
   "lcsc": "",
   "nets": {
    "1": "Y240#",
@@ -934,6 +934,19 @@
   },
   "dnp": true,
   "bom": false
+ },
+ "R22": {
+  "uuid": "b7c86c6d-fb08-5442-9ad3-ab3ca5a787c7",
+  "lib": "Device:R",
+  "value": "10k",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "nets": {
+   "1": "+3V3",
+   "2": "SEL#"
+  },
+  "dnp": false,
+  "bom": true
  },
  "J6": {
   "uuid": "6e9a9011-161c-53f4-b4dc-7b06511236e0",

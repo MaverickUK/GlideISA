@@ -35,6 +35,16 @@ if b:
         if abs(float(m.group(1))-x)<.01 and abs(float(m.group(2))-y)<3: t=t.replace(block(t,m.start()),'',1); break
     w=[m for m in re.finditer(r'\(wire \(pts \(xy ([-\d.]+) ([-\d.]+)\) \(xy ([-\d.]+) ([-\d.]+)\)\)',t) if abs(float(m.group(1))-x)<.01 and abs(float(m.group(2))-y)<.01]
     for m in w[::-1]: t=t[:m.start()]+t[m.start()+len(block(t,m.start())):]
+# Address jumpers: pin headers instead of solder pads, and a pull-up so that no jumper means "not selected", not a floating line
+lib.load('Jumper:Jumper_2_Open')
+for ref in('JP1','JP2','JP3','JP4'):
+    full,x,y,a,b=inst(ref); fp='Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical'
+    n=re.sub(r'"Jumper:SolderJumper_2_\w+"','"Jumper:Jumper_2_Open"',b,1); n=re.sub(r'"Jumper:SolderJumper-2[^"]*"',f'"{fp}"',n)
+    assert n!=b; t=t.replace(b,n,1); comps[ref]['fp']=fp
+    for k in(-1,1): 
+        w=f'(xy {x+3.81*k:g} {y:g})'; assert w in t; t=t.replace(w,f'(xy {x+5.08*k:g} {y:g})',1)
+s.place('R22','Device:R','10k',120,240,{'1':'+3V3','2':'SEL#'},comps['R2']['fp'],'C25744')
+t=t.replace('Close exactly one jumper. Cut JP1 before closing another.','Fit one jumper, never two. With none, R22 keeps the card off the bus.')
 passthrough.draw(s,30,385,True)
 s.text('VGA pass-through (new in rev B)',30,370,4,True)
 s.text('Seven spare RP2354B pins now go to the pass-through: see U1 GPIO26, 27, 28, 43, 44, 45 and 47.',30,375)

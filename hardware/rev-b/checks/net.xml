@@ -2,7 +2,7 @@
 <export version="E">
   <design>
     <source>/home/claude/glideisa/hardware/rev-b/kicad/GlideISA.kicad_sch</source>
-    <date>Tue Dec 29 09:24:28 2026</date>
+    <date>Tue Dec 29 13:38:34 2026</date>
     <tool>Eeschema 7.0.11+dfsg-1build4</tool>
     <sheet number="1" name="/" tstamps="/">
       <title_block>
@@ -796,49 +796,49 @@
     </comp>
     <comp ref="JP1">
       <value>0x300 (default)</value>
-      <footprint>Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm</footprint>
-      <libsource lib="Jumper" part="SolderJumper_2_Bridged" description="Solder Jumper, 2-pole, closed/bridged"/>
+      <footprint>Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical</footprint>
+      <libsource lib="Jumper" part="Jumper_2_Open" description="Jumper, 2-pole, open"/>
       <property name="Sheetname" value=""/>
       <property name="Sheetfile" value="GlideISA.kicad_sch"/>
       <property name="exclude_from_bom"/>
-      <property name="ki_description" value="Solder Jumper, 2-pole, closed/bridged"/>
-      <property name="ki_keywords" value="solder jumper SPST"/>
+      <property name="ki_description" value="Jumper, 2-pole, open"/>
+      <property name="ki_keywords" value="Jumper SPST"/>
       <sheetpath names="/" tstamps="/"/>
       <tstamps>5cdf7d30-b3d0-540b-8005-888c5da1e344</tstamps>
     </comp>
     <comp ref="JP2">
       <value>0x320</value>
-      <footprint>Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm</footprint>
-      <libsource lib="Jumper" part="SolderJumper_2_Open" description="Solder Jumper, 2-pole, open"/>
+      <footprint>Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical</footprint>
+      <libsource lib="Jumper" part="Jumper_2_Open" description="Jumper, 2-pole, open"/>
       <property name="Sheetname" value=""/>
       <property name="Sheetfile" value="GlideISA.kicad_sch"/>
       <property name="exclude_from_bom"/>
-      <property name="ki_description" value="Solder Jumper, 2-pole, open"/>
-      <property name="ki_keywords" value="solder jumper SPST"/>
+      <property name="ki_description" value="Jumper, 2-pole, open"/>
+      <property name="ki_keywords" value="Jumper SPST"/>
       <sheetpath names="/" tstamps="/"/>
       <tstamps>e647ecec-dfae-5ef9-b516-a78828c8fe53</tstamps>
     </comp>
     <comp ref="JP3">
       <value>0x340</value>
-      <footprint>Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm</footprint>
-      <libsource lib="Jumper" part="SolderJumper_2_Open" description="Solder Jumper, 2-pole, open"/>
+      <footprint>Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical</footprint>
+      <libsource lib="Jumper" part="Jumper_2_Open" description="Jumper, 2-pole, open"/>
       <property name="Sheetname" value=""/>
       <property name="Sheetfile" value="GlideISA.kicad_sch"/>
       <property name="exclude_from_bom"/>
-      <property name="ki_description" value="Solder Jumper, 2-pole, open"/>
-      <property name="ki_keywords" value="solder jumper SPST"/>
+      <property name="ki_description" value="Jumper, 2-pole, open"/>
+      <property name="ki_keywords" value="Jumper SPST"/>
       <sheetpath names="/" tstamps="/"/>
       <tstamps>2f53df14-381b-55de-8557-6d493a92e96a</tstamps>
     </comp>
     <comp ref="JP4">
       <value>0x240</value>
-      <footprint>Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm</footprint>
-      <libsource lib="Jumper" part="SolderJumper_2_Open" description="Solder Jumper, 2-pole, open"/>
+      <footprint>Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical</footprint>
+      <libsource lib="Jumper" part="Jumper_2_Open" description="Jumper, 2-pole, open"/>
       <property name="Sheetname" value=""/>
       <property name="Sheetfile" value="GlideISA.kicad_sch"/>
       <property name="exclude_from_bom"/>
-      <property name="ki_description" value="Solder Jumper, 2-pole, open"/>
-      <property name="ki_keywords" value="solder jumper SPST"/>
+      <property name="ki_description" value="Jumper, 2-pole, open"/>
+      <property name="ki_keywords" value="Jumper SPST"/>
       <sheetpath names="/" tstamps="/"/>
       <tstamps>5ef6f2ca-f24d-558a-b981-ab0e82e54ee1</tstamps>
     </comp>
@@ -1113,6 +1113,21 @@
       <property name="ki_keywords" value="R res resistor"/>
       <sheetpath names="/" tstamps="/"/>
       <tstamps>7eefee96-b168-57b6-93b0-a01a800c3d91</tstamps>
+    </comp>
+    <comp ref="R22">
+      <value>10k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25744</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25744"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideISA.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>b7c86c6d-fb08-5442-9ad3-ab3ca5a787c7</tstamps>
     </comp>
     <comp ref="R40">
       <value>10k</value>
@@ -1543,7 +1558,7 @@
       <property name="ki_description" value="Quad 2-input XOR"/>
       <property name="ki_keywords" value="TTL XOR2"/>
       <sheetpath names="/" tstamps="/"/>
-      <tstamps>d5ce1a75-66c7-55f2-8e63-5e456eb31332 f70988dc-59f2-5996-913e-974cf509d479 ef127f19-5fd1-5311-87c6-dd95e2be4e8e 2d6fb4e9-6d3a-56f5-bb5b-77830e773141 0a9fc983-38ef-51ff-b471-a66aa47dcece</tstamps>
+      <tstamps>ef127f19-5fd1-5311-87c6-dd95e2be4e8e d5ce1a75-66c7-55f2-8e63-5e456eb31332 f70988dc-59f2-5996-913e-974cf509d479 2d6fb4e9-6d3a-56f5-bb5b-77830e773141 0a9fc983-38ef-51ff-b471-a66aa47dcece</tstamps>
     </comp>
     <comp ref="U11">
       <value>24C02 (not fitted)</value>
@@ -2134,15 +2149,17 @@
         <pin num="49" name="EP" type="power_in"/>
       </pins>
     </libpart>
-    <libpart lib="Jumper" part="SolderJumper_2_Bridged">
-      <description>Solder Jumper, 2-pole, closed/bridged</description>
+    <libpart lib="Jumper" part="Jumper_2_Open">
+      <description>Jumper, 2-pole, open</description>
       <docs>~</docs>
       <footprints>
-        <fp>SolderJumper*Bridged*</fp>
+        <fp>Jumper*</fp>
+        <fp>TestPoint*2Pads*</fp>
+        <fp>TestPoint*Bridge*</fp>
       </footprints>
       <fields>
         <field name="Reference">JP</field>
-        <field name="Value">SolderJumper_2_Bridged</field>
+        <field name="Value">Jumper_2_Open</field>
         <field name="Datasheet">~</field>
       </fields>
       <pins>
@@ -2377,6 +2394,7 @@
       <node ref="C56" pin="1" pintype="passive"/>
       <node ref="C6" pin="1" pintype="passive"/>
       <node ref="R20" pin="1" pintype="passive"/>
+      <node ref="R22" pin="1" pintype="passive"/>
       <node ref="R3" pin="1" pintype="passive"/>
       <node ref="R45" pin="1" pintype="passive"/>
       <node ref="R47" pin="1" pintype="passive"/>
@@ -2977,6 +2995,7 @@
       <node ref="JP3" pin="2" pinfunction="B" pintype="passive"/>
       <node ref="JP4" pin="2" pinfunction="B" pintype="passive"/>
       <node ref="Q1" pin="1" pinfunction="G" pintype="input"/>
+      <node ref="R22" pin="2" pintype="passive"/>
       <node ref="U1" pin="25" pinfunction="GPIO24" pintype="bidirectional"/>
       <node ref="U2" pin="19" pinfunction="CE" pintype="input"/>
       <node ref="U3" pin="19" pinfunction="CE" pintype="input"/>

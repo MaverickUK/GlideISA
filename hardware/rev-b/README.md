@@ -23,8 +23,11 @@ The monitor's ID lines go straight across, so the PC sees the real monitor.
 All of rev A's pins are the same, so rev A's firmware fits. It leaves the switch on the PC's picture. The firmware for the switch is not written.
 
 ## Jumpers
+JP1 to JP4 set the I/O address: 2-pin headers now, not solder pads. Fit **one** jumper, never two (two join a pair of the decoder's outputs).
+With none fitted, the new pull-up R22 keeps the card off the bus. Normal use: JP1, 0x300. The headers are soldered by hand, like J3 to J5.
+
 JP5 and JP6 invert the 3D picture's horizontal and vertical sync. JP7 (SDA) and JP8 (SCL) join the converter to the monitor's ID lines.
-JP9 hands the converter to an outside controller. All open. U11 and C56 are not fitted.
+JP9 hands the converter to an outside controller. JP5 to JP9 are solder pads, all open. U11 and C56 are not fitted.
 
 ## Other changes from rev A
 All three 5 V contacts are used. The Pi lies along the top edge. J3, D1 and the RP2354B's parts have moved.
@@ -32,7 +35,7 @@ All three 5 V contacts are used. The Pi lies along the top edge. J3, D1 and the 
 ## Checked, 29 December 2026 (KiCad 7.0.11)
 | Check | Result |
 |---|---|
-| Board against schematic, every pad (`checks/verify.py`) | 640 pads, 0 differences |
+| Board against schematic, every pad (`checks/verify.py`) | 642 pads, 0 differences |
 | ISA contacts against a separate table | 39 used, 0 wrong |
 | Firmware pins (`check_pins.py`) | 41, 0 wrong |
 | Electrical rules ([report](checks/erc-rev-B.rpt)) | 2 errors and 3 warnings, all explained for rev A in `../checks/README.md`. 5 notes that the 74HC86 symbol differs from the library |
@@ -47,5 +50,5 @@ All three 5 V contacts are used. The Pi lies along the top edge. J3, D1 and the 
 - Most tracks were laid by an autorouter. The colour lines are short (12 to 31 mm) but not matched to 75 ohms. Have them looked over.
 
 ## How it was made
-`scripts`: `make_sch.py` draws the sheet from rev A's; then `make_footprint.py`, `place.py`, `route.py` (Freerouting 1.9.0), `finish.py partial`, `mend.py`, `finish.py`, `touch_up.py`.
+`scripts`: `make_sch.py` draws the sheet from rev A's; then `make_footprint.py`, `place.py`, `route.py` (Freerouting 1.9.0), `finish.py partial`, `mend.py`, `finish.py`, `touch_up.py`, `jumpers.py`, `mend.py` (signals, then ground).
 They pass files through `/tmp`, and `autorouter.ses` is the routing used. **From here on, edit the board in KiCad:** running them again would overwrite it.
