@@ -1,0 +1,63 @@
+# The settings programs 0.1
+
+| File | For |
+|---|---|
+| `GLIDMIND.EXE` | GlideMinder, for DOS |
+| `GLIDESET.EXE` | Glide ISA Properties, for Windows 95, 98 and Me |
+| `GLIDEISA.CPL` | Optional: puts the Windows program in the Control Panel |
+
+Both write `GLIDEISA.CFG`, the small text file that the drivers read. Neither needs the card: the preview is drawn by the PC itself, through the same steps as the picture on the card.
+**Only run in simulation so far:** DOSBox, and Wine acting as Windows 98.
+
+![GlideMinder](../docs/settings-dos.png)
+![Glide ISA Properties](../docs/settings-windows.png)
+
+## GlideMinder, for DOS
+A 286 or later with VGA and about 500 KB of free memory. A 486DX or better is comfortable; a mouse is optional.
+
+    GLIDMIND                    choose from the list, F2 looks for games on the hard disks
+    GLIDMIND C:\GAMES\QUAKE     go straight to one game
+
+`/16`, `/8` and `/4` make it use fewer colours if the picture is wrong. `/4` is plain VGA and works on any card.
+Settings are for one game, and saved in its folder. The list of games is in `GLIDMIND.INI`, next to the program.
+
+## Glide ISA Properties, for Windows
+Copy `GLIDESET.EXE` anywhere and run it. For the Control Panel, put it and `GLIDEISA.CPL` in `WINDOWS\SYSTEM`; nothing else is installed.
+Settings are for all games (`GLIDEISA.CFG` in the Windows folder), or for one (Game Profiles). A game's own file wins, and the shared one is then not read at all.
+The shared settings reach Windows games only. DOS games read just the file in their own folder.
+
+## The picture settings
+All are off unless chosen, and then the picture is what it was before driver 0.16. They need driver 0.16 and `glide_pi` 0.12. The work is done by the Pi, so none of them costs the PC or the ISA bus anything.
+
+| In `GLIDEISA.CFG` | What it does |
+|---|---|
+| `AUTHENTIC=1` | Looks like a real Voodoo: 16-bit colour, dithering and the Voodoo's output filter. Turns the improvements below off |
+| `AA=FXAA`, `MSAA` or `TBUFFER` | Smooth edges: a filter over the finished picture, four samples in each pixel, or four pictures blended as on a Voodoo 5 |
+| `SCALE=2` | Draws at twice the width and height, then scales down |
+| `FILTER=POINT`, `BILINEAR` or `TRILINEAR` | Texture filtering, whatever the game asks for |
+| `SHARP=1` to `3` | Sharper distant textures |
+| `COLOR=16`, `DITHER=1`, `OUTFILTER=1` or `2` | Voodoo colour, step by step. The output filter is that of the Voodoo 1 and 2, or the Voodoo 3 |
+| `BLUR=1` to `3`, `DOF=1` to `3` | Motion blur, depth of field |
+| `BLOOM=1` to `3`, `VIBRANCE=1` to `3` | Glow around bright things, stronger colours |
+| `STYLE=MONO`, `GREEN`, `AMBER` or `CEL` | Black and white, a green or amber monitor, or a drawn look with outlines |
+| `STATS=1` or `2` | Frame rate, or everything, in the corner of the picture |
+
+The other settings are in the [DOS driver's list](../driver/dos/README.md).
+
+**What they cost on a real Pi is not known.** `./glide_pi --looks` measures it, and [the first run on a bare Pi](../docs/before-the-card.md) includes it. It is also the only way to find out whether the Pi's driver gives us the four samples that `AA=MSAA` needs; if not, it draws without.
+
+## How it works
+| File | Job |
+|---|---|
+| `common/model.c` | Every setting, its choices, the presets, and reading and writing the file. Keeps comments and lines it does not know |
+| `common/scene.c` | The preview, a row at a time |
+| `common/topics.c` | The explanations and the history |
+| `dos/`, `windows/` | The programs. `dos/fonts.c` comes from `make_fonts.py` |
+
+A new setting needs a line in `common/model.c`, the same name in `driver/dos/src/setup.c`, bits in `pi/src/glide_stream.h`, and the work itself in `pi/src/post.c` or `render.c`.
+
+## Building and testing
+    make WATCOM=/path/to/watcom          # build/
+    make WATCOM=/path/to/watcom test     # needs gcc, DOSBox, 32-bit Wine, Xvfb and xdotool
+
+The tests write files with the programs' code and read them with the driver's, then work both programs with a pretend keyboard and mouse and look at the files they leave.

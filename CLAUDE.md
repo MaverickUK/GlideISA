@@ -8,6 +8,7 @@ Peter Bridger's home-made 3dfx-style ISA card. Read `docs/status.md` and `docs/d
 ## Contracts between the parts
 Change both sides together, and their tests.
 - `pi/src/glide_stream.h`: the command stream, shared by the DOS driver and the Pi. C89, no dependencies.
+- `GLIDEISA.CFG`: read by `driver/dos/src/setup.c`, written by `settings/common/model.c`.
 - `firmware/src/regs.h`: the card's ports, used by the firmware and the driver. The rules are in `firmware/README.md`.
 - `firmware/src/pins.h`: must match the board. `check_pins.py` compares them.
 
@@ -19,6 +20,7 @@ Change both sides together, and their tests.
 | `driver/opengl` | Build and run `games/quake`, and `driver/windows` |
 | `driver/direct3d` | `driver/windows`, then `driver/windows/tests/d3dcompare.sh` |
 | Pi | `make test` |
+| `settings` (shares `driver/dos/src/setup.c`'s names and `glide_stream.h`) | `make WATCOM=... test` |
 | Anything that changes the picture | Compare with a software Voodoo: `docs/compatibility.md`, `tools/compare` |
 | Firmware | the four commands at the end of `firmware/README.md` |
 | Board | `cd hardware/checks && python3 verify.py`, then KiCad's own DRC |

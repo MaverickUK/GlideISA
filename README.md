@@ -121,7 +121,8 @@ The 3D is drawn by the Pi's own graphics chip, through OpenGL ES 2. The PC only 
 The board, the JLCPCB order files and the printed bracket are in [`hardware`](hardware/kicad/README.md).
 
 ## Where to start
-- **Waiting for the card?** [docs/before-the-card.md](docs/before-the-card.md): two checks for the old PC, and a first run for the Pi
+- **Waiting for the card?** [docs/before-the-card.md](docs/before-the-card.md): checks and the settings programs for the old PC, and a first run for the Pi
+- **Changing the picture?** [settings](settings/README.md): antialiasing, a real Voodoo's 16-bit look and more, from DOS or Windows
 - **Built a card?** [docs/bring-up.md](docs/bring-up.md), in order.
 - **What has been run on it?** [docs/compatibility.md](docs/compatibility.md): DOS and Windows, compared with a software Voodoo
 - **Which games?** [docs/games.md](docs/games.md)
@@ -130,7 +131,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 - **Working on it, with or without Claude?** [CLAUDE.md](CLAUDE.md) has the rules and the test commands.
 
 ## Ready-made files
-`prebuilt/` has the card firmware (`glide_isa.uf2`), the DOS driver (`GLIDE2X.OVL`), the Windows drivers (`glide2x.dll`, `glide.dll`, `opengl32.dll`, `ddraw.dll`), the bus test (`ISATEST.COM`), two checks for a PC without the card (`PCCHECK.COM`, `WINCHECK.EXE`), and two for a Raspberry Pi Pico 2 (`pico2_self_test.uf2`, `pico2_link.uf2`, [how](firmware/bench/README.md)).
+`prebuilt/` has the card firmware (`glide_isa.uf2`), the DOS driver (`GLIDE2X.OVL`), the Windows drivers (`glide2x.dll`, `glide.dll`, `opengl32.dll`, `ddraw.dll`), the settings programs (`GLIDMIND.EXE` for DOS; `GLIDESET.EXE` and `GLIDEISA.CPL` for Windows, [how](settings/README.md)), the bus test (`ISATEST.COM`), two checks for a PC without the card (`PCCHECK.COM`, `WINCHECK.EXE`), and two for a Raspberry Pi Pico 2 (`pico2_self_test.uf2`, `pico2_link.uf2`, [how](firmware/bench/README.md)).
 
 The logos and back-of-board jokes, including the ones not used, are in [`art`](art/README.md).
 

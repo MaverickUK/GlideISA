@@ -8,13 +8,13 @@
 | `ddraw.dll` | Direct3D games up to DirectX 5, such as Incoming. DirectDraw and Direct3D, drawn through `glide2x.dll` |
 
 **Not yet run on real Windows or with a real card.** Tested under Wine set to act as Windows 98, with a virtual card. [What has been tested](../../docs/status.md).
-Needs `glide_pi` 0.11 or later. There is no driver for NT, 2000 or XP: they do not let programs use ports.
+Needs `glide_pi` 0.11 or later, or 0.12 for the picture settings. There is no driver for NT, 2000 or XP: they do not let programs use ports.
 
 ## Using it
 1. Copy `glide2x.dll` into the game's folder, or `glide.dll` if that is what the game came with. For OpenGL games copy `opengl32.dll` there too, for Direct3D games `ddraw.dll`. Keep the originals. Nothing goes in `WINDOWS\SYSTEM`.
 2. The game's 3D picture comes out of the card's own HDMI. The normal screen goes on showing Windows.
 3. Tell Windows to leave the card's address alone: Device Manager, Computer, Properties, Reserve Resources, Input/output, 0300 to 031F.
-4. Settings go in `GLIDEISA.CFG`, in the game's folder or next to the DLL. They are the same as [for DOS](../dos/README.md). Errors go to `GLIDEISA.LOG` in the game's folder.
+4. Settings go in `GLIDEISA.CFG`: in the game's folder, else next to the DLL, else in the Windows folder. The first one found is used. They are the same as [for DOS](../dos/README.md), and [`GLIDESET.EXE`](../../settings/README.md) changes them in a window. Errors go to `GLIDEISA.LOG` in the game's folder.
 
 Games that use Glide 3 (`glide3x.dll`) or DirectX 6 and later are not covered.
 

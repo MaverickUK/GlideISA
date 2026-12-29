@@ -1,4 +1,4 @@
-# glide_pi 0.11: the Pi renderer for the Glide card
+# glide_pi 0.12: the Pi renderer for the Glide card
 
 Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU (OpenGL ES 2, no desktop needed).
 **Tested on a PC with a software GPU and a model of the card. Not yet run on a Pi or with a real card.**
@@ -12,6 +12,7 @@ Use Raspberry Pi OS Lite, 64-bit. Power the Pi from its own USB supply, **never 
     sudo apt update && sudo apt install -y build-essential pkg-config libegl-dev libgles-dev libgbm-dev libdrm-dev libgles2 libegl1 libgl1-mesa-dri
     git clone <this repository> && cd <it>/pi && make
     ./glide_pi --bench                # GPU speed, nothing shown
+    ./glide_pi --looks                # the cost of each picture setting
     ./glide_pi --link-speed           # how fast the card's pins can be read
     ./glide_pi --demo --stats         # test scene on HDMI, Ctrl-C to stop
 
@@ -20,6 +21,7 @@ If it says permission denied, add yourself to the groups with `sudo usermod -aG 
 
 What to look for:
 - `--bench`: the 500-triangle line is a busy ISA frame. It must be well above 30 frames/s, and the first line must name VC4, not llvmpipe.
+- `--looks`: what each [picture setting](../settings/README.md#the-picture-settings) costs. If it says that multisampling is missing, `AA=MSAA` will do nothing. `--set AA=FXAA,BLOOM=1` tries some with `--demo` or `--play`.
 - `--link-speed`: ISA delivers 3-4 MB/s at most. If the result is lower than that, the link needs the Pi's SMI hardware instead of plain GPIO reads.
 
 ## Use it with the card
@@ -33,6 +35,7 @@ What to look for:
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.12: [picture settings](../settings/README.md#the-picture-settings) (`GS_LOOK`). With none set the picture is the same as before.
 New in 0.11: copies a rectangle from one of its two pictures to the other (`GS_COPY`).
 New in 0.10: keeps 128 palettes, and does not make a texture again when its palette comes back.
 New in 0.9: sends the picture back to the PC (`GS_READ`). For tests: `--follow` and `--answers`.

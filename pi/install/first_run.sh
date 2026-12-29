@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."; show=; [ "$1" = --show ] && { show=1; shift; }; S=${1:-
     [ -r /proc/device-tree/model ] && tr -d '\0' < /proc/device-tree/model && echo; uname -srm; . /etc/os-release 2>/dev/null; echo "$PRETTY_NAME"
     echo; echo "-- Can it read the card's pins fast enough? ISA brings 3 to 4 MB/s, so this must be well above 4."; ./glide_pi --link-speed 2>&1
     echo; echo "-- The GPU. It must name VC4, not llvmpipe."; ./glide_pi --bench 2>&1
+    echo; echo "-- What each picture setting costs. A whole picture has to fit in 16.7 ms for 60 a second. \"4 samples\" must not say it is missing."; ./glide_pi --looks 2>&1
     echo; echo "-- Recorded games, as fast as it goes. The card itself cannot bring more than about 3000 KB a second."
     for f in "$S"/*.gs; do [ -f "$f" ] && printf '%-28s %s\n' "$(basename "$f" .gs)" "$(./glide_pi --play "$f" --offscreen 2>&1 | tail -1)"; done
     echo; echo "-- Heat and power (throttled=0x0 is good)"; vcgencmd measure_temp 2>/dev/null; vcgencmd get_throttled 2>/dev/null

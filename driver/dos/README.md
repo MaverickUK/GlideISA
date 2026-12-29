@@ -1,12 +1,12 @@
 # DOS Glide driver 0.16
 
-`GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.11 or later; to read the picture back, firmware 0.3.
+`GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.11 or later, or 0.12 for the picture settings; to read the picture back, firmware 0.3.
 **Not yet run with a real card.** The Grand Theft Auto 3dfx demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
 
 ## Using it
 1. In the game's folder, rename the original `GLIDE2X.OVL`, then copy ours in. Some games look along the PATH instead.
 2. The card is found by itself at 300, 320, 340 or 240.
-3. Optional: a `GLIDEISA.CFG` in the same folder, one setting a line.
+3. Optional: a `GLIDEISA.CFG` in the same folder, one setting a line. [GlideMinder](../../settings/README.md) writes it for you, and has the picture settings too: antialiasing, 16-bit colour and more.
 
 | Setting | Meaning |
 |---|---|
@@ -39,6 +39,7 @@ Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) fo
 
 `tests/dosbox/run_demo.sh` runs a real 3dfx program under DOS/4GW, in DOSBox with a [virtual card](../../tools/dosbox/README.md).
 
+New in 0.16: [picture settings](../../settings/README.md#the-picture-settings), sent to the Pi when a game starts. With none chosen, nothing changes.
 New in 0.15: takes 20 to 55% less processor time for each triangle ([figures](../../docs/status.md#what-it-costs-the-processor)). The picture is the same.
 New in 0.14: copies between the two pictures inside the Pi, for `ddraw.dll`.
 New in 0.13: `grGlideGetVersion` gives only the number, as the original does (Heretic II).

@@ -18,6 +18,9 @@
 | Windows 95/98/Me only, no VxD | They let programs use ports directly, so one DLL in the game's folder is enough | NT, 2000 and XP: need a kernel driver, and few such PCs have ISA |
 | Direct3D as a DLL in the game's folder | It can be tested without a Windows 95 PC, and cannot upset the desktop | A system-wide Windows display driver |
 | Our own small OpenGL | Quake-family games need about 60 calls. Half the texture data with shared palettes | Porting Mesa: large, and built for speed on PCI |
+| Picture settings go to the Pi as one command when a game starts | The Pi does all the work, so nothing is lost on the bus or the PC. Nothing is sent when nothing is chosen | Settings in the firmware or on the Pi: the PC is where the games are |
+| Settings live in `GLIDEISA.CFG`, one for each game | Works the same in DOS and Windows, can be edited by hand, and needs no driver | The registry: DOS cannot see it |
+| Every improvement is off to begin with | The first picture should be the one that was tested | |
 
 ## Lessons, so they are not learned twice
 - **JLCPCB rotations** differ from KiCad's. The first upload had U1 90° and L1 180° out. `hardware/jlcpcb/make_bom_cpl.py` has the

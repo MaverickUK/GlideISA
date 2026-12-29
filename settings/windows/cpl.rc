@@ -1,0 +1,6 @@
+#include <windows.h>
+1 ICON "glideset.ico"
+STRINGTABLE BEGIN
+  1 "Glide ISA"
+  2 "Sets how the Glide ISA card draws your games."
+END
