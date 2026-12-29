@@ -143,5 +143,5 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 - Detail textures (3dfx's test 21, and some games' close-up walls).
 - Glide 3 (`glide3x.dll`) for Windows, for later games such as Diablo II.
 - Custom Quake: the Pi holds the maps and textures, the PC sends only positions. A few KB a frame.
-- Rev B: use all three 5 V contacts.
+- Rev B: VGA in and out, and all three 5 V contacts. Designed, not built: [`hardware/rev-b`](../hardware/rev-b/README.md).
 - A PCI version could keep the command stream and the Pi renderer unchanged.
