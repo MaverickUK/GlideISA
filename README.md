@@ -9,6 +9,13 @@ Glide games see our driver in place of 3dfx's. Many OpenGL and Direct3D games of
 > **Status: nothing here has run on real hardware yet.** Rev A boards have been ordered and are being made (December 2026).
 > Everything has been tested in simulation; [docs/status.md](docs/status.md) says exactly what that covers.
 
+## The box
+
+![Two views of the planned Glide ISA box: the front with the card and a 3D landscape behind it, and the back with how it works, screenshots and a feature list](docs/box.jpg)
+
+The ambition is to ship Glide ISA in a printed box, as if it were a real 3D card released back in the day.
+These are 3D renders of the design so far; no box has been printed yet. The screenshots on the back are from [LibreQuake](https://github.com/lavenderdotpet/LibreQuake).
+
 ## Games rendered by Glide ISA
 
 These are actual frames, not mock-ups: the real games ran with our driver, and our Pi renderer drew what they sent. They are shown at one size and with each game's own brightness. The label is the 3D system the game used: Glide, OpenGL or Direct3D. **For now that is in simulation.** Photos of a real card will follow once the boards arrive.
