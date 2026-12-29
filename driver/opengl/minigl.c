@@ -262,7 +262,9 @@ static void set_fog(void) {
 }
 static int flip(int f) { static const u8 o[8] = { 0, 4, 2, 6, 1, 5, 3, 7 }; return reversed ? o[f] : f; }
 static int varies, last_varies = -1; static u32 last_const;
-static u32 pack(const float *c) { int i, v[4]; for (i = 0; i < 4; i++) { v[i] = (int)(c[i] * 255 + 0.5f); if (v[i] > 255) v[i] = 255; if (v[i] < 0) v[i] = 0; } return (u32)v[3] << 24 | (u32)v[0] << 16 | (u32)v[1] << 8 | (u32)v[2]; }
+typedef union { float f; u32 u; int i; } bits_t;
+/* 1.5 * 2^23 makes the whole part the low bits of the sum: a cast to int is slow on a Pentium. */
+static u32 pack(const float *c) { int i; bits_t v[4]; for (i = 0; i < 4; i++) { v[i].f = c[i] * 255.0f + 12582912.0f; v[i].i -= 0x4B400000; if (v[i].i > 255) v[i].i = 255; if (v[i].i < 0) v[i].i = 0; } return v[3].u << 24 | v[0].u << 16 | v[1].u << 8 | v[2].u; }
 static int in_use(int u) { return on_texs[u] && bounds[u]->w; }
 static void use_texture(tex_t *t, int u) {
     GrTexInfo i; int mip = t->small_ > t->large && t->min >= GL_NEAREST_MIPMAP_NEAREST;
@@ -309,7 +311,7 @@ static void validate(void) {
 typedef struct { float x, y, z, w, st[2][2], c[4]; } vert_t;
 #define VERT_FLOATS (int)(sizeof(vert_t) / sizeof(float))
 #define VERTS 512
-static vert_t v[VERTS]; static int nv, mode; static float st_now[2][2]; static u32 first_col;
+static vert_t v[VERTS]; static int nv, mode; static float st_now[2][2]; static u32 first_col[4];
 void APIENTRY glColor4f(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { col[0] = r; col[1] = g; col[2] = b; col[3] = a; }
 void APIENTRY glColor3f(GLfloat r, GLfloat g, GLfloat b) { glColor4f(r, g, b, 1); }
 void APIENTRY glColor4fv(const GLfloat *c) { glColor4f(c[0], c[1], c[2], c[3]); }
@@ -323,17 +325,27 @@ void APIENTRY glTexCoord2fv(const GLfloat *p) { glTexCoord2f(p[0], p[1]); }
 void APIENTRY glBegin(GLenum m) { mode = m; nv = 0; varies = 0; if (!mvp_ok) { mul(mvp, mat[1][top[1]], mat[0][top[0]]); mvp_ok = 1; } }
 
 static float side(const vert_t *p, int k) { switch (k) { case 0: return p->z + p->w; case 1: return p->w + p->x; case 2: return p->w - p->x; case 3: return p->w + p->y; } return p->w - p->y; }
-static int code(const vert_t *p) { int k, c = 0; for (k = 0; k < 5; k++) if (side(p, k) < 0) c |= 1 << k; return c; }
+/* On which sides of the view: the signs of side(), taken from the bits. */
+static int code(const vert_t *p) {
+    bits_t a, b, c, d, e;
+    a.f = p->z + p->w; b.f = p->w + p->x; c.f = p->w - p->x; d.f = p->w + p->y; e.f = p->w - p->y;
+    return (int)(a.u >> 31 | b.u >> 31 << 1 | c.u >> 31 << 2 | d.u >> 31 << 3 | e.u >> 31 << 4);
+}
 static vert_t bufs[2][VERTS + 8]; static GrVertex g[VERTS + 8];
+static float per_w, su[2], sv[2]; static int use_st;          /* what project() needs, worked out once a glEnd. [0] is Glide's unit 0 */
+static void project_setup(void) {
+    per_w = 1.0f / wscale; use_st = two ? 3 : on_texs[0] ? 1 : on_texs[1] ? 2 : 0;
+    if (two) { su[1] = bounds[0]->ss; sv[1] = bounds[0]->ts; su[0] = bounds[1]->ss; sv[0] = bounds[1]->ts; }
+    else if (use_st) { su[0] = bounds[use_st - 1]->ss; sv[0] = bounds[use_st - 1]->ts; }
+}
 static void project(GrVertex *o, const vert_t *p) {
-    float w = 1.0f / p->w, d = w / wscale;
+    float w = 1.0f / p->w, d = w * per_w; const float *st = p->st[use_st >> 1];
     o->x = vpx + p->x * w * vpw; o->y = vpy - p->y * w * vph; o->oow = d; o->tmuvtx[0].oow = d;
-    if (two) {
-        o->tmuvtx[1].oow = d; o->tmuvtx[1].sow = p->st[0][0] * bounds[0]->ss * d; o->tmuvtx[1].tow = p->st[0][1] * bounds[0]->ts * d;
-        o->tmuvtx[0].sow = p->st[1][0] * bounds[1]->ss * d; o->tmuvtx[0].tow = p->st[1][1] * bounds[1]->ts * d;
-    } else if (on_texs[0]) { o->tmuvtx[0].sow = p->st[0][0] * bounds[0]->ss * d; o->tmuvtx[0].tow = p->st[0][1] * bounds[0]->ts * d; }
-    else if (on_texs[1]) { o->tmuvtx[0].sow = p->st[1][0] * bounds[1]->ss * d; o->tmuvtx[0].tow = p->st[1][1] * bounds[1]->ts * d; }
-    if (varies) { o->r = p->c[0] * 255; o->g = p->c[1] * 255; o->b = p->c[2] * 255; o->a = p->c[3] * 255; }
+    if (use_st) {
+        o->tmuvtx[0].sow = st[0] * su[0] * d; o->tmuvtx[0].tow = st[1] * sv[0] * d;
+        if (use_st == 3) { o->tmuvtx[1].oow = d; o->tmuvtx[1].sow = p->st[0][0] * su[1] * d; o->tmuvtx[1].tow = p->st[0][1] * sv[1] * d; }
+    }
+    if (varies) { o->r = p->c[0] * 255.0f; o->g = p->c[1] * 255.0f; o->b = p->c[2] * 255.0f; o->a = p->c[3] * 255.0f; }
 }
 static void convex(const vert_t *const *in, int n) {
     int i, k, all = 0, any = 0; const vert_t *a; vert_t *o;
@@ -360,6 +372,17 @@ static void convex(const vert_t *const *in, int n) {
     if (n == 3) G(grDrawTriangle)(&g[0], &g[1], &g[2]); else if (n <= 100) G(grDrawPolygonVertexList)(n, g);
     else for (i = 1; i + 1 < n; i++) G(grDrawTriangle)(&g[0], &g[i], &g[i + 1]);
 }
+/* Shapes share vertices, so each is made ready for Glide once, when the first shape that lies wholly in view uses it. */
+static GrVertex ready[VERTS]; static u8 known[VERTS];          /* code(), and whether it is in ready */
+#define IS_READY 0x80
+static void shape(const int *q, int n) {
+    int i, all = 0x1f, any = 0;
+    for (i = 0; i < n; i++) { int c = known[q[i]]; all &= c; any |= c; }
+    if (all) return;
+    if (any & 0x1f || n > 100) { static const vert_t *p[VERTS]; for (i = 0; i < n; i++) p[i] = &v[q[i]]; convex(p, n); return; }
+    for (i = 0; i < n; i++) if (!known[q[i]]) { project(&ready[q[i]], &v[q[i]]); known[q[i]] = IS_READY; }
+    if (n == 3) G(grDrawTriangle)(&ready[q[0]], &ready[q[1]], &ready[q[2]]); else G(grDrawPolygon)(n, q, ready);
+}
 static float point_size = 1;
 void APIENTRY glPointSize(GLfloat s) { point_size = s; }
 void APIENTRY glLineWidth(GLfloat w) { (void)w; }
@@ -384,9 +407,9 @@ static void point(const vert_t *a) {
     G(grDrawPolygonVertexList)(4, o);
 }
 static void flush(int final) {
-    const vert_t *q[VERTS]; int i;
+    static int q[VERTS]; int i;
     if (mode < GL_TRIANGLES && nv) {
-        validate(); if (on_cull) { G(grCullMode)(0); dirty |= DIRTY_STATE; }
+        validate(); project_setup(); if (on_cull) { G(grCullMode)(0); dirty |= DIRTY_STATE; }
         if (mode == GL_POINTS) for (i = 0; i < nv; i++) point(&v[i]);
         else for (i = 0; i + 1 < nv; i += mode == GL_LINES ? 2 : 1) line(&v[i], &v[i + 1]);
         if (mode == GL_LINE_LOOP && final && nv > 2) line(&v[nv - 1], &v[0]);
@@ -394,21 +417,23 @@ static void flush(int final) {
         return;
     }
     if (nv < 3) { if (final) nv = 0; return; }
-    validate();
+    validate(); project_setup();
+    for (i = 0; i < nv; i++) known[i] = (u8)code(&v[i]);
+#define SET3(a, b, c) q[0] = a; q[1] = b; q[2] = c;
     switch (mode) {
-    case GL_TRIANGLES: for (i = 0; i + 2 < nv; i += 3) { q[0] = &v[i]; q[1] = &v[i + 1]; q[2] = &v[i + 2]; convex(q, 3); } break;
-    case GL_QUADS: for (i = 0; i + 3 < nv; i += 4) { q[0] = &v[i]; q[1] = &v[i + 1]; q[2] = &v[i + 2]; q[3] = &v[i + 3]; convex(q, 4); } break;
-    case GL_TRIANGLE_STRIP: for (i = 0; i + 2 < nv; i++) { q[0] = &v[i + (i & 1)]; q[1] = &v[i + 1 - (i & 1)]; q[2] = &v[i + 2]; convex(q, 3); } break;
-    case GL_QUAD_STRIP: for (i = 0; i + 3 < nv; i += 2) { q[0] = &v[i]; q[1] = &v[i + 1]; q[2] = &v[i + 3]; q[3] = &v[i + 2]; convex(q, 4); } break;
+    case GL_TRIANGLES: for (i = 0; i + 2 < nv; i += 3) { SET3(i, i + 1, i + 2) shape(q, 3); } break;
+    case GL_QUADS: for (i = 0; i + 3 < nv; i += 4) { SET3(i, i + 1, i + 2) q[3] = i + 3; shape(q, 4); } break;
+    case GL_TRIANGLE_STRIP: for (i = 0; i + 2 < nv; i++) { SET3(i + (i & 1), i + 1 - (i & 1), i + 2) shape(q, 3); } break;
+    case GL_QUAD_STRIP: for (i = 0; i + 3 < nv; i += 2) { SET3(i, i + 1, i + 3) q[3] = i + 2; shape(q, 4); } break;
     case GL_TRIANGLE_FAN:                      /* models use these for shapes that are not flat */
-        for (i = 1; i + 1 < nv; i++) { q[0] = &v[0]; q[1] = &v[i]; q[2] = &v[i + 1]; convex(q, 3); } break;
-    case GL_POLYGON: for (i = 0; i < nv; i++) q[i] = &v[i]; convex(q, nv); break;
+        for (i = 1; i + 1 < nv; i++) { SET3(0, i, i + 1) shape(q, 3); } break;
+    case GL_POLYGON: for (i = 0; i < nv; i++) q[i] = i; shape(q, nv); break;
     }
     if (final) nv = 0;
 }
 void APIENTRY glEnd(void) { flush(1); }
 void APIENTRY glVertex3f(GLfloat x, GLfloat y, GLfloat z) {
-    vert_t *p; u32 c = pack(col);
+    vert_t *p; const u32 *c = (const u32 *)col;
     if (nv == 510) {                           /* 510 divides by 3 and by 2; long strips go on from their last two */
         flush(0);
         if (mode == GL_TRIANGLES || mode == GL_LINES || mode == GL_POINTS) nv = 0;
@@ -418,10 +443,12 @@ void APIENTRY glVertex3f(GLfloat x, GLfloat y, GLfloat z) {
         else { v[1] = v[509]; nv = 2; }
     }
     p = &v[nv];
-    if (!nv) first_col = c; else if (c != first_col) varies = 1;
+    if (!nv) { first_col[0] = c[0]; first_col[1] = c[1]; first_col[2] = c[2]; first_col[3] = c[3]; }
+    else if (!varies && (c[0] != first_col[0] || c[1] != first_col[1] || c[2] != first_col[2] || c[3] != first_col[3])) varies = 1;
     p->x = mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12]; p->y = mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13];
     p->z = mvp[2] * x + mvp[6] * y + mvp[10] * z + mvp[14]; p->w = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
-    memcpy(p->st, st_now, sizeof st_now); memcpy(p->c, col, sizeof col); nv++;
+    p->st[0][0] = st_now[0][0]; p->st[0][1] = st_now[0][1]; p->st[1][0] = st_now[1][0]; p->st[1][1] = st_now[1][1];
+    p->c[0] = col[0]; p->c[1] = col[1]; p->c[2] = col[2]; p->c[3] = col[3]; nv++;
 }
 void APIENTRY glVertex3fv(const GLfloat *p) { glVertex3f(p[0], p[1], p[2]); }
 void APIENTRY glVertex2f(GLfloat x, GLfloat y) { glVertex3f(x, y, 0); }

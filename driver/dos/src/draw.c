@@ -7,8 +7,11 @@ void stage_trim(u32 *end);
 drv_t drv;
 static u32 on_pi[GS_REGS];
 static int all_dirty, fog_sent;
-
 static u32 float_bits(float f) { bits_t x; x.f = f; return x.u; }
+static int cx0, cy0, cx1, cy1;          /* the clip window in 1/16 pixels */
+static u32 serial = 1;                  /* see memo */
+static int wide;                        /* vertices need the fields of texture unit 1, or a second 1/w */
+
 
 /* ------------------------------------------------------------------ state */
 void set_reg(int r, u32 v) { if (drv.s.reg[r] != v) { drv.s.reg[r] = v; drv.dirty |= 1u << r; } }
@@ -70,23 +73,36 @@ static void work_out_needs(void) {
 /* Culling happens here, so the Pi never hears about it. */
 static u32 for_pi(int r) { return r == GS_R_MISC ? drv.s.reg[r] & ~3u : drv.s.reg[r]; }
 
+/* The registers work_out_needs() looks at, and the hints, which count as TEXCOMBINE. */
+#define MATTERS (1u << GS_R_COLORCOMBINE | 1u << GS_R_ALPHACOMBINE | 1u << GS_R_DEPTH | 1u << GS_R_FOGMODE | 1u << GS_R_BLEND | 1u << GS_R_ALPHATEST | 1u << GS_R_MISC | 1u << GS_R_CHROMA | 1u << GS_R_TEXCOMBINE)
+#define NEXT_BIT(bits, r) { while (!((bits) & 255u)) { (bits) >>= 8; (r) += 8; } while (!((bits) & 1u)) { (bits) >>= 1; (r)++; } }
+
+/* Games change something every few triangles, so this looks only at what they touched. */
 void state_flush(void) {
     int r, e, i;
-    u32 diff = 0, need = drv.need;
+    u32 d = drv.dirty & ((1u << GS_REGS) - 1), diff = 0, need = drv.need;
     if (drv.dirty) {
-        for (r = 0; r < GS_REGS; r++) if (all_dirty || ((drv.dirty >> r & 1) && for_pi(r) != on_pi[r])) diff |= 1u << r;
+        if (all_dirty) { diff = (1u << GS_REGS) - 1; d = 0; }
+        for (r = 0; d; d >>= 1, r++) { NEXT_BIT(d, r) if (for_pi(r) != on_pi[r]) diff |= 1u << r; }
+        if (drv.dirty & MATTERS) work_out_needs();
+        if (drv.dirty & (MATTERS | 1u << GS_R_CLIPMIN | 1u << GS_R_CLIPMAX)) {
+            u32 lo = drv.s.reg[GS_R_CLIPMIN], hi = drv.s.reg[GS_R_CLIPMAX];
+            cx0 = (s16)lo * 16; cy0 = ((int)lo >> 16) * 16; cx1 = (s16)hi * 16 - 1; cy1 = ((int)hi >> 16) * 16 - 1;
+            wide = (drv.need & (NEED_ST1 | NEED_FOGW)) || (drv.s.hints & (HINT_W_DIFF_TMU0 | HINT_W_DIFF_TMU1));
+            serial++;
+        }
         drv.dirty = 0; all_dirty = 0;
         if (diff) {
             prim_close();
-            for (r = 0; r < GS_REGS; r = e) {
+            for (r = 0; diff; r = e) {
                 u32 *p;
-                if (!(diff >> r & 1)) { e = r + 1; continue; }
-                for (e = r + 1; e < GS_REGS && ((diff >> e & 1) || (e + 1 < GS_REGS && (diff >> (e + 1) & 1))); e++) {}
+                NEXT_BIT(diff, r)
+                for (e = r + 1, d = diff >> 1; d & 3; e++) d >>= 1;            /* one unchanged register in between costs less than another command */
                 p = cmd_begin(GS_STATE, r, (u32)(e - r));
                 for (i = r; i < e; i++) p[i - r] = on_pi[i] = for_pi(i);
+                diff = d;
             }
         }
-        work_out_needs();
     }
     if (drv.need != need) prim_close();
     if (drv.need & GS_V_ST16) tex_flush();
@@ -107,71 +123,88 @@ static int channel(float f) { int v = f2i(f); return v < 0 ? 0 : v > 255 ? 255 :
 static int lo16(u32 v) { return (int)(s16)(v & 0xffff); }
 static int hi16(u32 v) { return (int)(s16)(v >> 16); }
 
-/* Fixed point that wraps, as on the chip: games "snap" vertices by adding a large number. */
-static u32 fixed_xy(const GrVertex *v) { return ((u32)f2i(v->y * 16.0f) << 16) | ((u32)f2i(v->x * 16.0f) & 0xffffu); }
+/* Whole numbers and sixteenths without FISTP or floating-point compares, which are slow on a Pentium: after adding the right large number,
+ * the wanted digits, rounded to nearest, are the low bits of the float. */
+#define STEP_16TH 786432.0f         /* 1.5 * 2^19: the last bit of the sum is 1/16. For numbers under 2^18 */
+#define STEP_ONE  12582912.0f       /* 1.5 * 2^23: the last bit of the sum is 1 */
+#define ONE_BITS  0x4B400000u       /* that number as bits: 0 */
 
 /* One vertex. Returns its size in dwords, or 0 if s or t does not fit 12.4. */
 static int encode(u32 *o, const GrVertex *v, u32 f) {
-    u32 *p = o;
-    *p++ = fixed_xy(v);
+    const u32 *in = (const u32 *)v; u32 *p = o; bits_t x, y;
+    /* Fixed point that wraps, as on the chip: games "snap" vertices by adding a large number, and those go the slow way. */
+    if ((in[0] & 0x7fffffffu) < 0x48800000u && (in[1] & 0x7fffffffu) < 0x48800000u) {
+        x.f = v->x + STEP_16TH; y.f = v->y + STEP_16TH; *p++ = y.u << 16 | (x.u & 0xffffu);
+    } else *p++ = ((u32)f2i(v->y * 16.0f) << 16) | ((u32)f2i(v->x * 16.0f) & 0xffffu);
     if (f & GS_V_COLOR) {
-        const float *c = drv.s.delta0_on ? drv.s.delta0 : &v->r;
-        *p++ = (u32)channel(v->a) << 24 | (u32)channel(c[0]) << 16 | (u32)channel(c[1]) << 8 | (u32)channel(c[2]);
+        const float *c = drv.s.delta0_on ? drv.s.delta0 : &v->r; bits_t r, g, b, a;
+        a.f = v->a + STEP_ONE; r.f = c[0] + STEP_ONE; g.f = c[1] + STEP_ONE; b.f = c[2] + STEP_ONE;
+        a.u ^= ONE_BITS; r.u ^= ONE_BITS; g.u ^= ONE_BITS; b.u ^= ONE_BITS;
+        if ((a.u | r.u | g.u | b.u) & ~255u) { a.u = (u32)channel(v->a); r.u = (u32)channel(c[0]); g.u = (u32)channel(c[1]); b.u = (u32)channel(c[2]); }
+        *p++ = a.u << 24 | r.u << 16 | g.u << 8 | b.u;
     }
     if (f & GS_V_OOW) {
-        float w = (f & (GS_V_ST16 | GS_V_STF)) && (drv.s.hints & HINT_W_DIFF_TMU0) ? v->tmuvtx[0].oow : v->oow;
-        *p++ = float_bits(w);
+        bits_t w; float z;
+        w.u = (f & (GS_V_ST16 | GS_V_STF)) && (drv.s.hints & HINT_W_DIFF_TMU0) ? in[11] : in[8];
+        *p++ = w.u;
         if (f & GS_V_ST16) {
-            float z, s, t;
-            if (!(w > 1e-6f)) return 0;
-            z = 16.0f / w; s = v->tmuvtx[0].sow * z; t = v->tmuvtx[0].tow * z;
-            if (!(s > -32700.0f && s < 32700.0f && t > -32700.0f && t < 32700.0f)) return 0;
-            if (f & GS_V_OOZ) *p++ = float_bits(v->ooz);
-            if (f & NEED_FOGW) *p++ = float_bits(v->oow);
-            *p++ = ((u32)f2i(t) << 16) | ((u32)f2i(s) & 0xffffu);
+            if ((int)w.u <= 0x358637BD) return 0;                      /* 1e-6. Positive floats sort like whole numbers */
+            z = 16.0f / w.f;
+            x.f = v->tmuvtx[0].sow * z + STEP_ONE; y.f = v->tmuvtx[0].tow * z + STEP_ONE;
+            if (x.u - (ONE_BITS - 32700u) > 65400u || y.u - (ONE_BITS - 32700u) > 65400u) return 0;
+            if (f & GS_V_OOZ) *p++ = in[6];
+            if (f & NEED_FOGW) *p++ = in[8];
+            *p++ = y.u << 16 | (x.u & 0xffffu);
             if (f & NEED_ST1) {
-                if (drv.s.hints & HINT_W_DIFF_TMU1) { if (!(v->tmuvtx[1].oow > 1e-6f)) return 0; z = 16.0f / v->tmuvtx[1].oow; }
-                s = v->tmuvtx[1].sow * z; t = v->tmuvtx[1].tow * z;
-                if (!(s > -32700.0f && s < 32700.0f && t > -32700.0f && t < 32700.0f)) return 0;
-                *p++ = ((u32)f2i(t) << 16) | ((u32)f2i(s) & 0xffffu);
+                if (drv.s.hints & HINT_W_DIFF_TMU1) { if ((int)in[14] <= 0x358637BD) return 0; z = 16.0f / v->tmuvtx[1].oow; }
+                x.f = v->tmuvtx[1].sow * z + STEP_ONE; y.f = v->tmuvtx[1].tow * z + STEP_ONE;
+                if (x.u - (ONE_BITS - 32700u) > 65400u || y.u - (ONE_BITS - 32700u) > 65400u) return 0;
+                *p++ = y.u << 16 | (x.u & 0xffffu);
             }
             return (int)(p - o);
         }
     }
-    if (f & GS_V_OOZ) *p++ = float_bits(v->ooz);
-    if (f & NEED_FOGW) *p++ = float_bits(v->oow);
-    if (f & GS_V_STF) { *p++ = float_bits(v->tmuvtx[0].sow); *p++ = float_bits(v->tmuvtx[0].tow); if (f & NEED_ST1) { *p++ = float_bits(v->tmuvtx[1].sow); *p++ = float_bits(v->tmuvtx[1].tow); } }
+    if (f & GS_V_OOZ) *p++ = in[6];
+    if (f & NEED_FOGW) *p++ = in[8];
+    if (f & GS_V_STF) { *p++ = in[9]; *p++ = in[10]; if (f & NEED_ST1) { *p++ = in[12]; *p++ = in[13]; } }
     return (int)(p - o);
 }
 
 /* ------------------------------------------------------------------ primitives */
 /* The command at the end of the stage stays open so that more vertices can join it. Lines and points are sent as they are;
- * triangles are packed, as described in glide_stream.h, which takes about half the bytes. */
+ * triangles are packed, as described in glide_stream.h, which takes about half the bytes.
+ *
+ * This runs for every corner of every triangle, in the time the game needs for itself. So: whole numbers where possible, no copying,
+ * nothing worked out twice, and count the instructions after any change (tests/count.py). */
+typedef struct { int x, y; u32 c, w, z, fw; int s, t, s1, t1; u32 spare[6]; } corner_t;      /* what is sent of a vertex. 0 what is not in use */
 static u32 *hdr;                    /* NULL = none open */
-static u8 *bp;                      /* where the next packed byte goes. NULL = not packed */
+static u8 *bp, *full;               /* where the next packed byte goes, and where to start another command. NULL = not packed */
 static u32 oflags; static int osize, ocount;
-static u32 seen[GS_K_MAX + 1][MAX_VERT]; static int nseen;     /* the new vertices of this command: number k is seen[k + 1]. seen[0] stays zero */
+static corner_t seen[GS_K_MAX + 10];                           /* the new corners of this command: number k is seen[k + 1]. seen[0] stays zero */
+static corner_t *top = seen, *fresh; static int nseen;         /* seen[nseen], and where the next one is worked out */
 static int last0, last1, last2;                                /* its last triangle, as such numbers. -1 = none yet */
-static u8 where[1024];                                         /* a guess at a vertex's number, checked before use */
+static u8 where[1024];                                         /* a guess at a corner's number, checked before use */
+#define KEEP (0xffu | NEED_ST1 | NEED_FOGW)
+#define TWO_CONTROL (GS_V_COLOR | GS_V_OOZ | NEED_ST1 | NEED_FOGW)
 
-static void store(u8 *p, u32 v) {
 #ifdef __WATCOMC__
-    *(u32 *)p = v;
+#define STORE(p, v) (*(u32 *)(p) = (v))
+#define FAST __watcall              /* arguments in registers */
 #else
-    p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24);
+#define FAST
+static void STORE(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 #endif
-}
 static u32 *packed_end(void) { return hdr + 1 + ((bp - (u8 *)(hdr + 1)) + 3) / 4; }
 
 void prim_close(void) {
     if (!hdr) return;
-    if (bp) {
-        store(bp, 0);
+    if (bp == (u8 *)(hdr + 1)) stage_trim(hdr);             /* everything was off the screen */
+    else if (bp) {
+        STORE(bp, 0);
         hdr[0] = (u32)GS_HDR(GS_PACKED, (oflags & 0x1f) | (oflags & NEED_ST1 ? GS_K_TWO : 0) | (oflags & NEED_FOGW ? GS_K_FOGW : 0), packed_end() - (hdr + 1));
-        stage_trim(packed_end());                       /* a polygon may close it half-way through */
-        bp = NULL;
+        stage_trim(packed_end());
     } else hdr[0] = (u32)GS_HDR(oflags & NEED_ST1 ? GS_TRIS2 : GS_TRIS, oflags & 0xff, ocount * osize);
-    hdr = NULL;
+    hdr = NULL; bp = full = NULL;
 }
 static u32 *prim_open(u32 flags, int size, int count) {
     u32 *p;
@@ -182,118 +215,184 @@ static u32 *prim_open(u32 flags, int size, int count) {
 }
 static int room(int more) { return (u32)(ocount + more) * osize < 400u; }
 static void copy(u32 *d, const u32 *s, int n) { while (n--) *d++ = *s++; }
-static int same(const u32 *a, const u32 *b, int n) { do { if (*a++ != *b++) return 0; } while (--n); return 1; }
 
 static void append(const u32 *v, int count) {
     copy(hdr + 1 + ocount * osize, v, count * osize);
     ocount += count;
     stage_trim(hdr + 1 + ocount * osize);
 }
+static void packed_open(u32 flags) {
+    prim_close();
+    hdr = cmd_begin(GS_PACKED, 0, 0) - 1; bp = (u8 *)(hdr + 1); full = (u8 *)(hdr + 370); oflags = flags;
+    nseen = 0; top = seen; last0 = last1 = last2 = -1; serial++;
+}
+/* Room for a shape of 8 corners in an open command with these flags. */
+#define PACKED_ROOM(f) if (bp >= full || oflags != (f) || nseen > GS_K_MAX - 8) packed_open(f);
 
-/* This runs for every corner of every triangle, and what it saves on the bus is worth only some 500 cycles a triangle on a
- * Pentium 100. So: no calls, no copying, and count the instructions after any change (tools/compare/repack.c). */
-#define PAIR(code, v, old) { \
-    int x_ = (s16)(v) - (s16)(old), y_ = ((int)(v) >> 16) - ((int)(old) >> 16); \
-    if ((u32)(x_ + 128) < 256u && (u32)(y_ + 128) < 256u) { p[0] = (u8)x_; p[1] = (u8)y_; p += 2; code = 1; } \
-    else if ((u32)(x_ + 2048) < 4096u && (u32)(y_ + 2048) < 4096u) { store(p, (u32)(x_ & 4095) | (u32)y_ << 12); p += 3; code = 2; } \
-    else { store(p, v); p += 4; code = 3; } }
-#define LONG(code, v, old) { \
-    u32 d_ = (v) - (old); \
-    if (!d_) code = 0; \
-    else if (d_ + 0x8000u < 0x10000u) { store(p, d_); p += 2; code = 1; } \
-    else if (d_ + 0x800000u < 0x1000000u) { store(p, d_); p += 3; code = 2; } \
-    else { store(p, v); p += 4; code = 3; } }
-#define HASH(v) (((v) ^ (v) >> 7 ^ (v) >> 16) & 1023)
-
-static int find(const u32 *v) {                      /* a vertex's number, or -1 */
-    int k = where[HASH(v[0])];
-    return k < nseen && seen[k + 1][0] == v[0] && same(seen[k + 1], v, osize) ? k : -1;
+/* A corner as sent. 0: s or t does not fit 12.4. */
+static int FAST work_out(corner_t *o, const GrVertex *v, u32 f) {
+    const u32 *in = (const u32 *)v; bits_t a, b; int i, k; float z;
+    a.f = v->x + STEP_16TH; b.f = v->y + STEP_16TH;
+    i = (int)(a.u - 0x49400000u); k = (int)(b.u - 0x49400000u);
+    /* Fixed point that wraps, as on the chip: games "snap" vertices by adding a large number. */
+    if ((u32)(i + 32768) > 65535u) i = (s16)f2i(v->x * 16.0f);
+    if ((u32)(k + 32768) > 65535u) k = (s16)f2i(v->y * 16.0f);
+    o->x = i; o->y = k;
+    if (f & GS_V_COLOR) {
+        const float *c = drv.s.delta0_on ? drv.s.delta0 : &v->r; bits_t r, g;
+        r.f = c[0] + STEP_ONE; g.f = c[1] + STEP_ONE; b.f = c[2] + STEP_ONE; a.f = v->a + STEP_ONE;
+        r.u -= ONE_BITS; g.u -= ONE_BITS; b.u -= ONE_BITS; a.u -= ONE_BITS;
+        if ((r.u | g.u | b.u | a.u) > 255u) { a.u = (u32)channel(v->a); r.u = (u32)channel(c[0]); g.u = (u32)channel(c[1]); b.u = (u32)channel(c[2]); }
+        o->c = ((a.u << 8 | r.u) << 8 | g.u) << 8 | b.u;
+    } else o->c = 0;
+    o->w = 0;
+    if (f & GS_V_OOW) {
+        a.u = in[8];
+        if ((f & (GS_V_ST16 | GS_V_STF)) && (drv.s.hints & HINT_W_DIFF_TMU0)) a.u = in[11];
+        o->w = a.u;
+    }
+    o->z = f & GS_V_OOZ ? in[6] : 0;
+    if (f & GS_V_ST16) {
+        if ((int)a.u <= 0x358637BD) return 0;                          /* 1e-6. Positive floats sort like whole numbers */
+        z = 16.0f / a.f;
+        a.f = v->tmuvtx[0].sow * z + STEP_ONE; b.f = v->tmuvtx[0].tow * z + STEP_ONE;
+        i = (int)(a.u - ONE_BITS); k = (int)(b.u - ONE_BITS);
+        o->s = i; o->t = k;
+        if ((u32)(i + 32700) > 65400u || (u32)(k + 32700) > 65400u) return 0;
+        if (f & NEED_ST1) {
+            if (drv.s.hints & HINT_W_DIFF_TMU1) { if ((int)in[14] <= 0x358637BD) return 0; z = 16.0f / v->tmuvtx[1].oow; }
+            a.f = v->tmuvtx[1].sow * z + STEP_ONE; b.f = v->tmuvtx[1].tow * z + STEP_ONE;
+            i = (int)(a.u - ONE_BITS); k = (int)(b.u - ONE_BITS);
+            o->s1 = i; o->t1 = k;
+            if ((u32)(i + 32700) > 65400u || (u32)(k + 32700) > 65400u) return 0;
+        } else o->s1 = o->t1 = 0;
+    } else {
+        o->s = o->t = o->s1 = o->t1 = 0;
+        if (f & GS_V_STF) { o->s = (int)in[9]; o->t = (int)in[10]; if (f & NEED_ST1) { o->s1 = (int)in[12]; o->t1 = (int)in[13]; } }
+    }
+    o->fw = f & NEED_FOGW ? in[8] : 0;
+    return 1;
 }
 
-/* Writes vertex v, which is number k or new. Returns its number. */
-static int put_vertex(const u32 *v, int k, u32 join) {
-    u8 *p = bp, *ctl = p; const u32 *old; u32 *keep, f, one, two, c;
-    if (k >= 0) { p[0] = (u8)(join << 6 | 1); p[1] = (u8)(nseen - k); bp = p + 2; return k; }
-    f = oflags; old = seen[nseen]; keep = seen[nseen + 1]; join <<= 6;
-    where[HASH(v[0])] = (u8)nseen;
-    p += f & (GS_V_COLOR | GS_V_OOZ | NEED_ST1 | NEED_FOGW) ? 2 : 1; two = 0;
-    PAIR(one, v[0], old[0]) keep[0] = v[0]; join |= one << 4; v++; old++; keep++;
-    if (f & GS_V_COLOR) {
-        c = *v; *keep++ = c;
-        if (c != *old) {
-            store(p, c);
-            if ((c ^ *old) >> 24) { p += 4; two = 3; } else if (!((c ^ c >> 8) & 0xffff)) { p++; two = 1; } else { p += 3; two = 2; }
-        }
-        v++; old++;
+#define PLACE(v) (((v)->x ^ (v)->y * 32 ^ (v)->x >> 7) & 1023)
+#define PAIR(code, dx, dy, a, b) { \
+    int x_ = (dx), y_ = (dy); \
+    if ((u32)(x_ + 2048) < 4096u && (u32)(y_ + 2048) < 4096u) { \
+        if ((u32)(x_ + 128) < 256u && (u32)(y_ + 128) < 256u) { x_ &= 255; STORE(p, (u32)x_ | (u32)y_ << 8); p += 2; code = 1; } \
+        else { x_ &= 4095; STORE(p, (u32)x_ | (u32)y_ << 12); p += 3; code = 2; } \
+    } else { STORE(p, ((u32)(a) & 0xffffu) | (u32)(b) << 16); p += 4; code = 3; } }
+#define LONG(code, v, old) { \
+    u32 v_ = (v), d_ = v_ - (old); \
+    if (!d_) code = 0; \
+    else if (d_ + 0x800000u < 0x1000000u) { STORE(p, d_); if (d_ + 0x8000u < 0x10000u) { p += 2; code = 1; } else { p += 3; code = 2; } } \
+    else { STORE(p, v_); p += 4; code = 3; } }
+
+/* Sends the corner that was worked out in top + 1. */
+static void FAST put_new(u32 join) {
+    const corner_t *o = top, *v = o + 1; u8 *ctl = bp, *p = ctl; u32 f = oflags, two = 0, c;
+    top = (corner_t *)v; join <<= 6;
+    where[PLACE(v)] = (u8)nseen++;
+    p += f & TWO_CONTROL ? 2 : 1;
+    PAIR(c, v->x - o->x, v->y - o->y, v->x, v->y) join |= c << 4;
+    if (f & GS_V_COLOR && v->c != o->c) {
+        c = v->c; STORE(p, c);
+        if ((c ^ o->c) >> 24) { p += 4; two = 3; } else if (!((c ^ c >> 8) & 0xffff)) { p++; two = 1; } else { p += 3; two = 2; }
     }
-    if (f & GS_V_OOW) { LONG(c, *v, *old) join |= c << 2; *keep++ = *v++; old++; }
-    if (f & GS_V_OOZ) { LONG(c, *v, *old) two |= c << 2; *keep++ = *v++; old++; }
-    if (f & NEED_FOGW) { LONG(c, *v, *old) two |= c << 6; *keep++ = *v++; old++; }
+    if (f & GS_V_OOW) { LONG(c, v->w, o->w) join |= c << 2; }
+    if (f & GS_V_OOZ) { LONG(c, v->z, o->z) two |= c << 2; }
+    if (f & NEED_FOGW) { LONG(c, v->fw, o->fw) two |= c << 6; }
     if (f & GS_V_ST16) {
-        PAIR(c, *v, *old) join |= c; *keep++ = *v++; old++;
-        if (f & NEED_ST1) { PAIR(c, *v, *old) two |= c << 4; *keep = *v; }
+        PAIR(c, v->s - o->s, v->t - o->t, v->s, v->t) join |= c;
+        if (f & NEED_ST1) { PAIR(c, v->s1 - o->s1, v->t1 - o->t1, v->s1, v->t1) two |= c << 4; }
     } else if (f & GS_V_STF) {
-        c = f & NEED_ST1 ? 4 : 2;
-        do { store(p, *v); p += 4; *keep++ = *v++; } while (--c);
+        STORE(p, (u32)v->s); STORE(p + 4, (u32)v->t); p += 8;
+        if (f & NEED_ST1) { STORE(p, (u32)v->s1); STORE(p + 4, (u32)v->t1); p += 8; }
     }
     ctl[0] = (u8)join;
-    if (f & (GS_V_COLOR | GS_V_OOZ | NEED_ST1 | NEED_FOGW)) ctl[1] = (u8)two;
+    if (f & TWO_CONTROL) ctl[1] = (u8)two;
     bp = p;
-    return nseen++;
 }
-
-/* Is there room for a whole triangle in the open command? If not, starts another. */
-static void packed_room(int n, u32 flags) {
-    if (hdr && bp && oflags == flags && bp - (u8 *)hdr < 370 * 4 && nseen <= GS_K_MAX - 3) return;
-    prim_close();
-    hdr = cmd_begin(GS_PACKED, 0, 0) - 1; bp = (u8 *)(hdr + 1); oflags = flags; osize = n; nseen = 0; last0 = last1 = last2 = -1;
+/* Sends corner number k, or a new one. Returns its number. */
+static int FAST put(int k, u32 join) {
+    if (k < 0) { put_new(join); return nseen - 1; }
+    bp[0] = (u8)(join << 6 | 1); bp[1] = (u8)(nseen - k); bp += 2; return k;
 }
 #define SPOT(k) ((k) < 0 ? -9 : (k) == last0 ? 0 : (k) == last1 ? 1 : (k) == last2 ? 2 : -9)
 
-/* The triangle that vertex v, number k, makes with corners p and q of the last one. */
-static int join_vertex(int p, int q, const u32 *v, int k) {
-    if (p + q == 1) k = put_vertex(v, k, 1);
-    else if (p + q == 3) { k = put_vertex(v, k, 2); last0 = last1; last1 = last2; }
-    else { k = put_vertex(v, k, 3); last1 = last0; last0 = last2; }
+/* The triangle that corner k makes with corners p and q of the last one. */
+static int FAST join_corner(int pq, int k) {
+    if (pq == 1) k = put(k, 1);
+    else if (pq == 3) { k = put(k, 2); last0 = last1; last1 = last2; }
+    else { k = put(k, 3); last1 = last0; last0 = last2; }
     return last2 = k;
 }
 
-/* Three encoded vertices. Which way round they go does not matter to the Pi. */
-static void add_triangle(const u32 *a, const u32 *b, const u32 *c, int n, u32 flags) {
-    int i, j, k, p, q, r;
-    packed_room(n, flags);
-    i = find(a); j = find(b); k = find(c);
-    p = SPOT(i); q = SPOT(j); r = SPOT(k);
-    if (p + q > 0 && p != q) join_vertex(p, q, c, k);
-    else if (q + r > 0 && q != r) join_vertex(q, r, a, i);
-    else if (r + p > 0 && r != p) join_vertex(r, p, b, j);
-    else {
-        last0 = put_vertex(a, i, 0);
-        last1 = put_vertex(b, j < 0 ? find(b) : j, 0);
-        last2 = put_vertex(c, k < 0 ? find(c) : k, 0);
+/* Neighbouring triangles share corners. What came of a corner lately is found again by its own numbers, which saves working it out:
+ * its number in the open command, and on which sides it is outside the clip window. serial changes when that is no longer true. */
+#define MEMO 32
+typedef struct { u32 in[14]; u32 serial; u8 num, out, spare[2]; } memo_t;
+static memo_t memo[MEMO], *asked[8];                            /* asked: where to remember a corner's number. NULL: it came from there */
+static int outside;                                             /* the sides on which every corner so far is outside */
+
+/* A corner's number, -1: it is new and in *fresh++, -2: s or t does not fit. */
+static int FAST corner(const GrVertex *v, int nr) {
+    const u32 *in = (const u32 *)v; int k, out; corner_t *o; const corner_t *e;
+    memo_t *m = &memo[(in[0] >> 15 ^ in[1] >> 12 ^ in[1] >> 17) & (MEMO - 1)];
+    if (m->serial == serial && m->in[0] == in[0] && m->in[1] == in[1] && m->in[9] == in[9] && m->in[10] == in[10]
+        && !((m->in[8] ^ in[8]) | (m->in[3] ^ in[3]) | (m->in[4] ^ in[4]) | (m->in[5] ^ in[5]) | (m->in[6] ^ in[6]) | (m->in[7] ^ in[7]))
+        && (!wide || !((m->in[11] ^ in[11]) | (m->in[12] ^ in[12]) | (m->in[13] ^ in[13]) | (m->in[2] ^ in[14])))) {
+        outside &= m->out; asked[nr] = NULL; return m->num;
     }
-    stage_trim(packed_end());
+    o = fresh;
+    if (!work_out(o, v, oflags)) return -2;
+    m->serial = 0; asked[nr] = m;
+    m->in[0] = in[0]; m->in[1] = in[1]; m->in[3] = in[3]; m->in[4] = in[4]; m->in[5] = in[5]; m->in[6] = in[6]; m->in[7] = in[7]; m->in[8] = in[8]; m->in[9] = in[9]; m->in[10] = in[10];
+    if (wide) { m->in[11] = in[11]; m->in[12] = in[12]; m->in[13] = in[13]; m->in[2] = in[14]; }
+    out = 0;
+    if (o->x < cx0) out = 1;
+    if (o->x > cx1) out |= 2;
+    if (o->y < cy0) out |= 4;
+    if (o->y > cy1) out |= 8;
+    m->out = (u8)out; outside &= out;
+    k = where[PLACE(o)];
+    if (k < nseen) {
+        e = &seen[k + 1];
+        if (e->x == o->x && e->y == o->y && e->s == o->s && e->t == o->t && e->w == o->w && e->c == o->c && e->z == o->z && e->fw == o->fw && e->s1 == o->s1 && e->t1 == o->t1) return k;
+    }
+    fresh = o + 1;
+    return -1;
+}
+#define REMEMBER(nr, number) { memo_t *m_ = asked[nr]; if (m_) { m_->num = (u8)(number); m_->serial = serial; } }
+
+/* A convex shape of up to 8 corners, as a fan, with these flags. 0: s or t does not fit. */
+static int FAST shape(const GrVertex *const *v, int nv, u32 f) {
+    int k[8], i, p, q, r;
+    PACKED_ROOM(f)
+    fresh = top + 1; outside = 15;
+    for (i = 0; i < nv; i++) if ((k[i] = corner(v[i], i)) == -2) return 0;
+    if (outside) return 1;
+    drv.tris_out += (u32)nv - 2;
+    p = SPOT(k[0]); q = SPOT(k[1]); r = SPOT(k[2]);
+    if (p + q > 0 && p != q) k[2] = join_corner(p + q, k[2]);
+    else if (q + r > 0 && q != r) k[0] = join_corner(q + r, k[0]);
+    else if (r + p > 0 && r != p) k[1] = join_corner(r + p, k[1]);
+    else { last0 = k[0] = put(k[0], 0); last1 = k[1] = put(k[1], 0); last2 = k[2] = put(k[2], 0); }
+    REMEMBER(0, k[0]) REMEMBER(1, k[1]) REMEMBER(2, k[2])
+    for (i = 3; i < nv; i++) {
+        p = SPOT(k[0]); q = SPOT(k[i - 1]);
+        if (p + q > 0 && p != q) k[i] = join_corner(p + q, k[i]);
+        else { last0 = put(k[0], 0); last1 = put(k[i - 1], 0); last2 = k[i] = put(k[i], 0); }       /* two corners in one place */
+        REMEMBER(i, k[i])
+    }
+    return 1;
+}
+static void any_shape(const GrVertex *const *v, int nv) {
+    u32 f = drv.need & KEEP;
+    if (!shape(v, nv, f)) shape(v, nv, (f & ~GS_V_ST16) | GS_V_STF);
 }
 
-static void add_fan(const u32 *v, int nv, int n, u32 flags) {
-    const u32 *e = v + 2 * n; int first, before, p, q;
-    add_triangle(v, v + n, e, n, flags);
-    if (nv == 3) return;
-    first = find(v); before = find(e);
-    for (nv -= 3; nv; nv--) {
-        e += n;
-        packed_room(n, flags);
-        p = SPOT(first); q = SPOT(before);
-        if (p + q > 0 && p != q) before = join_vertex(p, q, e, find(e));
-        else { add_triangle(v, e - n, e, n, flags); first = find(v); before = find(e); }
-    }
-    stage_trim(packed_end());
-}
-
-static u32 enc[130 * MAX_VERT];
-#define KEEP (0xffu | NEED_ST1 | NEED_FOGW)
-
-/* Encodes nv vertices. Returns the flags used, or 0 if the whole shape is off the screen. */
+static u32 enc[2 * MAX_VERT];
+/* Encodes the ends of a line, or a point. Returns the flags used, or 0 if it is off the screen. */
 static u32 encode_all(const GrVertex *const *v, int nv, int *size, u32 f) {
     u32 *p = enc, lo = drv.s.reg[GS_R_CLIPMIN], hi = drv.s.reg[GS_R_CLIPMAX];
     int i, n = 0, x0 = 32767, y0 = 32767, x1 = -32768, y1 = -32768;
@@ -312,38 +411,46 @@ static u32 encode_all(const GrVertex *const *v, int nv, int *size, u32 f) {
     return f | 0x10000u;             /* never 0 */
 }
 
-static float area2(const GrVertex *a, const GrVertex *b, const GrVertex *c) {
-    return (b->x - a->x) * (c->y - a->y) - (b->y - a->y) * (c->x - a->x);
-}
-static int culled(float area) {
-    int mode = drv.s.reg[GS_R_MISC] & 3;
-    return mode == 1 ? area <= 0 : mode == 2 ? area >= 0 : area == 0;
-}
+#define AREA2(a, b, c) (((b)->x - (a)->x) * ((c)->y - (a)->y) - ((b)->y - (a)->y) * ((c)->x - (a)->x))
+/* Culled by the bits of the area: 0 and -0, or the sign. */
+#define CULLED(area) (cull == 1 ? (int)(area).u <= 0 : cull == 2 ? (int)(area).u >= 0 || (area).u == 0x80000000u : !((area).u << 1))
 
+/* Same as shape(), for the most frequent one. */
 static void triangle(const GrVertex *a, const GrVertex *b, const GrVertex *c) {
-    const GrVertex *v[3]; u32 f; int n;
+    int i, j, k, p, q, cull = (int)(drv.s.reg[GS_R_MISC] & 3); u32 f; bits_t area;
     drv.tris_in++;
-    if (!drv.open || culled(area2(a, b, c))) return;
-    state_flush();
-    v[0] = a; v[1] = b; v[2] = c;
-    if (!(f = encode_all(v, 3, &n, drv.need))) return;
+    area.f = AREA2(a, b, c);
+    if (CULLED(area) || !drv.open) return;
+    if (drv.dirty) state_flush();
+    f = drv.need & KEEP;
+    PACKED_ROOM(f)
+    fresh = top + 1; outside = 15;
+    if ((i = corner(a, 0)) == -2 || (j = corner(b, 1)) == -2 || (k = corner(c, 2)) == -2) {
+        const GrVertex *v[3]; v[0] = a; v[1] = b; v[2] = c; shape(v, 3, (f & ~GS_V_ST16) | GS_V_STF); return;
+    }
+    if (outside) return;
     drv.tris_out++;
-    add_triangle(enc, enc + n, enc + 2 * n, n, f & KEEP);
+    p = SPOT(i); q = SPOT(j);
+    if (p + q > 0 && p != q) { k = join_corner(p + q, k); REMEMBER(2, k) return; }
+    f = (u32)SPOT(k);
+    if (q + (int)f > 0 && q != (int)f) i = join_corner(q + (int)f, i);
+    else if ((int)f + p > 0 && (int)f != p) j = join_corner((int)f + p, j);
+    else { last0 = i = put(i, 0); last1 = j = put(j, 0); last2 = k = put(k, 0); }
+    REMEMBER(0, i) REMEMBER(1, j) REMEMBER(2, k)
 }
 
 /* Convex polygons, as a fan. */
 static void polygon(const GrVertex *const *v, int nv) {
-    float area = 0; u32 f; int i, n;
+    bits_t area; int i, cull = (int)(drv.s.reg[GS_R_MISC] & 3); const GrVertex *part[8];
     if (nv < 3) return;
     if (nv == 3) { triangle(v[0], v[1], v[2]); return; }
     drv.tris_in += (u32)nv - 2;
     if (!drv.open) return;
-    for (i = 1; i + 1 < nv; i++) area += area2(v[0], v[i], v[i + 1]);
-    if (culled(area)) return;
-    state_flush();
-    if (!(f = encode_all(v, nv, &n, drv.need))) return;
-    drv.tris_out += (u32)nv - 2;
-    add_fan(enc, nv, n, f & KEEP);
+    for (area.f = 0, i = 1; i + 1 < nv; i++) area.f += AREA2(v[0], v[i], v[i + 1]);
+    if (CULLED(area)) return;
+    if (drv.dirty) state_flush();
+    if (nv <= 8) { any_shape(v, nv); return; }
+    for (part[0] = v[0], i = 1; i + 1 < nv; i += 6) { int n; for (n = 1; n < 8 && i + n - 1 < nv; n++) part[n] = v[i + n - 1]; any_shape(part, n); }
 }
 
 static const GrVertex *plist[128];
@@ -418,8 +525,8 @@ void GAPI grTexCombine(int tmu, int fn, int fac, int afn, int afac, FxBool inv, 
     if (tmu == 0 || (tmu == 1 && settings.tmus > 1)) set_reg(tmu ? GS_R_TEXCOMBINE1 : GS_R_TEXCOMBINE, (u32)(fn & 0xff) | (u32)(fac & 15) << 8 | (u32)!!inv << 12 | (u32)(afn & 0xff) << 16 | (u32)(afac & 15) << 24 | (u32)!!ainv << 28);
 }
 void GAPI grConstantColorValue(u32 c) { set_reg(GS_R_CONSTCOLOR, to_argb(c)); }
-void GAPI grConstantColorValue4(float a, float r, float g, float b) { (void)a; drv.s.delta0[0] = r; drv.s.delta0[1] = g; drv.s.delta0[2] = b; }
-void GAPI _grColorCombineDelta0Mode(FxBool on) { drv.s.delta0_on = on; }
+void GAPI grConstantColorValue4(float a, float r, float g, float b) { (void)a; drv.s.delta0[0] = r; drv.s.delta0[1] = g; drv.s.delta0[2] = b; serial++; }
+void GAPI _grColorCombineDelta0Mode(FxBool on) { drv.s.delta0_on = on; serial++; }
 void GAPI grAlphaControlsITRGBLighting(FxBool on) { (void)on; }         /* not supported by the renderer */
 void GAPI grAlphaBlendFunction(int rs, int rd, int as, int ad) { set_reg(GS_R_BLEND, (u32)(rs & 15) | (u32)(rd & 15) << 4 | (u32)(as & 15) << 8 | (u32)(ad & 15) << 12); }
 void GAPI grAlphaTestFunction(int fn) { field(GS_R_ALPHATEST, 0, 7, (u32)fn); }
@@ -491,6 +598,6 @@ void GAPI guColorCombineFunction(int fn) {
         { FN_SCALE_ADD, FAC_LOCAL_A, ITERATED, OTHER_TEXTURE, 0, 0 }, { FN_SCALE_ADD_A, FAC_LOCAL, ITERATED, OTHER_TEXTURE, 0, 0 },
         { FN_ZERO, 0, CONSTANT, OTHER_CONSTANT, 1, 0 } };
     if (fn < 0 || fn > 16) return;
-    drv.s.delta0_on = t[fn][5];
+    drv.s.delta0_on = t[fn][5]; serial++;
     grColorCombine(t[fn][0], t[fn][1], t[fn][2], t[fn][3], t[fn][4]);
 }

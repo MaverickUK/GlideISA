@@ -330,6 +330,14 @@ static HRESULT copy(surf_t *d, const RECT *dr, surf_t *s, const RECT *sr, int ke
         int Y = dr->top + y; const u8 *p; u8 *q;
         if (Y < 0 || Y >= d->h) continue;
         p = s->bits + (sr->top + (sh == dh ? y : y * sh / dh)) * s->pitch; q = d->bits + Y * d->pitch;
+        if (sw == dw && (lock ? s->bpp == 16 && s->pf.dwGBitMask == 0x7e0 : same) && (!keyed || (s->bpp == 16))) {      /* most copies: a row at once, or a tight loop */
+            int x0 = dr->left < 0 ? -dr->left : 0, n = (dr->right > d->w ? d->w - dr->left : dw) - x0; u8 *o = lock ? lock + Y * i.strideInBytes : q;
+            if (n <= 0) continue;
+            p += (sr->left + x0) * B; o += (dr->left + x0) * B;
+            if (!keyed) memmove(o, p, n * B);
+            else { const u16 *f = (const u16 *)p, *e = f + n; u16 *g = (u16 *)o; u32 key = s->key & 0xffff, c; for (; f < e; f++, g++) { c = *f; if (c != key) *g = (u16)c; } }
+            continue;
+        }
         if (lock || !same) row565(t, s, p + sr->left * s->bpp / 8, sw > 2048 ? 2048 : sw);
         for (x = 0; x < dw; x++) {
             int X = dr->left + x, a = sw == dw ? x : x * sw / dw, k; DWORD v;

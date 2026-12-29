@@ -187,6 +187,6 @@ for y in range(33): assert struct.unpack('<101H', ovl.u.mem_read(0x40000 + 256 *
 assert ovl.lock(0, 1, 0, 0, 0) and struct.unpack('<2H', ovl.u.mem_read(ovl.lfb[1] + 2048 * 479 + 1276, 4))[1] == (8 + 101 * 33 + 1 + 640 * 480) * 7 & 0xffff
 ovl('grLfbUnlock', 0, 1); ovl('grSstWinClose'); ovl.version = 2; n += 1
 assert ovl.clock, 'the clock was read'
-log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.14\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
+log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.15\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
 print('ovl: ok, %d scenes, %.1f MB sent, %d dwords rounded differently, %d exports, settings and log work' % (n, len(ovl.stream) / 1e6, rounded, len(ovl.proc)))
 if len(sys.argv) > 3: open(sys.argv[3], 'wb').write(ovl.stream)

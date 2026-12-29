@@ -160,16 +160,16 @@ void GAPI grTexDownloadTablePartial(int tmu, u32 type, void *data, int first, in
     if (no_unit(tmu) || first < 0) return;
     if (type == TAB_PALETTE) {
         const u32 *s = (const u32 *)data;
-        for (i = first; i <= last && i < 256; i++) { u32 v = s[i] & 0xffffff; if (pal[tmu][i] != v) { pal[tmu][i] = v; pal_dirty[tmu] = 1; } }
+        for (i = first; i <= last && i < 256; i++) { u32 v = s[i] & 0xffffff; if (pal[tmu][i] != v) { pal[tmu][i] = v; pal_dirty[tmu] = 1; drv.dirty |= DIRTY_TABLES; } }
     } else if (type <= TAB_NCC1) {
         const u32 *s = ((const GuNccTable *)data)->packed;
         for (i = first; i <= last && i < 12; i++) ncc[tmu][type][i] = s[i];
-        ncc_dirty[tmu] = 1;
+        ncc_dirty[tmu] = 1; drv.dirty |= DIRTY_TABLES;
     }
 }
 void GAPI grTexDownloadTable(int tmu, u32 type, void *data) { grTexDownloadTablePartial(tmu, type, data, 0, type == TAB_PALETTE ? 255 : 11); }
-void GAPI grTexNCCTable(int tmu, u32 table) { if (!no_unit(tmu)) { drv.s.ncc_sel[tmu] = (int)(table & 1); ncc_dirty[tmu] = 1; } }
-void tex_set_ncc(int tmu, const u32 *packed) { int i; for (i = 0; i < 12; i++) ncc[tmu][0][i] = packed[i]; drv.s.ncc_sel[tmu] = 0; ncc_dirty[tmu] = 1; }
+void GAPI grTexNCCTable(int tmu, u32 table) { if (!no_unit(tmu)) { drv.s.ncc_sel[tmu] = (int)(table & 1); ncc_dirty[tmu] = 1; drv.dirty |= DIRTY_TABLES; } }
+void tex_set_ncc(int tmu, const u32 *packed) { int i; for (i = 0; i < 12; i++) ncc[tmu][0][i] = packed[i]; drv.s.ncc_sel[tmu] = 0; ncc_dirty[tmu] = 1; drv.dirty |= DIRTY_TABLES; }
 
 static void mode_bits(int tmu, int shift, u32 mask, u32 v) { int r = REG(tmu, GS_R_TEXMODE); if (!no_unit(tmu)) set_reg(r, (drv.s.reg[r] & ~(mask << shift)) | (v & mask) << shift); }
 /* Multibase: the 256, 128, 64 and 32-and-smaller levels each have their own address. The Pi wants the levels in one piece, and they
@@ -192,7 +192,7 @@ void GAPI grTexSource(int tmu, u32 start, u32 even_odd, GrTexInfo *i) {
     src[tmu].start = start; if (!i->largeLod) src[tmu].multi[0] = start;
     src[tmu].format = (u32)(i->format & 15) | (u32)i->smallLod << 8 | (u32)i->largeLod << 12 | (u32)i->aspectRatio << 16;
     use_source(tmu);
-    ncc_dirty[tmu] = 1;
+    ncc_dirty[tmu] = 1; drv.dirty |= DIRTY_TABLES;
 }
 void GAPI grTexFilterMode(int tmu, int min, int mag) { mode_bits(tmu, 0, 3, (u32)!!min | (u32)!!mag << 1); }
 void GAPI grTexClampMode(int tmu, int s, int t) { mode_bits(tmu, 2, 3, (u32)!!s | (u32)!!t << 1); }

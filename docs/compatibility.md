@@ -1,7 +1,7 @@
 # What has been run
 
 Everything here ran with the real driver files, on DOS (DOSBox 0.74-3) or on Windows (Wine 9 set to act as Windows 98), with a **virtual card**.
-Nothing has run on real hardware yet. 29 December 2026, driver 0.14, renderer 0.11, firmware 0.3. Programs in this table not named under 0.11 to 0.14 below were last looked at with an earlier driver.
+Nothing has run on real hardware yet. 29 December 2026, driver 0.15, renderer 0.11, firmware 0.3. Programs in this table not named under 0.11 to 0.15 below were last looked at with an earlier driver.
 
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|
@@ -85,6 +85,7 @@ The test let each thread finish first. Whether real Windows 95 minds is not know
 - 0.12: Half-Life's textures each have a palette, and it switches between fifty of them up to 65 times a frame. Every switch sent 1 KB, a third of all its data. The Pi now keeps 128 palettes and the driver only names them.
   The Pi also made each texture again whenever a palette changed; now it knows a palette that comes back.
 - 0.12: with our `opengl32.dll` Half-Life was a third too dark. It sets a grey drawing colour that 3dfx's MiniGL leaves out when it combines two textures. Ours now does the same, and says "3Dfx" in its vendor name, where Half-Life looks for it.
+- 0.15: the triangle code was rewritten for speed. Quake (DOS), Quake II, Carmageddon 2 (both versions), Incoming, Tomb Raider II and Shadows of the Empire were run again and look the same; some 18,000 random triangles are exactly the same as from 0.14.
 - 0.13: `grGlideGetVersion` gave "Glide Version 2.43 (...)". The original gives only the number. Heretic II could not read ours and fell back to software. Windows now says 2.56, as every function of that generation is there; DOS still says 2.43.
   POD, Carmageddon 2, Half-Life and Quake II were started again with it.
 

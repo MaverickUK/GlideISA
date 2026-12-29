@@ -8,7 +8,7 @@
 #define GLIDE_CALLS(X) \
  X(void, grGlideInit, (void)) X(void, grGlideShutdown, (void)) X(FxBool, grSstQueryHardware, (GrHwConfiguration *)) X(void, grSstSelect, (int)) \
  X(FxBool, grSstWinOpen, (u32, u32, u32, int, int, int, int)) X(void, grBufferClear, (u32, u8, u16)) X(void, grBufferSwap, (int)) \
- X(void, grDrawTriangle, (const GrVertex *, const GrVertex *, const GrVertex *)) X(void, grDrawPolygonVertexList, (int, const GrVertex *)) \
+ X(void, grDrawTriangle, (const GrVertex *, const GrVertex *, const GrVertex *)) X(void, grDrawPolygonVertexList, (int, const GrVertex *)) X(void, grDrawPolygon, (int, const int *, const GrVertex *)) \
  X(void, grColorCombine, (int, int, int, int, FxBool)) X(void, grAlphaCombine, (int, int, int, int, FxBool)) X(void, grConstantColorValue, (u32)) \
  X(void, grAlphaBlendFunction, (int, int, int, int)) X(void, grAlphaTestFunction, (int)) X(void, grAlphaTestReferenceValue, (u8)) \
  X(void, grDepthBufferMode, (int)) X(void, grDepthBufferFunction, (int)) X(void, grDepthMask, (FxBool)) X(void, grColorMask, (FxBool, FxBool)) X(void, grCullMode, (int)) \

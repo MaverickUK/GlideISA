@@ -115,7 +115,11 @@ static u32 *find_piece(int x, int y, int w, int h, int keyed, u32 dwords, u32 *a
     *known = 0; *at = piece[spare].at;
     return kept + *at;
 }
-static int equal(const u32 *a, const u32 *b, int n) { while (n--) if (*a++ != *b++) return 0; return 1; }
+static int equal(const u32 *a, const u32 *b, int n) {         /* a whole screen a frame goes through here */
+    for (; n >= 8; n -= 8, a += 8, b += 8) if ((a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2]) | (a[3] ^ b[3]) | (a[4] ^ b[4]) | (a[5] ^ b[5]) | (a[6] ^ b[6]) | (a[7] ^ b[7])) return 0;
+    while (n--) if (*a++ != *b++) return 0;
+    return 1;
+}
 
 static void send_rect(int buffer, int x, int y, int w, int h, const u8 *src, int stride, int mode, int pipeline, int keyed) {
     static u32 row[MAX_W / 2 + 1];

@@ -20,7 +20,7 @@ G4(iexec, 0x4417C145, 0x33AD, 0x11CF, 0x81, 0x6F, 0, 0, 0xC0, 0x20, 0x15, 0x6E);
 HRESULT __stdcall d_qi(void *me, const GUID *g, void **o); ULONG __stdcall d_add_(void *me); ULONG __stdcall d_rel_(void *me);
 extern void *tex2_vt[], *dev1_vt[], *dev2_vt[], *view_vt[], *mat1_vt[], *mat2_vt[], *light_vt[], *exec_vt[];
 
-typedef struct { float x, y, z, w, u, v; DWORD c, s; int tl; } vtx_t;           /* tl: x y are pixels, z is depth, w is 1/w */
+typedef struct { float x, y, z, w, u, v; DWORD c, s; int tl; DWORD spare[7]; } vtx_t;      /* 64 bytes: finding one takes no multiplication */           /* tl: x y are pixels, z is depth, w is 1/w */
 typedef struct light { face_t f; int refs; D3DLIGHT2 l; struct light *next; } light_t;
 typedef struct { face_t f1, f2; int refs, handle; D3DMATERIAL m; } mat_t;
 typedef struct view { face_t f1, f2; int refs; D3DVIEWPORT2 v; D3DVIEWPORT v1; int bg; light_t *lights; struct view *next; } view_t;
@@ -158,7 +158,7 @@ static void apply(void) {
     } else if (key) { grAlphaTestReferenceValue(m == 1 ? 127 : 0); grAlphaTestFunction(4); } else grAlphaTestFunction(CMP_ALWAYS);
     if (r[D3DRENDERSTATE_ZENABLE] && D->target && D->target->z) { DWORD z = r[D3DRENDERSTATE_ZFUNC]; grDepthBufferMode(DEPTH_Z); grDepthBufferFunction(z >= 1 && z <= 8 ? z - 1 : 3); grDepthMask(r[D3DRENDERSTATE_ZWRITEENABLE] != 0); }
     else { grDepthBufferMode(DEPTH_OFF); grDepthMask(0); }
-    grColorMask(1, 0); grCullMode(0);
+    grColorMask(1, 0); grCullMode(r[D3DRENDERSTATE_CULLMODE] == D3DCULL_CW ? 2 : r[D3DRENDERSTATE_CULLMODE] == D3DCULL_CCW ? 1 : 0);
     if (use_fog) { grFogMode(1); grFogColorValue(r[D3DRENDERSTATE_FOGCOLOR] & 0xffffff); } else grFogMode(0);
     if (D->cur) { D3DVIEWPORT2 *v = &D->cur->v; grClipWindow(v->dwX, v->dwY, v->dwX + v->dwWidth, v->dwY + v->dwHeight); }
     grRenderBuffer(card.front == D->target ? BUF_FRONT : BUF_BACK);
@@ -271,6 +271,57 @@ static void point(vtx_t a) { GrVertex g; int k; if (!a.tl) { for (k = 0; k < 6; 
 static int not_ready(void) { dlog("3D into a picture that is not on the card: %p %dx%d", D->target, D->target ? D->target->w : 0, D->target ? D->target->h : 0); return 0; }
 static int ready(void) { if (!card.open || !D->target || !on_card(D->target)) return not_ready(); settle(); apply(); D->target->gpu = 1; return 1; }
 
+/* ------------------------------------------------------------------ triangles, the quick way */
+/* Triangles share corners, so each corner is made ready for Glide once a call, when it is first used. The low byte of tag says on which
+ * sides of the view it lies (as side() counts them), or that it is far off the screen: then the triangle takes the long way, tri(). The rest
+ * is the call it was made ready for. Bits are looked at in place of floating-point compares, which are slow on a Pentium. */
+typedef struct { GrVertex g; u32 tag; } ready_t;
+#define FAR_OFF 0x40u
+typedef union { float f; u32 u; int i; } bits_t;
+static ready_t *rdy; static int rdy_n; static u32 call_nr; static u32 far_x, far_y; static bits_t level[256];      /* 0 to 255 as floats */
+
+static int quick_start(int nv) {
+    bits_t b; int i;
+    if (nv > rdy_n) { free(rdy); rdy = malloc(nv * sizeof *rdy); rdy_n = rdy ? nv : 0; if (!rdy) return 0; for (i = 0; i < nv; i++) rdy[i].tag = 0; }
+    if (!level[255].u) for (i = 0; i < 256; i++) level[i].f = (float)i;
+    if ((++call_nr & 0xffffff) == 0) { call_nr = 1; for (i = 0; i < rdy_n; i++) rdy[i].tag = 0; }
+    b.f = (float)card.w + 500.0f; far_x = b.u; b.f = (float)card.h + 500.0f; far_y = b.u;
+    return 1;
+}
+static void make_ready(ready_t *o, const vtx_t *v) {
+    bits_t x, y, z, w, b; u32 code = 0; float k; DWORD c = v->c; GrVertex *g = &o->g;
+    x.f = v->x; y.f = v->y; z.f = v->z; w.f = v->w;
+    if (!v->tl) {
+        const D3DVIEWPORT2 *p = &D->cur->v; float n;
+        code = z.u >> 31;
+        b.f = w.f - z.f; code |= b.u >> 31 << 1; b.f = x.f + w.f; code |= b.u >> 31 << 2; b.f = w.f - x.f; code |= b.u >> 31 << 3;
+        b.f = y.f + w.f; code |= b.u >> 31 << 4; b.f = w.f - y.f; code |= b.u >> 31 << 5;
+        if (code || !(w.u << 1)) { o->tag = call_nr << 8 | (code ? code : FAR_OFF); return; }
+        n = 1.0f / w.f; w.f = n;
+        x.f = (float)p->dwX + (x.f * n + 1.0f) * 0.5f * (float)p->dwWidth; y.f = (float)p->dwY + (1.0f - y.f * n) * 0.5f * (float)p->dwHeight; z.f = p->dvMinZ + z.f * n * (p->dvMaxZ - p->dvMinZ);
+    }
+    if (w.i <= 0) w.f = 1.0f;
+    x.f += 0.5f; y.f += 0.5f; g->x = x.f; g->y = y.f;                 /* the middle of a pixel, see put() */
+    if ((x.u & 0x7fffffff) > far_x || (y.u & 0x7fffffff) > far_y) code = FAR_OFF;
+    if (z.i < 0) z.u = 0; else if (z.i > 0x3f800000) z.u = 0x3f800000;
+    g->ooz = z.f * 65535.0f; g->oow = w.f; g->tmuvtx[0].oow = w.f;
+    ((bits_t *)&g->b)->u = level[c & 255].u; c >>= 8; ((bits_t *)&g->g)->u = level[c & 255].u; c >>= 8; ((bits_t *)&g->r)->u = level[c & 255].u; c >>= 8;
+    if (use_fog) g->a = D->rs[D3DRENDERSTATE_FOGTABLEMODE] ? 255.0f - 255.0f * fog_of(z.f) : level[255 - (v->s >> 24)].f; else ((bits_t *)&g->a)->u = level[c].u;
+    if (use_tex & 1) { k = ss * w.f; g->tmuvtx[0].sow = v->u * k; k = ts * w.f; g->tmuvtx[0].tow = v->v * k; } else g->tmuvtx[0].sow = g->tmuvtx[0].tow = 0;
+    o->tag = call_nr << 8 | code;
+}
+static void quick_tri(const vtx_t *b, int i, int j, int k) {
+    ready_t *A = rdy + i, *B = rdy + j, *C = rdy + k; u32 any;
+    if (A->tag >> 8 != call_nr) make_ready(A, b + i);
+    if (B->tag >> 8 != call_nr) make_ready(B, b + j);
+    if (C->tag >> 8 != call_nr) make_ready(C, b + k);
+    any = (A->tag | B->tag | C->tag) & 255;
+    if (any) { if (A->tag & B->tag & C->tag & 63) return; tri(b + i, b + j, b + k); return; }
+    if (D->rs[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT && (b[i].c != b[j].c || b[i].c != b[k].c)) { tri(b + i, b + j, b + k); return; }
+    if (use_fog && need_alpha) alpha_from(1, (int)(b[i].c >> 24)); else alpha_from(0, 0);
+    grDrawTriangle(&A->g, &B->g, &C->g);
+}
+
 /* ------------------------------------------------------------------ transform and lighting */
 static void mul(D3DMATRIX *o, const D3DMATRIX *a, const D3DMATRIX *b) { D3DMATRIX r; const float *p = (const float *)a, *q = (const float *)b; float *t = (float *)&r; int i, j; for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) t[i * 4 + j] = p[i * 4] * q[j] + p[i * 4 + 1] * q[4 + j] + p[i * 4 + 2] * q[8 + j] + p[i * 4 + 3] * q[12 + j]; *o = r; }
 static void ident(D3DMATRIX *m) { memset(m, 0, sizeof *m); m->_11 = m->_22 = m->_33 = m->_44 = 1; }
@@ -318,19 +369,22 @@ static vtx_t *room(int n) { if (n > buf_n) { buf = realloc(buf, n * sizeof *buf)
 static void draw(int prim, int kind, const u8 *v, int nv, const WORD *ix, int n) {
     vtx_t *b; int i;
 #define V(i) (b + (ix ? ix[i] : (i)))
+#define N(i) (ix ? ix[i] : (i))
     if (nv <= 0 || nv > 65536 || !ready()) return;
     if (kind != D3DVT_TLVERTEX) { if (!D->cur) return; setup_transform(); }
     b = room(nv); for (i = 0; i < nv; i++) take(b + i, v + i * 32, kind);
     if (!ix) n = nv; else for (i = 0; i < n; i++) if (ix[i] >= nv) return;
+    if (!quick_start(nv)) return;
     switch (prim) {
     case D3DPT_POINTLIST: for (i = 0; i < n; i++) point(*V(i)); break;
     case D3DPT_LINELIST: for (i = 0; i + 1 < n; i += 2) line(*V(i), *V(i + 1)); break;
     case D3DPT_LINESTRIP: for (i = 0; i + 1 < n; i++) line(*V(i), *V(i + 1)); break;
-    case D3DPT_TRIANGLELIST: for (i = 0; i + 2 < n; i += 3) tri(V(i), V(i + 1), V(i + 2)); break;
-    case D3DPT_TRIANGLESTRIP: for (i = 0; i + 2 < n; i++) if (i & 1) tri(V(i), V(i + 2), V(i + 1)); else tri(V(i), V(i + 1), V(i + 2)); break;
-    case D3DPT_TRIANGLEFAN: for (i = 1; i + 1 < n; i++) tri(V(0), V(i), V(i + 1)); break;
+    case D3DPT_TRIANGLELIST: for (i = 0; i + 2 < n; i += 3) quick_tri(b, N(i), N(i + 1), N(i + 2)); break;
+    case D3DPT_TRIANGLESTRIP: for (i = 0; i + 2 < n; i++) if (i & 1) quick_tri(b, N(i), N(i + 2), N(i + 1)); else quick_tri(b, N(i), N(i + 1), N(i + 2)); break;
+    case D3DPT_TRIANGLEFAN: for (i = 1; i + 1 < n; i++) quick_tri(b, N(0), N(i), N(i + 1)); break;
     }
 #undef V
+#undef N
 }
 
 /* ------------------------------------------------------------------ small objects */
@@ -480,7 +534,7 @@ M(HRESULT) x_exec(void *me, void *eb, void *vp, DWORD flags) {
                 if (kind != D3DVT_TLVERTEX) setup_transform();
                 for (k = 0; k < (int)q->dwCount; k++) take(b + q->wDest + k, src + (q->wStart + k) * 32, kind);
             } break;
-        case D3DOP_TRIANGLE: live = ready(); for (i = 0; live && i < n; i++) { WORD *q = (WORD *)(p + i * sz); if (q[0] < nv && q[1] < nv && q[2] < nv) tri(b + q[0], b + q[1], b + q[2]); } break;
+        case D3DOP_TRIANGLE: live = ready() && quick_start(nv); for (i = 0; live && i < n; i++) { WORD *q = (WORD *)(p + i * sz); if (q[0] < nv && q[1] < nv && q[2] < nv) quick_tri(b, q[0], q[1], q[2]); } break;
         case D3DOP_LINE: live = ready(); for (i = 0; live && i < n; i++) { WORD *q = (WORD *)(p + i * sz); if (q[0] < nv && q[1] < nv) line(b[q[0]], b[q[1]]); } break;
         case D3DOP_POINT: live = ready(); for (i = 0; live && i < n; i++) { WORD *q = (WORD *)(p + i * sz); int k; for (k = 0; k < q[0] && q[1] + k < nv; k++) point(b[q[1] + k]); } break;
         case D3DOP_BRANCHFORWARD: for (i = 0; i < n; i++) { DWORD *q = (DWORD *)(p + i * sz); if ((((e->e.dsStatus.dwStatus & q[0]) == q[1]) != 0) != (q[2] != 0)) { if (!q[3]) return D3D_OK; p = p - 4 + q[3]; goto next; } } break;

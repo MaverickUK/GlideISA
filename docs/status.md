@@ -8,9 +8,9 @@ Last updated 29 December 2026.
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | Firmware | 0.3 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways | Real bus timing |
 | Pi renderer | 0.11 | 17,972 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
-| DOS driver | 0.14 | 258,812 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
-| Windows driver | 0.14 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
-| Direct3D (`ddraw.dll`) | 0.3 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
+| DOS driver | 0.15 | 258,812 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Windows driver | 0.15 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
+| Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
 
 ## Open questions, most important first
 1. **Can the Pi read its pins fast enough?** `./glide_pi --link-speed` on a bare Pi Zero 2 W answers it. ISA needs up to 4 MB/s.
@@ -73,9 +73,7 @@ Busiest tenth of a walk through each LibreQuake level, KB a frame:
 | 0.3 | 50 | 78 | 48 | 54 | 60 | 93 | 82 | 79 |
 | 0.4 | 29 | 36 | 26 | 34 | 33 | 55 | 43 | 43 |
 
-**These are limits of the bus, not frame rates** ([what the processor has to do](#what-it-costs-the-processor)). The processor may well be slower. Packing also costs it something: about 270 more instructions
-a triangle, against some 560 cycles of bus time saved on a Pentium 100 and twice that at 200 MHz. On a 486 it may gain nothing.
-LibreQuake's levels are not id's, so these are a guide only.
+**These are limits of the bus, not frame rates** ([what the processor has to do](#what-it-costs-the-processor)). The processor may well be slower. LibreQuake's levels are not id's, so these are a guide only.
 
 Two changes did it:
 - **A second texture unit.** A wall and its light map go in one pass. This alone saved 9 to 13% in the demos.
@@ -83,19 +81,40 @@ Two changes did it:
   six older Quake recordings again and unpacking them with a separate decoder: all 10.9 million triangles came back exactly the same.
 
 ## What it costs the processor
-A Pentium waits while it writes to an ISA port, so bus time is processor time too. The driver's own work comes on top: 1,170 to 1,510 instructions a
-triangle, counted on the real `GLIDE2X.OVL` (`driver/dos/tests/count.py`). Estimates for a 200 MHz Pentium, at 3 MB/s and 1.3 cycles an instruction:
+A Pentium waits while it writes to an ISA port, so bus time is processor time too. The driver's own work comes on top. Driver 0.15 was written to keep that small:
+corners that triangles share are worked out once, and slow instructions (float compares, float to integer, multiplications) are avoided.
 
-| A frame of | Triangles | KB | Driver | Waiting for the bus | Together |
+Clocks for each triangle, counted on the real files in an emulator with a simple model of a Pentium (`tools/speed`, `driver/dos/tests/count.py`):
+
+| | 0.14 | 0.15 |
+|---|---|---|
+| Glide, triangles that share corners | 1,231 | 571 |
+| Glide, loose triangles | 1,569 | 1,088 |
+| Direct3D, sharing corners, with `ddraw.dll` | 2,328 | 823 |
+| Direct3D, sharing corners, moved into place by `ddraw.dll` | 3,351 | 993 |
+| Direct3D, loose triangles, half of them facing away | 1,539 | 1,159 |
+| OpenGL walls, one texture, with `opengl32.dll` | 1,665 | 1,100 |
+| OpenGL models, with `opengl32.dll` | 2,778 | 1,198 |
+
+Whole games, in DOSBox at a fixed number of instructions a second, without waiting for the bus:
+
+| Our DOS Quake, `timedemo` | 0.14 | 0.15 |
+|---|---|---|
+| Demo 2 | 20.3 fps | 31.1 fps |
+| Demo 3 | 36.3 fps | 54.7 fps |
+
+Estimates for a 200 MHz Pentium at 3 MB/s, taking 1,000 clocks a triangle, `ddraw.dll` included. The game's own work is not in there:
+
+| A frame of | Triangles | KB | Our code | Waiting for the bus | Together |
 |---|---|---|---|---|---|
-| Shadows of the Empire | 444 | 8 | 4 ms | 3 ms | 7 ms |
-| Motocross Madness | 1,218 | 35 | 10 ms | 11 ms | 21 ms |
-| Incoming | 1,444 | 29 | 12 ms | 10 ms | 22 ms |
+| Shadows of the Empire | 444 | 8 | 2 ms | 3 ms | 5 ms |
+| Motocross Madness | 1,218 | 35 | 6 ms | 11 ms | 17 ms |
+| Incoming | 1,444 | 29 | 7 ms | 10 ms | 17 ms |
 
-The game's own work, and that of `ddraw.dll` or `opengl32.dll`, is not in there. Neither the bus speed nor the cycles have been measured on a real PC.
+The model assumes that everything is in the cache, so a real PC will be slower. Neither it nor the bus speed has been checked on one.
 
-- Packing takes about 270 of those instructions, some 2 microseconds. It saves 15 to 50 bytes a triangle, 5 to 17 microseconds of waiting.
-- Finding out that a 640x480 picture has not changed takes about 5 instructions a pixel, some 10 to 20 ms. Sending it takes 200 ms.
+- Packing saves 15 to 50 bytes a triangle, 5 to 17 microseconds of waiting, for one or two microseconds of work.
+- Finding out that a 640x480 picture has not changed takes 3 ms, and longer for reading it from memory. Sending it takes 200 ms.
 
 ## Three more commercial demos
 Extreme Assault (DOS), Outlaws and Turok (Windows) run with the virtual card. [Details](games.md), and [what they showed up](compatibility.md).

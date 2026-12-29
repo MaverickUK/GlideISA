@@ -1,4 +1,4 @@
-# DOS Glide driver 0.14
+# DOS Glide driver 0.15
 
 `GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.11 or later; to read the picture back, firmware 0.3.
 **Not yet run with a real card.** The Grand Theft Auto 3dfx demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
@@ -39,6 +39,7 @@ Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) fo
 
 `tests/dosbox/run_demo.sh` runs a real 3dfx program under DOS/4GW, in DOSBox with a [virtual card](../../tools/dosbox/README.md).
 
+New in 0.15: takes 20 to 55% less processor time for each triangle ([figures](../../docs/status.md#what-it-costs-the-processor)). The picture is the same.
 New in 0.14: copies between the two pictures inside the Pi, for `ddraw.dll`.
 New in 0.13: `grGlideGetVersion` gives only the number, as the original does (Heretic II).
 New in 0.12: palettes the Pi already has are only named (Half-Life).
