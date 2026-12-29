@@ -4,19 +4,19 @@ A home-made 3dfx-style 3D card for retro PCs with ISA slots. An RP2354B catches 
 and a Raspberry Pi Zero 2 W on the card draws it and sends it out over its own HDMI.
 Glide games see our driver in place of 3dfx's. Many OpenGL and Direct3D games of the time work too, through DLLs that turn their calls into Glide.
 
-![The rev B card: a green ISA board with a Raspberry Pi Zero 2 W along the top edge and two blue VGA sockets at the right](docs/card-rev-b.png)
+![The rev B card: a black ISA board with a faceted yellow cover over the Raspberry Pi Zero 2 W along the top edge, and two blue VGA sockets at the right](docs/card-rev-b.jpg)
 
-*A 3D render of [rev B](https://github.com/MaverickUK/GlideISA/tree/rev-b/hardware/rev-b), which adds VGA in and out. It is designed, not built. The boards on order are [rev A](hardware/images/GlideISA_board.png), with the picture on the Pi's own HDMI.*
+*A 3D render of [rev B](https://github.com/MaverickUK/GlideISA/tree/rev-b/hardware/rev-b), which adds VGA in and out, in black with a clip-on 3D-printed cover over the Pi. The board and the cover are designed, not made. The boards on order are [rev A](hardware/images/GlideISA_board.png), with the picture on the Pi's own HDMI.*
 
 > **Status: nothing here has run on real hardware yet.** Rev A boards have been ordered and are being made (December 2026).
 > Everything has been tested in simulation; [docs/status.md](docs/status.md) says exactly what that covers.
 
 ## The box
 
-![Two views of the planned Glide ISA box: the front with the card and a 3D landscape behind it, and the back with how it works, screenshots and a feature list](docs/box.jpg)
+![Two views of the planned Glide ISA box: the front with the black card, its yellow Pi cover and a 3D landscape behind it, and the back with how it works, screenshots and a feature list](docs/box.jpg)
 
 The ambition is to ship Glide ISA in a printed box, as if it were a real 3D card released back in the day.
-These are 3D renders of the design so far; no box has been printed yet. The card shown is [rev B](https://github.com/MaverickUK/GlideISA/tree/rev-b/hardware/rev-b), which adds a VGA pass-through; it is designed but not built. The screenshots on the back are from [LibreQuake](https://github.com/lavenderdotpet/LibreQuake).
+These are 3D renders of the design so far; no box has been printed yet. The card shown is [rev B](https://github.com/MaverickUK/GlideISA/tree/rev-b/hardware/rev-b), which adds a VGA pass-through, in black with a yellow 3D-printed cover over the Pi; both are designed but not made. The screenshots on the back are from [LibreQuake](https://github.com/lavenderdotpet/LibreQuake).
 
 ## Games rendered by Glide ISA
 
