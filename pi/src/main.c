@@ -99,6 +99,7 @@ static void usage(void) {
          "modes:   --card            draw what the card sends (default)\n"
          "         --demo            built-in test scene\n"
          "         --play FILE       a recorded stream (- for standard input)\n"
+         "         --loop            with --play: start again at the end\n"
          "         --follow          with --play: wait for more at the end of the file\n"
          "         --answers FILE    with --play: write what goes back to the PC to a file\n"
          "         --bench           measure the GPU, nothing shown\n"
@@ -116,7 +117,7 @@ static void usage(void) {
 int main(int argc, char **argv) {
     enum { CARD, DEMO, PLAY, BENCH } mode = CARD;
     const char *file = NULL, *shot = NULL; int want_w = 0, want_h = 0, w = 640, h = 480; unsigned frames = 0, fbo = 0;
-    bool offscreen = false, stats = false, follow = false;
+    bool offscreen = false, stats = false, follow = false, loop = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(a, "--card")) mode = CARD;
@@ -129,6 +130,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--offscreen")) offscreen = true;
         else if (!strcmp(a, "--stats")) stats = true;
         else if (!strcmp(a, "--follow")) follow = true;
+        else if (!strcmp(a, "--loop")) loop = true;
         else if (v && !strcmp(a, "--answers")) { if (!(answers = fopen(v, "wb"))) { perror(v); return 1; } render_answer = answer_file; i++; }
         else if (v && !strcmp(a, "--play")) { mode = PLAY; file = v; i++; }
         else if (v && !strcmp(a, "--mode") && sscanf(v, "%dx%d", &want_w, &want_h) == 2) i++;
@@ -159,15 +161,23 @@ int main(int argc, char **argv) {
         free(g.d);
     } else if (mode == PLAY) {
         FILE *f = strcmp(file, "-") ? fopen(file, "rb") : stdin;
-        static uint32_t buf[1024]; size_t n;
+        static uint32_t buf[1024]; size_t n; double t0 = 0; unsigned s0 = 0; uint64_t d0 = 0, done = 0;      // timed from the first frame on, after the textures
         if (!f) { perror(file); rc = 1; }
         while (f && !stop && (!frames || rstats.swaps < frames)) {
             if (follow) {                        // only whole dwords, as the file may end anywhere
                 long at = ftell(f); n = fread(buf, 1, sizeof buf, f) / 4;
                 if (!n) { fseek(f, at, SEEK_SET); clearerr(f); usleep(200); continue; }
                 fseek(f, at + (long)n * 4, SEEK_SET);
-            } else if (!(n = fread(buf, 4, frames && rstats.swaps + 1 >= frames ? 1 : 1024, f))) break;
-            render_feed(buf, n); if (stats) report();
+            } else if (!(n = fread(buf, 4, frames && rstats.swaps + 1 >= frames ? 1 : 1024, f))) {
+                if (!loop || !done) break;
+                rewind(f); continue;
+            }
+            render_feed(buf, n); done += n; if (stats) report();
+            if (!t0 && rstats.swaps) { t0 = now(); s0 = rstats.swaps; d0 = done; }
+        }
+        if (f && !follow && !shot && !every && rstats.swaps > s0) {
+            glFinish(); double d = now() - t0;
+            printf("%u frames in %.1f s: %.1f frames/s, %.0f KB a frame%s\n", rstats.swaps - s0, d, (rstats.swaps - s0) / d, (double)(done - d0) / 256 / (rstats.swaps - s0), screen ? ", held to the monitor's speed" : "");
         }
     } else if (!gpio_open()) rc = 1;
     else {

@@ -11,15 +11,18 @@ test: tests/test_render tests/test_link
 	./tests/test_link
 	./tests/test_render
 	./tests/test_flash.sh
+	./tests/test_setup.sh
 tests/test_render: tests/test_render.c src/render.c src/output.c tools/demo.c $(wildcard src/*.h tools/*.h)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ $(filter %.c,$^) $(LIBS)
 tests/test_link: tests/test_link.c src/link.c $(wildcard src/*.h) $(wildcard ../firmware/src/stream.*)
 	$(CC) $(CFLAGS) -DLINK_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ tests/test_link.c src/link.c $(FW)/stream.c -I$(FW) $(LIBS)
 FW ?= ../firmware/src
+cut: tools/cut.c src/glide_stream.h
+	$(CC) -O2 -Wall -Wextra -o $@ $<
 install: glide_pi
 	install -m 755 glide_pi /usr/local/bin/
 	install -m 644 install/glide_pi.service /etc/systemd/system/
 	systemctl daemon-reload
 clean:
-	rm -f glide_pi tests/test_render tests/test_link
+	rm -f glide_pi cut tests/test_render tests/test_link
 .PHONY: test install clean

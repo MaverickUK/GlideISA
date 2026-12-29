@@ -57,6 +57,7 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 |---|---|
 | Incoming | **The demo runs**, the first mission too, and looks right. About 28 KB a frame |
 | Carmageddon 2 | **The demo's Direct3D version runs**, about 91 KB a frame. Its 3dfx version sends 56 |
+| Tomb Raider II | **Both official demos run** and look right. Light: about 16 KB a frame |
 | Ultim@te Race Pro | The demo's film and menus draw. No race tried yet |
 | Others | Not tried. Older ones that use DirectX 3 or 5 stand the best chance |
 

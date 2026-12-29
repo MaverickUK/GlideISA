@@ -114,6 +114,7 @@ Programs that drive the Voodoo's registers themselves, such as the Blob Dylan in
 |---|---|---|
 | Incoming demo | Credits, menu, briefing and the first mission. Looks as it does on Wine's own Direct3D, by eye | 28 (47) |
 | Carmageddon 2 demo, `Carma2_D3D.exe` | A race, looks right. The 3dfx version of the same demo sends 56 KB, so use that one | 91 (103) |
+| Tomb Raider II demos: Great Wall and Venice | Both levels and the inventory. As dark as on Wine's own Direct3D, by eye. Its set-up window lists the card as "Glide ISA" | 16 (28) |
 | Ultim@te Race Pro demo | The film and the menus. The menu did not react to our test clicks, so no race | – |
 | Half-Life: Uplink, Direct3D mode | Stops: it asks for DirectX 6. Use OpenGL | – |
 

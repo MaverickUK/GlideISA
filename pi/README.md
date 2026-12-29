@@ -5,6 +5,8 @@ Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU 
 It needs card firmware 0.2 or later.
 
 ## Try it on a bare Pi Zero 2 W (no card)
+The quick way is `./install/setup.sh`, then `./install/first_run.sh`: [before the card arrives](../docs/before-the-card.md). By hand:
+
 Use Raspberry Pi OS Lite, 64-bit. Power the Pi from its own USB supply, **never while it is fitted to the card**.
 
     sudo apt update && sudo apt install -y build-essential pkg-config libegl-dev libgles-dev libgbm-dev libdrm-dev libgles2 libegl1 libgl1-mesa-dri
@@ -21,6 +23,8 @@ What to look for:
 - `--link-speed`: ISA delivers 3-4 MB/s at most. If the result is lower than that, the link needs the Pi's SMI hardware instead of plain GPIO reads.
 
 ## Use it with the card
+`./install/setup.sh --card` does all of this, and `--undo` takes it back. By hand:
+
 1. Add to `/boot/firmware/config.txt`: `enable_uart=0`, `disable_splash=1`, `boot_delay=0`. Remove `dtparam=spi=on` if it is there.
 2. In `/boot/firmware/cmdline.txt` remove `console=serial0,115200` (GPIO14 and 15 carry data) and add, on the same line:
    `quiet isolcpus=3 video=HDMI-A-1:640x480@60D`. The last part forces the HDMI mode, so that boot does not wait for the monitor.
@@ -54,10 +58,11 @@ All colour and alpha combine functions and factors, all 13 texture formats inclu
 alpha blending and test, table fog, chroma key, clipping, culling, gamma, frame-buffer writes (565, 555, 1555).
 
 ## Not there yet
-- **The PC cannot read the frame buffer back**: the card has no path for it. The driver has to return something harmless.
 - Frame-buffer writes with depth or 24-bit colour, LOD dither, detail textures and anti-aliased lines.
 - Blending with the pre-fog colour uses the fogged colour instead.
 - A swap interval of 0 still waits for one vertical sync.
+
+`make cut` builds a tool that cuts a scene out of a recording: `cut IN FIRST COUNT OUT`. `--play` says how fast a scene was drawn, and `--loop` repeats it.
 
 ## Tests (on a PC)
     make test

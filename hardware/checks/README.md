@@ -1,7 +1,7 @@
 # Board checks
 
 ## Before any order: all of these, no exceptions
-Rev A was ordered before step 2 had been run. It turned out clean, but only by luck of timing.
+Rev A was ordered before step 2 had been run. It turned out clean, but that was luck.
 
 1. `python3 verify.py`: every pad against the schematic, and the ISA and Pi pinouts against separate tables.
 2. **Electrical rules**: open `kicad/GlideISA.kicad_sch`, Inspect, Electrical Rules Checker. KiCad 8 and later: `kicad-cli sch erc`. Explain every message in this file. A new one stops the order.

@@ -1,0 +1,15 @@
+#!/bin/bash
+# first_run.sh [SCENES]: everything a bare Pi can tell us before the card arrives, written to glide_report.txt.
+# SCENES is a folder of recorded games (*.gs). With a monitor on, add --show to watch them, round and round, after the tests.
+cd "$(dirname "$0")/.."; show=; [ "$1" = --show ] && { show=1; shift; }; S=${1:-scenes}; [ "$2" = --show ] && show=1; R=glide_report.txt
+{
+    echo "Glide ISA, first run on a bare Pi, $(date '+%F %H:%M')"
+    [ -r /proc/device-tree/model ] && tr -d '\0' < /proc/device-tree/model && echo; uname -srm; . /etc/os-release 2>/dev/null; echo "$PRETTY_NAME"
+    echo; echo "-- Can it read the card's pins fast enough? ISA brings 3 to 4 MB/s, so this must be well above 4."; ./glide_pi --link-speed 2>&1
+    echo; echo "-- The GPU. It must name VC4, not llvmpipe."; ./glide_pi --bench 2>&1
+    echo; echo "-- Recorded games, as fast as it goes. The card itself cannot bring more than about 3000 KB a second."
+    for f in "$S"/*.gs; do [ -f "$f" ] && printf '%-28s %s\n' "$(basename "$f" .gs)" "$(./glide_pi --play "$f" --offscreen 2>&1 | tail -1)"; done
+    echo; echo "-- Heat and power (throttled=0x0 is good)"; vcgencmd measure_temp 2>/dev/null; vcgencmd get_throttled 2>/dev/null
+} | tee "$R"
+echo; echo "Saved as $PWD/$R"
+[ "$show" ] && { echo "Showing the games. Ctrl-C stops."; trap 'exit 0' INT; while :; do for f in "$S"/*.gs; do basename "$f" .gs; ./glide_pi --play "$f" || exit 1; done; done; }
