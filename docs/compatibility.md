@@ -117,6 +117,7 @@ Programs that drive the Voodoo's registers themselves, such as the Blob Dylan in
 | Tomb Raider II demos: Great Wall and Venice | Both levels and the inventory. As dark as on Wine's own Direct3D, by eye. Its set-up window lists the card as "Glide ISA" | 16 (28) |
 | Jedi Knight demo | The film and menus in 256 colours, then the first level with its dashboard. No reference to compare with: on Wine's own DirectDraw it crashed on the way to the menu | 7 (7) |
 | Motocross Madness Trial | Its video memory test, the menus and a National race. No reference to compare with: it finds no 3D card on Wine's own Direct3D. A few dots where the rider's shadow lies in the ground: both are at the same depth, and the Pi keeps more digits than cards of the time did | 40 (60) |
+| Shadows of the Empire demo | Set-up screen, opening text, briefing, pause menu and flying over Hoth. Looks as it does on Wine's own Direct3D, by eye. Started directly, not from its launcher: the virtual card only reaches the first program | 8 (13) |
 | Moto Racer demo | The menus, with a 3D rider on the bike screen. Its races use the game's own software drawing, at 320x240, on Wine's own Direct3D as well. Forced with `-D3D`, a race has no road or bikes, again on both | 150 |
 | Ultim@te Race Pro demo | The film and the menus. The menu did not react to our test clicks, so no race | – |
 | Half-Life: Uplink, Direct3D mode | Stops: it asks for DirectX 6. Use OpenGL | – |

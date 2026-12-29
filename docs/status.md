@@ -10,7 +10,7 @@ Last updated 29 December 2026.
 | Pi renderer | 0.11 | 17,972 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |
 | DOS driver | 0.14 | 258,812 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
 | Windows driver | 0.14 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
-| Direct3D (`ddraw.dll`) | 0.3 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight and Motocross Madness demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
+| Direct3D (`ddraw.dll`) | 0.3 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
 
 ## Open questions, most important first
 1. **Can the Pi read its pins fast enough?** `./glide_pi --link-speed` on a bare Pi Zero 2 W answers it. ISA needs up to 4 MB/s.
@@ -73,7 +73,7 @@ Busiest tenth of a walk through each LibreQuake level, KB a frame:
 | 0.3 | 50 | 78 | 48 | 54 | 60 | 93 | 82 | 79 |
 | 0.4 | 29 | 36 | 26 | 34 | 33 | 55 | 43 | 43 |
 
-**These are limits of the bus, not frame rates.** The processor may well be slower. Packing also costs it something: about 270 more instructions
+**These are limits of the bus, not frame rates** ([what the processor has to do](#what-it-costs-the-processor)). The processor may well be slower. Packing also costs it something: about 270 more instructions
 a triangle, against some 560 cycles of bus time saved on a Pentium 100 and twice that at 200 MHz. On a 486 it may gain nothing.
 LibreQuake's levels are not id's, so these are a guide only.
 
@@ -81,6 +81,21 @@ Two changes did it:
 - **A second texture unit.** A wall and its light map go in one pass. This alone saved 9 to 13% in the demos.
 - **Packed triangles.** Corners are sent as differences from the last one, and corners already sent are reused. This works for every game. Checked by packing
   six older Quake recordings again and unpacking them with a separate decoder: all 10.9 million triangles came back exactly the same.
+
+## What it costs the processor
+A Pentium waits while it writes to an ISA port, so bus time is processor time too. The driver's own work comes on top: 1,170 to 1,510 instructions a
+triangle, counted on the real `GLIDE2X.OVL` (`driver/dos/tests/count.py`). Estimates for a 200 MHz Pentium, at 3 MB/s and 1.3 cycles an instruction:
+
+| A frame of | Triangles | KB | Driver | Waiting for the bus | Together |
+|---|---|---|---|---|---|
+| Shadows of the Empire | 444 | 8 | 4 ms | 3 ms | 7 ms |
+| Motocross Madness | 1,218 | 35 | 10 ms | 11 ms | 21 ms |
+| Incoming | 1,444 | 29 | 12 ms | 10 ms | 22 ms |
+
+The game's own work, and that of `ddraw.dll` or `opengl32.dll`, is not in there. Neither the bus speed nor the cycles have been measured on a real PC.
+
+- Packing takes about 270 of those instructions, some 2 microseconds. It saves 15 to 50 bytes a triangle, 5 to 17 microseconds of waiting.
+- Finding out that a 640x480 picture has not changed takes about 5 instructions a pixel, some 10 to 20 ms. Sending it takes 200 ms.
 
 ## Three more commercial demos
 Extreme Assault (DOS), Outlaws and Turok (Windows) run with the virtual card. [Details](games.md), and [what they showed up](compatibility.md).

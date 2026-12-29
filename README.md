@@ -42,6 +42,7 @@ These are actual frames, not mock-ups: the real games ran with our driver, and o
 <td width="25%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/redguard.jpg" alt="Redguard drawn by Glide ISA"><br>Redguard<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/motocross-madness.jpg" alt="Motocross Madness drawn by Glide ISA"><br>Motocross Madness<br><code>Direct3D</code></td>
+<td width="25%" align="center"><img src="docs/games/shadows-of-the-empire.jpg" alt="Shadows of the Empire drawn by Glide ISA"><br>Shadows of the Empire<br><code>Direct3D</code></td>
 </tr>
 </table>
 
@@ -84,6 +85,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet | – |
 | Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | Not yet | 35 |
 | Redguard | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 52 |
+| Shadows of the Empire | Demo, Direct3D | Windows | ✅ The Battle of Hoth plays, looks right | Not yet | 8 |
 | Tomb Raider | With the Voodoo Rush patch (see below) | DOS | ✅ Plays, looks right | Not yet | 27 |
 | Tomb Raider II | Demos (Great Wall, Venice), Direct3D | Windows | ✅ Plays, looks right | Not yet | 16 |
 | Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | Not yet | 26 |
