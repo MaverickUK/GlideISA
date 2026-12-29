@@ -7,9 +7,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 #include "../tools/demo.h"
+#include "../src/glide_stream.h"
 #include "gpio.h"
 #include "link.h"
 #include "output.h"
@@ -94,6 +96,48 @@ static void bench(void) {
     free(g.d);
 }
 
+// The same names and values as GLIDEISA.CFG on the PC. Several in one go: "AA=4,BLOOM=2".
+static bool set_look(const char *t) {
+    static const struct { const char *name; int shift, bits; } n[] = { { "AA", GS_LOOK_AA }, { "SCALE", GS_LOOK_DOUBLE }, { "FILTER", GS_LOOK_FILTER }, { "SHARP", GS_LOOK_SHARP }, { "COLOR", GS_LOOK_16BIT },
+        { "DITHER", GS_LOOK_DITHER }, { "OUTFILTER", GS_LOOK_OUT }, { "BLUR", GS_LOOK_BLUR }, { "DOF", GS_LOOK_DOF }, { "BLOOM", GS_LOOK_BLOOM }, { "VIBRANCE", GS_LOOK_VIB }, { "STATS", GS_LOOK_STATS }, { "STYLE", GS_LOOK_STYLE } };
+    static const struct { const char *word; int v; } words[] = { { "FXAA", 1 }, { "MSAA", 2 }, { "4", 2 }, { "TBUFFER", 3 }, { "GAME", 0 }, { "POINT", 1 }, { "BILINEAR", 2 }, { "TRILINEAR", 3 }, { "16", 1 }, { "32", 0 }, { "MONO", 1 }, { "GREEN", 2 }, { "AMBER", 3 }, { "CEL", 4 } };
+    char copy[300], *save = NULL; snprintf(copy, sizeof copy, "%s", t);
+    for (char *w = strtok_r(copy, ", ", &save); w; w = strtok_r(NULL, ", ", &save)) {
+        char *v = strchr(w, '='); if (!v) return false;
+        *v++ = 0; int x = atoi(v); bool known = false;
+        if (!strcasecmp(w, "SCALE")) x = x == 2;
+        else for (unsigned i = 0; i < sizeof words / sizeof *words; i++) if (!strcasecmp(v, words[i].word)) x = words[i].v;
+        if (!strcasecmp(w, "AUTHENTIC") && x) { set_look("COLOR=16,DITHER=1,OUTFILTER=1"); known = true; }
+        for (unsigned i = 0; i < sizeof n / sizeof *n; i++) if (!strcasecmp(w, n[i].name)) {
+            uint32_t mask = ((1u << n[i].bits) - 1) << n[i].shift; known = true;
+            render_default_look = (render_default_look & ~mask) | ((uint32_t)x << n[i].shift & mask);
+        }
+        if (!known) return false;
+    }
+    return true;
+}
+// What each setting costs on this GPU: a busy frame, drawn over and over with one thing changed at a time.
+static void bench_looks(void) {
+    static const char *const l[] = { "STATS=0", "AUTHENTIC=1", "COLOR=16,DITHER=1,OUTFILTER=2", "AA=FXAA", "AA=MSAA", "AA=TBUFFER", "SCALE=2", "FILTER=TRILINEAR", "BLOOM=2", "BLUR=2", "DOF=2", "VIBRANCE=2", "STYLE=MONO", "STYLE=CEL", "STATS=2",
+        "AA=MSAA,FILTER=TRILINEAR,BLOOM=1,VIBRANCE=1", "SCALE=2,FILTER=TRILINEAR" };
+    printf("renderer: %s\n%-46s %10s %10s\n", glGetString(GL_RENDERER), "the demo scene at 640x480", "frames/s", "ms");
+    gs_t g = { 0 };
+    for (unsigned i = 0; i < sizeof l / sizeof *l && !stop; i++) {
+        render_default_look = 0; set_look(l[i]);
+        g.n = 0; demo_setup(&g); render_reset(); render_feed(g.d, g.n);
+        double t0 = 0; int n = 0;
+        for (int f = 0; !stop; f++) {
+            if (f == 20) { glFinish(); t0 = now(); n = 0; }
+            g.n = 0; demo_frame(&g, f); render_feed(g.d, g.n); n++;
+            if (f % 4 == 3) glFinish();
+            if (f > 20 && now() - t0 > 3) break;
+        }
+        glFinish(); double t = now() - t0;
+        printf("%-46s %10.1f %10.2f\n", i ? l[i] : "nothing added", n / t, t / n * 1000); fflush(stdout);
+    }
+    free(g.d);
+}
+
 static void usage(void) {
     puts("glide_pi [mode] [options]\n"
          "modes:   --card            draw what the card sends (default)\n"
@@ -103,6 +147,7 @@ static void usage(void) {
          "         --follow          with --play: wait for more at the end of the file\n"
          "         --answers FILE    with --play: write what goes back to the PC to a file\n"
          "         --bench           measure the GPU, nothing shown\n"
+         "         --looks           measure what each picture setting costs, nothing shown\n"
          "         --link-speed      measure how fast the pins can be read, no card needed\n"
          "options: --mode WxH        HDMI mode (default 640x480 if the display has it)\n"
          "         --offscreen       no display\n"
@@ -110,12 +155,14 @@ static void usage(void) {
          "         --shot FILE.ppm   save the last frame\n"
          "         --shots PREFIX    save every frame, as PREFIX0001.ppm and so on\n"
          "         --record FILE     also write the stream to a file\n"
+         "         --set A=B,C=D     picture settings, as in GLIDEISA.CFG, for games that send none:\n"
+         "                           AUTHENTIC AA SCALE FILTER SHARP COLOR DITHER OUTFILTER BLUR DOF BLOOM VIBRANCE STYLE STATS\n"
          "         --link-delay N    slow the card link down\n"
          "         --stats           print speeds once a second");
 }
 
 int main(int argc, char **argv) {
-    enum { CARD, DEMO, PLAY, BENCH } mode = CARD;
+    enum { CARD, DEMO, PLAY, BENCH, LOOKS } mode = CARD;
     const char *file = NULL, *shot = NULL; int want_w = 0, want_h = 0, w = 640, h = 480; unsigned frames = 0, fbo = 0;
     bool offscreen = false, stats = false, follow = false, loop = false;
     for (int i = 1; i < argc; i++) {
@@ -123,6 +170,8 @@ int main(int argc, char **argv) {
         if (!strcmp(a, "--card")) mode = CARD;
         else if (!strcmp(a, "--demo")) mode = DEMO;
         else if (!strcmp(a, "--bench")) mode = BENCH;
+        else if (!strcmp(a, "--looks")) mode = LOOKS;
+        else if (v && !strcmp(a, "--set")) { if (!set_look(v)) { fprintf(stderr, "not understood: %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--link-speed")) {
             if (!gpio_open()) return 1;
             printf("card link: up to %.1f MB/s\n", link_speed());
@@ -142,13 +191,14 @@ int main(int argc, char **argv) {
         else { usage(); return strcmp(a, "--help") ? 2 : 0; }
     }
     signal(SIGINT, on_signal); signal(SIGTERM, on_signal);
-    screen = !offscreen && mode != BENCH;
+    screen = !offscreen && mode != BENCH && mode != LOOKS;
     if (screen ? !kms_open(want_w, want_h, &w, &h) : !offscreen_open(want_w ? want_w : w, want_h ? want_h : h, &fbo)) { if (screen) kms_close(); return 1; }
     if (!screen && want_w) { w = want_w; h = want_h; }
     if (!render_init(w, h, fbo, present)) { fprintf(stderr, "the renderer did not start\n"); kms_close(); return 1; }
 
     int rc = 0; pthread_t th;
     if (mode == BENCH) bench();
+    else if (mode == LOOKS) bench_looks();
     else if (mode == DEMO) {
         gs_t g = { 0 }; demo_setup(&g);
         for (int f = 0; !stop && (!frames || rstats.swaps < frames); f++) {

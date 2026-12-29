@@ -13,7 +13,8 @@
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 
-static EGLDisplay dpy; static EGLContext ctx; static EGLSurface surf;
+static EGLDisplay dpy; static EGLContext ctx; static EGLSurface surf = EGL_NO_SURFACE; static EGLConfig config;
+int output_force_samples;
 
 static bool make_context(EGLenum platform, void *native, EGLint surface_type, uint32_t visual, EGLConfig *out) {
     PFNEGLGETPLATFORMDISPLAYEXTPROC get = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
@@ -28,23 +29,65 @@ static bool make_context(EGLenum platform, void *native, EGLint surface_type, ui
         if (!visual || (uint32_t)id == visual) { *out = all[i]; ok = true; }
     }
     if (!ok) { fprintf(stderr, "no EGL config fits\n"); return false; }
+    config = *out;
     static const EGLint attr[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
     ctx = eglCreateContext(dpy, *out, EGL_NO_CONTEXT, attr);
     return ctx != EGL_NO_CONTEXT;
 }
 
-bool offscreen_open(int w, int h, unsigned *fbo) {
-    EGLConfig c;
-    if (!make_context(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, EGL_PBUFFER_BIT, 0, &c)) return false;
-    if (!eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx)) { fprintf(stderr, "eglMakeCurrent failed\n"); return false; }
+void *output_proc(const char *n) { return (void *)eglGetProcAddress(n); }
+
+static int off_w, off_h;
+static bool offscreen_fbo(unsigned *fbo) {
     GLuint t, f;
     glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, off_w, off_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glGenFramebuffers(1, &f); glBindFramebuffer(GL_FRAMEBUFFER, f);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
     *fbo = f;
     return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+}
+bool offscreen_open(int w, int h, unsigned *fbo) {
+    EGLConfig c;
+    if (!make_context(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, EGL_PBUFFER_BIT, 0, &c)) return false;
+    if (!eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx)) { fprintf(stderr, "eglMakeCurrent failed\n"); return false; }
+    off_w = w; off_h = h;
+    return offscreen_fbo(fbo);
+}
+
+static bool desktop;                                     // the context is OpenGL, not OpenGL ES
+static bool has(const char *ext) { const char *e = (const char *)glGetString(GL_EXTENSIONS); return e && strstr(e, ext); }
+static bool four_samples(void) { GLint n = 0; while (glGetError()) {} glGetIntegerv(0x8D57 /* GL_MAX_SAMPLES */, &n); while (glGetError()) {} return n >= 4; }
+static bool es_samples(void) { return !desktop && has("GL_EXT_multisampled_render_to_texture") && four_samples(); }
+// Mesa's driver for the Pi's GPU has 4 samples only in desktop OpenGL 2.1, as renderbuffers. That can also run ES shaders.
+static EGLContext try_desktop(void) {                    // current afterwards, if there is one
+    EGLint bits = 0;
+    if (!eglBindAPI(EGL_OPENGL_API)) return EGL_NO_CONTEXT;
+    eglGetConfigAttrib(dpy, config, EGL_RENDERABLE_TYPE, &bits);
+    EGLContext c = bits & EGL_OPENGL_BIT ? eglCreateContext(dpy, config, EGL_NO_CONTEXT, NULL) : EGL_NO_CONTEXT;
+    if (c != EGL_NO_CONTEXT && eglMakeCurrent(dpy, surf, surf, c) && has("GL_ARB_ES2_compatibility") && has("GL_EXT_framebuffer_multisample") && has("GL_EXT_framebuffer_blit") && four_samples()) return c;
+    if (c != EGL_NO_CONTEXT) eglDestroyContext(dpy, c);
+    eglBindAPI(EGL_OPENGL_ES_API); eglMakeCurrent(dpy, surf, surf, ctx);
+    return EGL_NO_CONTEXT;
+}
+bool output_can_sample(int way) {
+    if (way == 1) return es_samples();
+    if (desktop) return true;
+    EGLContext c = try_desktop(); if (c == EGL_NO_CONTEXT) return false;
+    eglDestroyContext(dpy, c); eglBindAPI(EGL_OPENGL_ES_API); eglMakeCurrent(dpy, surf, surf, ctx);
+    return true;
+}
+int output_samples(bool *new_context, unsigned *fbo) {
+    *new_context = false;
+    if (output_force_samples < 0) return 0;
+    if (output_force_samples != 2 && es_samples()) return 1;
+    if (output_force_samples == 1) return 0;
+    if (desktop) return 2;
+    EGLContext c = try_desktop(); if (c == EGL_NO_CONTEXT) return 0;
+    eglDestroyContext(dpy, ctx); ctx = c; desktop = *new_context = true;
+    if (surf == EGL_NO_SURFACE && !offscreen_fbo(fbo)) fprintf(stderr, "no off-screen picture in the new context\n");
+    return 2;
 }
 
 // ---------------------------------------------------------------- HDMI through KMS

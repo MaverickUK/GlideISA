@@ -14,7 +14,9 @@ typedef void (*present_fn)(int vsyncs, bool counted);
 bool render_init(int out_w, int out_h, unsigned out_fbo, present_fn present);
 void render_reset(void);                                       // new session: drop a half-received command
 void render_feed(const uint32_t *words, size_t n);
+extern uint32_t render_default_look;                          // GS_LOOK bits for games that send none
 typedef void (*answer_fn)(const uint32_t *p, uint32_t dwords); // where the answer to GS_READ goes. NULL: nowhere
 extern answer_fn render_answer;
+unsigned render_out_fbo(void);                                 // changes if a setting needed another GL context
 void render_pause(void);                                       // the stream has gone quiet: show what was drawn to the front buffer
 bool render_read_front(uint8_t *rgba, int *w, int *h);         // last finished frame, top row first

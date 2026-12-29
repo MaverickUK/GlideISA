@@ -3,7 +3,7 @@
 #include "regs.h"
 #include "ports.h"
 
-settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1 };
+settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1, 0 };
 static int base;
 
 u32  hw_in(int reg) { return inw_(base + reg); }
@@ -30,6 +30,31 @@ static u32 number(const char *p, u32 radix) {
     u32 v = 0;
     for (;; p++) { int c = up(*p), d = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 99; if ((u32)d >= radix) return v; v = v * radix + (u32)d; }
 }
+/* A value that is one of some words, or its number: "OFF FXAA MSAA" gives 1 for FXAA and for 1. */
+static u32 choice(const char *text, const char *name, const char *words, u32 otherwise) {
+    const char *p = value(text, name), *a; u32 i = 0;
+    if (!p) return otherwise;
+    if (*p >= '0' && *p <= '9') return number(p, 10);
+    for (; *words; i++) {
+        for (a = p; *words && *words != ' ' && up(*a) == *words; a++) words++;
+        if ((!*words || *words == ' ') && !(up(*a) >= 'A' && up(*a) <= 'Z')) return i;
+        while (*words && *words != ' ') words++;
+        if (*words) words++;
+    }
+    return otherwise;
+}
+/* How the picture is drawn: everything in one dword for the Pi. */
+static u32 read_look(const char *t) {
+    static const char level[] = "OFF LOW MEDIUM HIGH", onoff[] = "OFF ON";
+    u32 real = choice(t, "AUTHENTIC", onoff, 0) != 0, few = choice(t, "COLOR", "", real ? 16 : 32) == 16, look = 0, aa;
+    if (few) look = GS_LOOK_PUT(1, GS_LOOK_16BIT) | GS_LOOK_PUT(choice(t, "DITHER", onoff, real) != 0, GS_LOOK_DITHER) | GS_LOOK_PUT(choice(t, "OUTFILTER", "OFF VOODOO1 VOODOO3", real), GS_LOOK_OUT);
+    look |= GS_LOOK_PUT(choice(t, "STATS", "OFF FPS ALL", 0), GS_LOOK_STATS);
+    if (real) return look;              /* a real Voodoo had none of the rest */
+    aa = choice(t, "AA", "OFF FXAA MSAA TBUFFER", 0);
+    return look | GS_LOOK_PUT(aa == 4 ? 2 : aa, GS_LOOK_AA) | GS_LOOK_PUT(choice(t, "SCALE", "", 1) == 2, GS_LOOK_DOUBLE) | GS_LOOK_PUT(choice(t, "FILTER", "GAME POINT BILINEAR TRILINEAR", 0), GS_LOOK_FILTER)
+        | GS_LOOK_PUT(choice(t, "SHARP", level, 0), GS_LOOK_SHARP) | GS_LOOK_PUT(choice(t, "BLUR", level, 0), GS_LOOK_BLUR) | GS_LOOK_PUT(choice(t, "DOF", level, 0), GS_LOOK_DOF)
+        | GS_LOOK_PUT(choice(t, "BLOOM", level, 0), GS_LOOK_BLOOM) | GS_LOOK_PUT(choice(t, "VIBRANCE", level, 0), GS_LOOK_VIB) | GS_LOOK_PUT(choice(t, "STYLE", "NORMAL MONO GREEN AMBER CEL", 0), GS_LOOK_STYLE);
+}
 static void read_settings(void) {
     static char t[1025]; const char *p; int f = hw_open("GLIDEISA.CFG"), n;
     if (f < 0) return;
@@ -41,6 +66,7 @@ static void read_settings(void) {
     if ((p = value(t, "TMUS")) != 0) settings.tmus = number(p, 10) == 1 ? 1 : 2;
     if ((p = value(t, "READBACK")) != 0) settings.readback = (int)number(p, 10);
     if (settings.rush) settings.tmus = 1;
+    settings.look = read_look(t);
     if ((p = value(t, "GAMMA")) != 0) {
         settings.gamma = (float)number(p, 10);
         while (*p >= '0' && *p <= '9') p++;

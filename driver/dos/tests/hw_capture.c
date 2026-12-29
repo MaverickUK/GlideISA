@@ -2,7 +2,7 @@
 #include <string.h>
 #include "hw.h"
 #include "regs.h"
-settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1 };
+settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1, 0 };
 u32 cap[4000000], cap_n; static u32 total, token, swaps; static char arena[8 << 20]; static u32 used;
 u32 hw_in(int r) {
     switch (r) { case REG_ID: return CARD_ID; case REG_STATUS: return ST_PI_READY | ST_EMPTY | token << 8; case REG_CONSUMED: return total / 4 & 0xffff;

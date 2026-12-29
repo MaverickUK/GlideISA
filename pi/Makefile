@@ -4,7 +4,7 @@ PKG ?= pkg-config
 CFLAGS ?= -O2 -g
 CFLAGS += -std=gnu11 -Wall -Wextra $(shell $(PKG) --cflags egl glesv2 gbm libdrm)
 LIBS = $(shell $(PKG) --libs egl glesv2 gbm libdrm) -lpthread -lm
-SRC = src/main.c src/render.c src/output.c src/link.c src/gpio.c tools/demo.c
+SRC = src/main.c src/render.c src/post.c src/output.c src/link.c src/gpio.c tools/demo.c
 glide_pi: $(SRC) $(wildcard src/*.h tools/*.h)
 	$(CC) $(CFLAGS) -o $@ $(SRC) $(LDFLAGS) $(LIBS)
 test: tests/test_render tests/test_link
@@ -12,7 +12,7 @@ test: tests/test_render tests/test_link
 	./tests/test_render
 	./tests/test_flash.sh
 	./tests/test_setup.sh
-tests/test_render: tests/test_render.c src/render.c src/output.c tools/demo.c $(wildcard src/*.h tools/*.h)
+tests/test_render: tests/test_render.c src/render.c src/post.c src/output.c tools/demo.c $(wildcard src/*.h tools/*.h)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ $(filter %.c,$^) $(LIBS)
 tests/test_link: tests/test_link.c src/link.c $(wildcard src/*.h) $(wildcard ../firmware/src/stream.*)
 	$(CC) $(CFLAGS) -DLINK_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ tests/test_link.c src/link.c $(FW)/stream.c -I$(FW) $(LIBS)

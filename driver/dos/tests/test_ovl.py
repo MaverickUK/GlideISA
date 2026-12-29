@@ -187,6 +187,17 @@ for y in range(33): assert struct.unpack('<101H', ovl.u.mem_read(0x40000 + 256 *
 assert ovl.lock(0, 1, 0, 0, 0) and struct.unpack('<2H', ovl.u.mem_read(ovl.lfb[1] + 2048 * 479 + 1276, 4))[1] == (8 + 101 * 33 + 1 + 640 * 480) * 7 & 0xffff
 ovl('grLfbUnlock', 0, 1); ovl('grSstWinClose'); ovl.version = 2; n += 1
 assert ovl.clock, 'the clock was read'
-log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.15\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
+log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.16\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
+# the player's picture settings, from the file to the stream
+def look(text):
+    o = Ovl(OVL, {'GLIDEISA.CFG': bytearray(text.replace(' ', '\r\n').encode())}); o('grGlideInit'); assert o('grSstWinOpen', 0, 7, 0, 0, 0, 2, 1); d = bytes(o.stream); i = 0; got = None
+    while i < len(d):
+        h, = struct.unpack_from('<I', d, i)
+        if h >> 24 == 0x13: assert h & 0xffff == 1 and i == 16, 'straight after HELLO'; got, = struct.unpack_from('<I', d, i + 4)
+        i += 4 + 4 * (h & 0xffff)
+    return got
+looks = {'LOG=1': None, 'AA=0 SCALE=1 COLOR=32 STYLE=0': None, 'AUTHENTIC=1': 0x700, 'authentic=on aa=4 bloom=3 dither=0': 0x500, 'AUTHENTIC=1 OUTFILTER=2 STATS=1': 0x100b00, 'COLOR=16': 0x100, 'COLOR=16 DITHER=1 OUTFILTER=VOODOO3': 0xb00, 'DITHER=1': None,
+         'AA=4': 2, 'AA=MSAA': 2, 'AA=FXAA': 1, 'aa=tbuffer': 3, 'AA=NONSENSE': None, 'AA=FX': None, 'SCALE=2': 8, 'FILTER=TRILINEAR': 0x30, 'FILTER=POINT SHARP=3': 0xd0, 'BLUR=HIGH DOF=2 BLOOM=1 VIBRANCE=3': 0xdb000, 'STATS=2': 0x200000, 'STYLE=CEL': 0x1000000, 'STYLE=1': 0x400000}
+for text, want in looks.items(): assert look(text) == want, (text, look(text), want)
 print('ovl: ok, %d scenes, %.1f MB sent, %d dwords rounded differently, %d exports, settings and log work' % (n, len(ovl.stream) / 1e6, rounded, len(ovl.proc)))
 if len(sys.argv) > 3: open(sys.argv[3], 'wb').write(ovl.stream)

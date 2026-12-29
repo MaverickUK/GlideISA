@@ -1,0 +1,205 @@
+#define _GNU_SOURCE
+#include "post.h"
+#include <GLES2/gl2.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include "glide_stream.h"
+
+typedef struct { GLuint tex, fbo; int w, h; } target_t;
+static target_t work[2], small[2], done;
+static int now_;                                         // work[now_] is the newest
+static bool have_last;
+static GLuint mix_prog, bright_prog, blur_prog, out_prog, stats_tex;
+static uint32_t mix_key = ~0u, out_key = ~0u;
+
+void post_forget(void) { have_last = false; }
+void post_lost(void) {
+    memset(work, 0, sizeof work); memset(small, 0, sizeof small); memset(&done, 0, sizeof done);
+    mix_prog = bright_prog = blur_prog = out_prog = stats_tex = 0; mix_key = out_key = ~0u; have_last = false;
+}
+bool post_wanted(uint32_t l) {
+    unsigned aa = GS_LOOK_GET(l, GS_LOOK_AA);
+    return aa == 1 || aa == 3 || GS_LOOK_GET(l, GS_LOOK_DOUBLE) || GS_LOOK_GET(l, GS_LOOK_16BIT) || GS_LOOK_GET(l, GS_LOOK_BLUR) || GS_LOOK_GET(l, GS_LOOK_DOF)
+        || GS_LOOK_GET(l, GS_LOOK_STYLE) || GS_LOOK_GET(l, GS_LOOK_BLOOM) || GS_LOOK_GET(l, GS_LOOK_VIB);
+}
+unsigned post_fbo(void) { return done.fbo; }
+
+static void target(target_t *t, int w, int h) {
+    if (t->w != w || t->h != h) {
+        if (!t->tex) { glGenTextures(1, &t->tex); glGenFramebuffers(1, &t->fbo); }
+        glBindTexture(GL_TEXTURE_2D, t->tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->tex, 0);
+        t->w = w; t->h = h;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, t->fbo); glViewport(0, 0, w, h);
+}
+static void input(int unit, GLuint tex, bool smooth) {
+    glActiveTexture(GL_TEXTURE0 + (GLenum)unit); glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+}
+static void u1i(GLuint p, const char *n, int v) { glUniform1i(glGetUniformLocation(p, n), v); }
+static void u1f(GLuint p, const char *n, float v) { glUniform1f(glGetUniformLocation(p, n), v); }
+static void u2f(GLuint p, const char *n, float a, float b) { glUniform2f(glGetUniformLocation(p, n), a, b); }
+
+static const char vs[] = "attribute vec3 a_pos; attribute vec3 a_tex; varying highp vec2 v_uv;\nvoid main() { gl_Position = vec4(a_pos, 1.0); v_uv = a_tex.xy; }\n";
+#define HEAD "precision highp float; varying highp vec2 v_uv; uniform sampler2D u_tex; uniform vec2 u_px;\n"
+// One pixel of the picture. The T-buffer's four are the quarters of a texture: the mean of the four is the picture.
+#define SRC "vec4 src(vec2 p) {\n" \
+    "#ifdef FOUR\n" \
+    " vec2 q = clamp(p, u_px * 0.5, 1.0 - u_px * 0.5) * 0.5;\n" \
+    " return 0.25 * (texture2D(u_tex, q) + texture2D(u_tex, q + vec2(0.5, 0.0)) + texture2D(u_tex, q + vec2(0.0, 0.5)) + texture2D(u_tex, q + vec2(0.5)));\n" \
+    "#else\n return texture2D(u_tex, p);\n#endif\n}\n"
+
+static const char fs_mix[] = HEAD "uniform sampler2D u_last, u_glow; uniform float u_blur, u_bloom, u_vib, u_dof;\n" SRC
+    "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
+    "void main() {\n vec4 c = src(v_uv);\n"
+    "#ifdef FXAA\n"
+    // Find an edge from the brightness of the corners, then blend along it.
+    " { float a = luma(src(v_uv + u_px * vec2(-1.0, -1.0)).rgb), b = luma(src(v_uv + u_px * vec2(1.0, -1.0)).rgb), d = luma(src(v_uv + u_px * vec2(-1.0, 1.0)).rgb), e = luma(src(v_uv + u_px).rgb), m = luma(c.rgb);\n"
+    "  float lo = min(m, min(min(a, b), min(d, e))), hi = max(m, max(max(a, b), max(d, e)));\n"
+    "  if (hi - lo > max(0.04, hi * 0.125)) {\n"
+    "   vec2 dir = vec2((d + e) - (a + b), (a + d) - (b + e));\n"
+    "   float damp = max((a + b + d + e) * 0.03125, 0.0078125);\n"
+    "   dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + damp), -8.0, 8.0) * u_px;\n"
+    "   vec3 near = 0.5 * (src(v_uv - dir * 0.16667).rgb + src(v_uv + dir * 0.16667).rgb);\n"
+    "   vec3 far = near * 0.5 + 0.25 * (src(v_uv - dir * 0.5).rgb + src(v_uv + dir * 0.5).rgb);\n"
+    "   float l = luma(far); c.rgb = l < lo || l > hi ? near : far;\n  } }\n"
+    "#endif\n"
+    "#ifdef DOF\n"
+    // Alpha holds the distance: 24 steps, and two of them are twice as far. What is in the middle of the screen is sharp.
+    " { float mid = min(min(src(vec2(0.5)).a, src(vec2(0.46, 0.5)).a), min(src(vec2(0.54, 0.5)).a, src(vec2(0.5, 0.54)).a));\n"
+    "  float r = clamp(abs(c.a - mid) * 12.0 - 0.3, 0.0, 3.0) * u_dof; vec3 sum = c.rgb; float n = 1.0;\n"
+    "  if (r > 0.4) for (int i = 0; i < 12; i++) {\n"
+    "   float t = float(i) * 2.39996, k = sqrt((float(i) + 0.7) / 12.0) * r; vec2 p = v_uv + vec2(cos(t), sin(t)) * k * u_px; vec4 s = src(p);\n"
+    "   float w = step(0.35 * r, clamp(abs(s.a - mid) * 12.0 - 0.3, 0.0, 3.0) * u_dof); sum += s.rgb * w; n += w; }\n"          // sharp things do not smear into blurred ones
+    "  c.rgb = sum / n; }\n"
+    "#endif\n"
+    "#ifdef BLOOM\n c.rgb = min(c.rgb + texture2D(u_glow, v_uv).rgb * u_bloom, 1.0);\n#endif\n"
+    "#ifdef VIB\n { float l = luma(c.rgb); c.rgb = clamp(l + (c.rgb - l) * u_vib, 0.0, 1.0); }\n#endif\n"
+    // Cel shading: a few flat bands of each colour, and ink where the brightness or the distance jumps.
+    "#if STYLE == 4\n { vec2 d = u_px; vec4 n = src(v_uv - vec2(0.0, d.y)), s = src(v_uv + vec2(0.0, d.y)), w = src(v_uv - vec2(d.x, 0.0)), e = src(v_uv + vec2(d.x, 0.0));\n"
+    "  float ink = smoothstep(0.16, 0.34, length(vec2(luma(e.rgb) - luma(w.rgb), luma(s.rgb) - luma(n.rgb))));\n"
+    "  ink = max(ink, step(0.12, max(abs(e.a - w.a), abs(s.a - n.a))));\n"
+    "  c.rgb = (c.rgb * 2.0 + n.rgb + s.rgb + w.rgb + e.rgb) / 6.0;\n"                         // or grainy textures become dots
+    "  float top = max(c.r, max(c.g, c.b)), band = (floor(top * 4.0) + 0.75) / 4.0; c.rgb = clamp(luma(c.rgb) + (c.rgb - luma(c.rgb)) * 1.35, 0.0, 1.0) * min(band, 1.0) / max(top, 0.02);\n"
+    "  c.rgb = clamp(c.rgb, 0.0, 1.0) * (1.0 - ink); }\n"
+    "#elif STYLE == 1\n c.rgb = vec3(luma(c.rgb));\n#elif STYLE == 2\n c.rgb = luma(c.rgb) * vec3(0.25, 1.0, 0.35);\n#elif STYLE == 3\n c.rgb = luma(c.rgb) * vec3(1.0, 0.7, 0.15);\n#endif\n"
+    "#ifdef BLUR\n c.rgb = mix(c.rgb, texture2D(u_last, v_uv).rgb, u_blur);\n#endif\n"
+    " gl_FragColor = vec4(c.rgb, 1.0);\n}\n";
+static const char fs_bright[] = HEAD SRC
+    "void main() { vec3 c = 0.25 * (src(v_uv + u_px * vec2(-1.0, -1.0)).rgb + src(v_uv + u_px * vec2(1.0, -1.0)).rgb + src(v_uv + u_px * vec2(-1.0, 1.0)).rgb + src(v_uv + u_px).rgb);\n"
+    " gl_FragColor = vec4(c * clamp((max(c.r, max(c.g, c.b)) * 0.6 + min(c.r, min(c.g, c.b)) * 0.4 - 0.7) * 3.3, 0.0, 1.0), 1.0); }\n";
+static const char fs_blur[] = HEAD "uniform vec2 u_dir;\n"
+    "void main() { vec3 c = texture2D(u_tex, v_uv).rgb * 0.18; for (int i = 1; i < 6; i++) { float w = 0.16 - float(i) * 0.026; vec2 d = u_dir * (float(i) * 1.6);\n"
+    " c += (texture2D(u_tex, v_uv + d).rgb + texture2D(u_tex, v_uv - d).rgb) * w; } gl_FragColor = vec4(c, 1.0); }\n";
+// A Voodoo keeps 5, 6 and 5 bits of each colour. It adds a small pattern first, so that shades in between become dots.
+static const char fs_out[] = HEAD
+    "vec3 voodoo(vec2 at) {\n vec2 p = clamp(at, vec2(0.5), 1.0 / u_px - 0.5); vec3 v = floor(texture2D(u_tex, p * u_px).rgb * 255.0 + 0.5);\n"
+    "#ifdef DITHER\n"
+    " vec2 q = mod(floor(p), 4.0), hi = floor(q * 0.5), lo = q - hi * 2.0;\n"
+    " float d = 8.0 * abs(lo.x - lo.y) + 4.0 * lo.y + 2.0 * abs(hi.x - hi.y) + hi.y;\n"
+    " vec2 rb = floor((2.0 * v.rb - floor(v.rb / 16.0) + floor(v.rb / 128.0) + d) / 16.0); float g = floor((4.0 * v.g - floor(v.g / 16.0) + floor(v.g / 64.0) + d) / 16.0);\n"
+    " return vec3(rb.x / 31.0, g / 63.0, rb.y / 31.0);\n"
+    "#else\n return floor(v / vec3(8.0, 4.0, 8.0)) / vec3(31.0, 63.0, 31.0);\n#endif\n}\n"
+    // The filter on the way to the monitor: neighbours that are within a step or so are averaged in.
+    "void take(inout vec3 sum, inout vec3 n, vec3 c, vec3 o) { vec3 w = step(abs(o - c), vec3(0.049, 0.033, 0.049)); sum += o * w; n += w; }\n"
+    "void main() {\n vec2 at = v_uv / u_px; vec3 c = voodoo(at), sum = c, n = vec3(1.0);\n"
+    "#if OUT == 1\n take(sum, n, c, voodoo(at + vec2(-1.0, 0.0))); take(sum, n, c, voodoo(at + vec2(1.0, 0.0))); take(sum, n, c, voodoo(at + vec2(2.0, 0.0)));\n#endif\n"
+    "#if OUT == 2\n take(sum, n, c, voodoo(at + vec2(1.0, 0.0))); take(sum, n, c, voodoo(at + vec2(0.0, 1.0))); take(sum, n, c, voodoo(at + vec2(1.0, 1.0)));\n#endif\n"
+    " gl_FragColor = vec4(sum / n, 1.0);\n}\n";
+
+static GLuint build(const char *defs, const char *fs) { static char s[9000]; snprintf(s, sizeof s, "%s%s", defs, fs); return post_program(vs, s); }
+
+unsigned post_frame(uint32_t l, unsigned src, int w, int h, bool four) {
+    unsigned aa = GS_LOOK_GET(l, GS_LOOK_AA), dof = GS_LOOK_GET(l, GS_LOOK_DOF), bloom = GS_LOOK_GET(l, GS_LOOK_BLOOM), vib = GS_LOOK_GET(l, GS_LOOK_VIB), blur = GS_LOOK_GET(l, GS_LOOK_BLUR);
+    static const float trail[4] = { 0, 0.35f, 0.55f, 0.72f }, glow[4] = { 0, 0.5f, 0.9f, 1.5f }, wide[4] = { 0, 1.0f, 1.8f, 2.8f };
+    glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glColorMask(1, 1, 1, 1); glDepthMask(0);
+    unsigned style = GS_LOOK_GET(l, GS_LOOK_STYLE);
+    uint32_t key = (l & (GS_LOOK_PUT(7, GS_LOOK_STYLE) | GS_LOOK_PUT(3, GS_LOOK_DOF) | GS_LOOK_PUT(3, GS_LOOK_BLOOM) | GS_LOOK_PUT(3, GS_LOOK_VIB) | GS_LOOK_PUT(3, GS_LOOK_BLUR))) | (aa == 1) | (uint32_t)four << 1;
+    if (key != mix_key) {
+        char d[220]; snprintf(d, sizeof d, "#define STYLE %u\n%s%s%s%s%s%s", style, four ? "#define FOUR\n" : "", aa == 1 ? "#define FXAA\n" : "", dof ? "#define DOF\n" : "", bloom ? "#define BLOOM\n" : "", vib ? "#define VIB\n" : "", blur ? "#define BLUR\n" : "");
+        if (mix_prog) glDeleteProgram(mix_prog);
+        mix_prog = build(d, fs_mix);
+        if (bright_prog) glDeleteProgram(bright_prog);
+        bright_prog = bloom ? build(four ? "#define FOUR\n" : "", fs_bright) : 0;
+        if (bloom && !blur_prog) blur_prog = build("", fs_blur);
+        mix_key = key;
+    }
+    if (bloom) {
+        int sw = (w + 3) / 4, sh = (h + 3) / 4;
+        target(&small[0], sw, sh); glUseProgram(bright_prog); u1i(bright_prog, "u_tex", 0); u2f(bright_prog, "u_px", 1.0f / (float)w, 1.0f / (float)h); input(0, src, !four); post_quad(0, 2);
+        glUseProgram(blur_prog); u1i(blur_prog, "u_tex", 0);
+        for (int i = 0; i < 2; i++) { target(&small[i ^ 1], sw, sh); input(0, small[i].tex, true); u2f(blur_prog, "u_dir", i ? 0 : 1.0f / (float)sw, i ? 1.0f / (float)sh : 0); post_quad(0, 2); }
+    }
+    int to = now_ ^ 1;
+    target(&work[to], w, h);
+    glUseProgram(mix_prog); u1i(mix_prog, "u_tex", 0); u1i(mix_prog, "u_last", 2); u1i(mix_prog, "u_glow", 3); u2f(mix_prog, "u_px", 1.0f / (float)w, 1.0f / (float)h);
+    u1f(mix_prog, "u_blur", have_last && work[now_].w == w ? trail[blur] : 0); u1f(mix_prog, "u_bloom", glow[bloom]); u1f(mix_prog, "u_vib", 1.0f + 0.3f * (float)vib); u1f(mix_prog, "u_dof", wide[dof] * (float)h / 480.0f);
+    if (blur && work[now_].tex) input(2, work[now_].tex, false);
+    if (bloom) input(3, small[0].tex, true);
+    input(0, src, !four);
+    post_quad(0, 2);
+    now_ = to; have_last = true;
+    if (!GS_LOOK_GET(l, GS_LOOK_16BIT)) { done = work[to]; return work[to].tex; }
+    static target_t last;                                // a picture of its own, so that the trail keeps its 24 bits
+    key = l & (GS_LOOK_PUT(1, GS_LOOK_DITHER) | GS_LOOK_PUT(3, GS_LOOK_OUT));
+    if (key != out_key) {
+        char d[60]; snprintf(d, sizeof d, "%s#define OUT %u\n", GS_LOOK_GET(l, GS_LOOK_DITHER) ? "#define DITHER\n" : "", GS_LOOK_GET(l, GS_LOOK_OUT));
+        if (out_prog) glDeleteProgram(out_prog); else memset(&last, 0, sizeof last);
+        out_prog = build(d, fs_out); out_key = key;
+    }
+    target(&last, w, h); glUseProgram(out_prog); u1i(out_prog, "u_tex", 0); u2f(out_prog, "u_px", 1.0f / (float)w, 1.0f / (float)h); input(0, work[to].tex, false); post_quad(0, 2);
+    done = last;
+    return last.tex;
+}
+
+// ---------------------------------------------------------------- figures
+static const char letters[] = "0123456789ABCDEFGHIKLMNOPRSTUW./% ";
+static const uint8_t glyph[][7] = {                      // 5 x 7, highest bit left
+    {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},{31,2,4,2,1,17,14},{2,6,10,18,31,2,2},{31,16,30,1,1,17,14},{6,8,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},{14,17,17,15,1,2,12},
+    {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{14,17,16,16,16,17,14},{28,18,17,17,17,18,28},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},{14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
+    {17,18,20,24,20,18,17},{16,16,16,16,16,16,31},{17,27,21,21,17,17,17},{17,25,21,19,17,17,17},{14,17,17,17,17,17,14},{30,17,17,30,16,16,16},{30,17,17,30,20,18,17},{15,16,16,14,1,1,30},{31,4,4,4,4,4,4},{17,17,17,17,17,17,14},{17,17,17,21,21,27,17},
+    {0,0,0,0,0,12,12},{1,1,2,4,8,16,16},{24,25,2,4,8,19,3},{0,0,0,0,0,0,0} };
+#define COLS 24
+#define ROWS 4
+static uint32_t pic[(ROWS * 10 + 3) * (COLS * 6 + 6)];
+static void text(int row, const char *s) {
+    int stride = COLS * 6 + 6;
+    for (int i = 0; s[i] && i < COLS; i++) {
+        const char *at = strchr(letters, s[i]);
+        if (at) for (int y = 0; y < 7; y++) for (int x = 0; x < 5; x++) if (glyph[at - letters][y] >> (4 - x) & 1) pic[(row * 10 + 3 + y) * stride + 4 + i * 6 + x] = 0xff55ff55;
+    }
+}
+static double clock_s(clockid_t c) { struct timespec t; clock_gettime(c, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
+unsigned post_stats(int level, uint32_t tris, uint64_t dwords, int *w, int *h) {
+    static double t0, cpu0; static uint32_t frames, tris0; static uint64_t d0;
+    double t = clock_s(CLOCK_MONOTONIC); frames++;
+    if (!stats_tex || t - t0 >= 0.5) {
+        char s[4][40]; double dt = t - t0, cpu = clock_s(CLOCK_THREAD_CPUTIME_ID), kb = (double)(dwords - d0) / 256; int temp = 0;
+        FILE *f = level > 1 ? fopen("/sys/class/thermal/thermal_zone0/temp", "r") : NULL;
+        if (f) { if (fscanf(f, "%d", &temp) != 1) temp = 0; fclose(f); }
+        bool first = !t0 || dt > 5;
+        if (first) snprintf(s[0], sizeof s[0], "FPS");
+        else snprintf(s[0], sizeof s[0], level > 1 ? "%.0f FPS  %.1f MS" : "%.0f FPS", frames / dt, dt * 1000 / frames);
+        snprintf(s[1], sizeof s[1], "ISA %.1f MB/S  %.0f KB", first ? 0 : kb / 1024 / dt, first ? 0 : kb / frames);
+        snprintf(s[2], sizeof s[2], "%.0f TRIANGLES", first ? 0 : (double)(tris - tris0) / frames);
+        if (temp) snprintf(s[3], sizeof s[3], "CPU %.0f%%  %d C", first ? 0 : (cpu - cpu0) * 100 / dt, temp / 1000); else snprintf(s[3], sizeof s[3], "CPU %.0f%%", first ? 0 : (cpu - cpu0) * 100 / dt);
+        for (unsigned i = 0; i < sizeof pic / sizeof *pic; i++) pic[i] = 0xff000000;
+        for (int i = 0; i < (level > 1 ? 4 : 1); i++) text(i, s[i]);
+        t0 = t; cpu0 = cpu; frames = 0; tris0 = tris; d0 = dwords;
+        glActiveTexture(GL_TEXTURE0);
+        if (!stats_tex) glGenTextures(1, &stats_tex);
+        glBindTexture(GL_TEXTURE_2D, stats_tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, COLS * 6 + 6, ROWS * 10 + 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, pic);
+    }
+    *w = level > 1 ? COLS * 6 + 6 : 48; *h = level > 1 ? ROWS * 10 + 3 : 13;
+    return stats_tex;
+}

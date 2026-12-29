@@ -21,7 +21,7 @@ int  hw_claim(void) {
 void hw_release(void) { if (claim) CloseHandle(claim); claim = 0; }
 
 static HANDLE open_read(const char *name) { return CreateFileA(name, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0); }
-/* The game's folder first, then the driver's own. */
+/* The game's folder first, then the driver's own, then WINDOWS, where the settings program keeps those for all games. */
 int  hw_open(const char *name) {
     HANDLE h = open_read(name); char path[MAX_PATH + 16]; int n, i;
     if (h != INVALID_HANDLE_VALUE) return (int)h;
@@ -30,6 +30,12 @@ int  hw_open(const char *name) {
     for (i = 0; i < 13 && name[i]; i++) path[n + i] = name[i];
     path[n + i] = 0;
     h = open_read(path);
+    if (h == INVALID_HANDLE_VALUE && (n = (int)GetWindowsDirectoryA(path, MAX_PATH)) > 0) {
+        if (path[n - 1] != '\\') path[n++] = '\\';
+        for (i = 0; i < 13 && name[i]; i++) path[n + i] = name[i];
+        path[n + i] = 0;
+        h = open_read(path);
+    }
     return h == INVALID_HANDLE_VALUE ? -1 : (int)h;
 }
 int  hw_read(int f, void *p, u32 n) { DWORD got = 0; return ReadFile((HANDLE)f, p, n, &got, 0) ? (int)got : 0; }

@@ -20,6 +20,10 @@ while i + 4 <= len(d):
 print(len(o) // 2 - 1, 'clears and swaps, then black:', o[-2:] == [(3, 0), (2, 0)] and i == len(d))
 P
 )"
+cp GLIDEISA.CFG keep.cfg; rm GLIDEISA.CFG; printf 'AA=4\r\nBLOOM=1\r\n' > wine/drive_c/windows/GLIDEISA.CFG; stream c.gs; w run.exe life.exe >/dev/null
+want "settings for all games, from the Windows folder" "13000001 00010002" "$(od -An -tx4 -j16 -N8 c.gs)"
+printf 'AA=FXAA\r\n' > GLIDEISA.CFG; stream c.gs; w run.exe life.exe >/dev/null; want "a game's own settings come first" "13000001 00000001" "$(od -An -tx4 -j16 -N8 c.gs)"
+rm wine/drive_c/windows/GLIDEISA.CFG; mv keep.cfg GLIDEISA.CFG
 (w run.exe life.exe hold >/dev/null &); sleep 2; stream b.gs
 want "a second program is refused" "not opened" "$(w run.exe life.exe)"; want "and told why" "Another program" "$(<GLIDEISA.LOG)"; sleep 4
 want "then allowed" "opened" "$(w run.exe life.exe)"

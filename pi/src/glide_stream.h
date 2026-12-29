@@ -60,6 +60,28 @@
 /* COPY: from x | y << 16, w | h << 16, to x | y << 16, y counting down from the top. Copies between the two pictures inside the Pi.
  * Flags: 1 = from the front buffer to the back one, 0 = from the back one to the front; 2 = show the front buffer now (renderer 0.11 and later). */
 #define GS_COPY     0x12
+/* LOOK: how the picture is drawn and finished, from the player's settings. One dword, GS_LOOK_* below; more may follow in later
+ * versions and are ignored. Sent straight after HELLO, only if it is not 0: 0 is the picture as it always was.
+ * It empties both pictures (renderer 0.12 and later; earlier ones skip it). */
+#define GS_LOOK     0x13
+/* Where each setting sits in the dword: shift, then bits. */
+#define GS_LOOK_AA      0, 3   /* 0 = none, 1 = FXAA, 2 = 4x multisampling, 3 = T-buffer: 4 samples in a turned square */
+#define GS_LOOK_DOUBLE  3, 1   /* twice the width and height. Not together with the T-buffer, which wins */
+#define GS_LOOK_FILTER  4, 2   /* 0 = the game's, 1 = point, 2 = bilinear, 3 = trilinear */
+#define GS_LOOK_SHARP   6, 2   /* 0 to 3: textures half a mipmap level sharper for each */
+#define GS_LOOK_16BIT   8, 1
+#define GS_LOOK_DITHER  9, 1   /* these two only with 16 bit */
+#define GS_LOOK_OUT    10, 2   /* output filter: 1 = 4x1 as Voodoo 1 and 2, 2 = 2x2 as Voodoo 3 */
+#define GS_LOOK_BLUR   12, 2   /* 0 to 3 */
+#define GS_LOOK_DOF    14, 2   /* 0 to 3 */
+#define GS_LOOK_BLOOM  16, 2   /* 0 to 3 */
+#define GS_LOOK_VIB    18, 2   /* 0 to 3 */
+#define GS_LOOK_STATS  20, 2   /* 1 = frame rate, 2 = everything */
+#define GS_LOOK_STYLE  22, 3   /* 1 = black and white, 2 = green monitor, 3 = amber monitor, 4 = cel shaded */
+#define GS_LOOK_PUT_(v, shift, bits) ((unsigned long)((v) & ((1ul << (bits)) - 1ul)) << (shift))
+#define GS_LOOK_GET_(d, shift, bits) ((unsigned)((d) >> (shift)) & ((1u << (bits)) - 1u))
+#define GS_LOOK_PUT(v, field) GS_LOOK_PUT_(v, field)
+#define GS_LOOK_GET(d, field) GS_LOOK_GET_(d, field)
 /* GAMMA: float. */
 #define GS_GAMMA    0x0B
 /* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the

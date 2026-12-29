@@ -33,12 +33,13 @@ static uint32_t pack(const float *c) { return (uint32_t)lrintf(c[3] * 255) << 24
 static float cl(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 static void tex1(uint32_t addr, int fmt, const void *p, int bytes) { gs_mem(&g, GS_TEXMEM, addr, p, (uint32_t)bytes); gs_state(&g, GS_R_TEXADDR, addr); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(fmt, 8, 8, 3)); gs_state(&g, GS_R_TEXMODE, 0); }
 
+static bool four;                                        // drawing with 4 samples
 static void t_cover(void) {
     begin("coverage"); gs_clear(&g, 0xff000040, 0xffff); rect(10, 5, 20, 9, 0xffff8020, 1, 0, 0, 0); grab();
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, x >= 10 && x < 20 && y >= 5 && y < 9 ? 0xff8020 : 0x000040, 0);
     begin("lower-left origin and clip"); gs_clear(&g, 0xff000040, 0xffff); gs_state(&g, GS_R_MISC, 1 << 4 | 1 << 6);
     gs_state(&g, GS_R_CLIPMIN, 12 | 6 << 16); gs_state(&g, GS_R_CLIPMAX, 60 | 40 << 16); rect(10, 5, 20, 9, 0xffff8020, 1, 0, 0, 0); grab();
-    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, x >= 12 && x < 20 && H - 1 - y >= 6 && H - 1 - y < 9 ? 0xff8020 : 0x000040, 0);
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, x >= 12 && x < 20 && H - 1 - y >= 6 && H - 1 - y < 9 ? 0xff8020 : 0x000040, four && x == 11 ? 255 : 0);     // the software GPU lets half a pixel past the clip window with 4 samples
     begin("clear obeys clip and colour mask"); gs_clear(&g, 0xff112233, 0xffff); gs_state(&g, GS_R_CLIPMIN, 8 | 8 << 16); gs_state(&g, GS_R_CLIPMAX, 16 | 16 << 16); gs_clear(&g, 0xffffffff, 0);
     gs_state(&g, GS_R_MISC, 0); gs_clear(&g, 0xff00ff00, 0); grab();
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, x >= 8 && x < 16 && y >= 8 && y < 16 ? 0xffffff : 0x112233, 0);
@@ -72,7 +73,7 @@ static void t_combine(void) {
 }
 
 static void t_formats(void) {
-    static uint32_t pal[256], ncc[12]; int y[16], iq[8][3];
+    static uint32_t pal[256], ncc[12]; int y[16], iq[8][3]; memset(ncc, 0, sizeof ncc);
     for (int i = 0; i < 256; i++) pal[i] = (uint32_t)rand() & 0xffffff;
     for (int i = 0; i < 16; i++) { y[i] = rand() & 255; ncc[i / 4] |= (uint32_t)y[i] << (8 * (i % 4)); }
     for (int i = 0; i < 8; i++) for (int c = 0; c < 3; c++) { iq[i][c] = rand() % 511 - 255; ncc[4 + i] |= (uint32_t)(iq[i][c] & 0x1ff) << (18 - 9 * c); }
@@ -223,7 +224,7 @@ static void t_lfb(unsigned fbo) {
     begin("drawing to the front"); gs_clear(&g, 0xff0000ff, 0xffff); gs_swap(&g, 0); gs_clear(&g, 0xff00ff00, 0xffff); gs_cmd(&g, GS_TARGET, 0, 1); gs_w(&g, 1); rect(0, 0, 10, 10, 0xffff0000, 1, 0, 0, 0); run(); render_pause(); render_read_front(px, &pw, &ph); want(5, 5, 0xff0000, 0); want(20, 5, 0x0000ff, 0);
     gs_cmd(&g, GS_TARGET, 0, 1); gs_w(&g, 0); rect(20, 0, 30, 10, 0xffffffff, 1, 0, 0, 0); run(); render_read_front(px, &pw, &ph); want(25, 5, 0x0000ff, 0); grab(); want(5, 5, 0x00ff00, 0); want(25, 5, 0xffffff, 0);
     begin("output: right way up, 4:3, gamma"); gs_cmd(&g, GS_GAMMA, 0, 1); gs_w(&g, gs_f(2.0f)); gs_clear(&g, 0xff404040, 0xffff); rect(0, 0, 32, 24, 0xffff0000, 1, 0, 0, 0); grab();
-    static uint8_t o[320 * 120 * 4]; glBindFramebuffer(GL_FRAMEBUFFER, fbo); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); // GL order: the first row is the bottom one
+    static uint8_t o[320 * 120 * 4]; (void)fbo; glBindFramebuffer(GL_FRAMEBUFFER, render_out_fbo()); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); // GL order: the first row is the bottom one
     #define O(x, y) (o + ((119 - (y)) * 320 + (x)) * 4)
     ok(O(100, 20)[0] == 255 && O(100, 20)[1] == 0, "top left is red"); ok(O(200, 20)[1] == 128, "gamma 2 takes 0x40 to 0x80"); ok(O(100, 100)[1] == 128, "bottom left is grey"); ok(O(40, 60)[1] == 0 && O(290, 60)[1] == 0, "black bars"); ok(O(82, 60)[1] || O(82, 30)[0], "picture starts at 80");
 }
@@ -248,12 +249,100 @@ static void t_stream(void) {
     render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); what = "after damaged streams"; ok(crc() == a, "the picture differs"); free(s.d);
 }
 
+// ---------------------------------------------------------------- the player's settings (GS_LOOK)
+static uint8_t was[1024 * 1024 * 4];
+static void look(uint32_t v) { gs_cmd(&g, GS_LOOK, 0, 1); gs_w(&g, v); }
+static void ramp(void) {                                 // every shade, and a hard edge
+    gs_clear(&g, 0xff000000, 0xffff);
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { uint32_t c = 0xff000000u | (uint32_t)(x * 4) << 16 | (uint32_t)(y * 5) << 8 | (uint32_t)((x * 3 + y * 2) & 255); if (x > 40 && y > 30) c = x & 1 ? 0xffffffff : 0xff000000; rect((float)x, (float)y, (float)x + 1, (float)y + 1, c, 1, 0, 0, 0); }
+}
+// The Voodoo's sums, on whole numbers, as its specification has them.
+static void voodoo(const uint8_t *c, int x, int y, bool dither, int *o) {
+    static const int m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }; int d = m[(y & 3) * 4 + (x & 3)];
+    for (int i = 0; i < 3; i++) { int v = c[i]; o[i] = !dither ? v >> (i == 1 ? 2 : 3) : i == 1 ? ((v << 2) - (v >> 4) + (v >> 6) + d) >> 4 : ((v << 1) - (v >> 4) + (v >> 7) + d) >> 4; }
+}
+static void t_colour(void) {
+    begin("the plain ramp"); ramp(); grab(); memcpy(was, px, sizeof was);
+    for (int dither = 0; dither < 2; dither++) for (int out = 0; out < 3; out++) {
+        static char nm[60]; snprintf(nm, sizeof nm, "16 bit, dither %d, output filter %d", dither, out); begin(nm);
+        look((uint32_t)(GS_LOOK_PUT(1, GS_LOOK_16BIT) | GS_LOOK_PUT(dither, GS_LOOK_DITHER) | GS_LOOK_PUT(out, GS_LOOK_OUT))); ramp(); grab();
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+            static const int off[3][3][2] = { { { 0 } }, { { -1, 0 }, { 1, 0 }, { 2, 0 } }, { { 1, 0 }, { 0, 1 }, { 1, 1 } } };
+            int c[3]; float f[3]; voodoo(was + (y * W + x) * 4, x, y, dither, c);
+            for (int i = 0; i < 3; i++) {
+                float full = i == 1 ? 63 : 31, sum = c[i]; int n = 1;
+                for (int k = 0; k < 3 && out; k++) { int X = x + off[out][k][0], Y = y + off[out][k][1], q[3]; X = X < 0 ? 0 : X >= W ? W - 1 : X; Y = Y >= H ? H - 1 : Y; voodoo(was + (Y * W + X) * 4, X, Y, dither, q); if (abs(q[i] - c[i]) <= (i == 1 ? 2 : 1)) { sum += q[i]; n++; } }
+                f[i] = sum / (float)n / full; }
+            near4(x, y, f, 1.1f); }
+    }
+    begin("dithering keeps the brightness"); look((uint32_t)(GS_LOOK_PUT(1, GS_LOOK_16BIT) | GS_LOOK_PUT(1, GS_LOOK_DITHER)));
+    gs_clear(&g, 0xff4a4a4a, 0xffff); grab(); { int sum = 0; for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) sum += px[(y * W + x) * 4]; ok(abs(sum / 256 - 0x4a) <= 1, "the mean moved"); }
+    begin("the game reads back its own picture, not the finished one"); static uint32_t got[2]; extern void keep_answer(const uint32_t *, uint32_t); render_answer = keep_answer; (void)got;
+    look((uint32_t)(GS_LOOK_PUT(3, GS_LOOK_VIB) | GS_LOOK_PUT(1, GS_LOOK_DOUBLE))); gs_clear(&g, 0xff804020, 0xffff); gs_cmd(&g, GS_READ, 0, 2); gs_w(&g, 4 | 4 << 16); gs_w(&g, 2 | 1 << 16); run(); extern uint32_t kept_answer; ok(kept_answer == ((0x80u >> 3 << 11 | 0x40u >> 2 << 5 | 0x20u >> 3) * 0x10001u), "wrong pixels"); render_answer = NULL; grab();
+}
+uint32_t kept_answer; void keep_answer(const uint32_t *p, uint32_t n); void keep_answer(const uint32_t *p, uint32_t n) { kept_answer = n ? p[0] : 0; }
+
+static void slope(float dy) { gs_cmd(&g, GS_TRIS, V_ALL | GS_P_FAN, 18); vert(0, 20, ~0u, 1, 0, 0, 0); vert(W, 20 + dy, ~0u, 1, 0, 0, 0); vert(0, 60, ~0u, 1, 0, 0, 0); gs_cmd(&g, GS_TRIS, V_ALL | GS_P_FAN, 18); vert(W, 20 + dy, ~0u, 1, 0, 0, 0); vert(W, 60, ~0u, 1, 0, 0, 0); vert(0, 60, ~0u, 1, 0, 0, 0); }
+static int shades(void) { bool seen[256] = { 0 }; int n = 0; for (int i = 0; i < W * H; i++) if (!seen[px[i * 4]]) { seen[px[i * 4]] = true; n++; } return n; }
+static void t_edges(int aa, bool twice, const char *name) {
+    uint32_t l = (uint32_t)(GS_LOOK_PUT(aa, GS_LOOK_AA) | GS_LOOK_PUT(twice, GS_LOOK_DOUBLE)); static char nm[80];
+    snprintf(nm, sizeof nm, "%s: a slope", name); begin(nm); look(l); gs_clear(&g, 0xff000000, 0xffff); slope(8); grab();
+    ok(shades() >= (twice ? 3 : 4), "the edge has no shades in between");
+    // How much of each column is covered must follow the line. Without smoothing it is off by up to half a pixel.
+    float worst = 0; for (int x = 1; x < W - 1; x++) { float cover = 0; for (int y = 0; y < H; y++) cover += px[(y * W + x) * 4] / 255.0f; float e = fabsf(cover - (H - 20 - (x + 0.5f) * 8 / W)); if (e > worst) worst = e; }
+    ok(worst < (aa == 1 ? 0.65f : 0.3f), "the edge is in the wrong place");
+    for (int x = 0; x < W; x++) { want(x, 15, 0, 0); want(x, 32, 0xffffff, 0); }
+}
+static void t_cutout(int force) {
+    static uint16_t t[64 * 64]; for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) t[y * 64 + x] = (uint16_t)(x + y / 4 < 40 ? 0xf0f0 : 0x00f0);
+    begin(force == 1 ? "smooth cut-outs" : "smooth cut-outs, the other way"); look((uint32_t)GS_LOOK_PUT(2, GS_LOOK_AA)); gs_mem(&g, GS_TEXMEM, 0x8000, t, sizeof t); gs_state(&g, GS_R_TEXADDR, 0x8000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(12, 2, 2, 3)); gs_state(&g, GS_R_TEXMODE, 3);
+    gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_state(&g, GS_R_ALPHACOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_state(&g, GS_R_ALPHATEST, 4 | 127 << 8); gs_clear(&g, 0xff000000, 0xffff); rect(0, 0, W, H, ~0u, 1, 0, 200, 200); grab();
+    want(5, 20, 0x00ff00, 0); want(60, 20, 0, 0); ok(shades() >= 1, ""); int part = 0; for (int i = 0; i < W * H; i++) part += px[i * 4 + 1] > 20 && px[i * 4 + 1] < 235; ok(part > 10, "the edge of the cut-out is not smooth");
+    begin("a cut-out that is also see-through is left alone"); look((uint32_t)GS_LOOK_PUT(2, GS_LOOK_AA)); gs_state(&g, GS_R_ALPHATEST, 4 | 1 << 8); gs_state(&g, GS_R_BLEND, gs_blend(1, 5, 4, 0)); gs_clear(&g, 0xff000000, 0xffff); full(0x80ffffff); grab(); want(9, 9, 0x808080, 1);
+}
+static void t_effects(void) {
+    begin("a frame with nothing asked for"); look(0); ramp(); grab(); begin("no difference"); ramp(); grab(); memcpy(was, px, sizeof was); begin("look 0 changes nothing"); look(0); ramp(); grab(); ok(!memcmp(was, px, W * H * 4), "pixels differ");
+    begin("motion blur"); look((uint32_t)GS_LOOK_PUT(3, GS_LOOK_BLUR)); gs_clear(&g, 0xffffffff, 0xffff); grab(); want(9, 9, 0xffffff, 0); gs_clear(&g, 0xff000000, 0xffff); grab(); want(9, 9, 0xb8b8b8, 1.6f); gs_clear(&g, 0xff000000, 0xffff); grab(); want(9, 9, 0x848484, 2.6f); for (int i = 0; i < 30; i++) { gs_clear(&g, 0xff000000, 0xffff); grab(); } ok(px[0] <= 2, "the trail never ends");
+    begin("a new session has no trail"); look((uint32_t)GS_LOOK_PUT(3, GS_LOOK_BLUR)); gs_clear(&g, 0xff102030, 0xffff); grab(); want(9, 9, 0x102030, 0);
+    begin("vibrance leaves greys alone"); look((uint32_t)GS_LOOK_PUT(3, GS_LOOK_VIB)); gs_clear(&g, 0xff777777, 0xffff); rect(0, 0, 20, 20, 0xffa06060, 1, 0, 0, 0); grab(); want(40, 9, 0x777777, 1); ok(px[(9 * W + 9) * 4] > 0xa8 && px[(9 * W + 9) * 4 + 1] < 0x5a, "colours are not stronger");
+    begin("bloom"); look((uint32_t)GS_LOOK_PUT(3, GS_LOOK_BLOOM)); gs_clear(&g, 0xff202020, 0xffff); rect(20, 20, 28, 28, 0xffffffff, 1, 0, 0, 0); grab(); ok(px[(24 * W + 30) * 4] > 0x28, "no glow beside the light"); want(60, 4, 0x202020, 3); want(24, 24, 0xffffff, 0);
+    begin("bloom leaves a dull picture alone"); look((uint32_t)GS_LOOK_PUT(3, GS_LOOK_BLOOM)); gs_clear(&g, 0xff8a94b8, 0xffff); grab(); want(20, 20, 0x8a94b8, 1);
+    for (int m = 1; m <= 2; m++) { begin(m == 2 ? "depth of field, w" : "depth of field, z"); g.n = 0; gs_hello(&g, 640, 480); look((uint32_t)GS_LOOK_PUT(3, GS_LOOK_DOF)); gs_state(&g, GS_R_DEPTH, gs_depth(m, m == 2 ? 1 : 4, 1, 0)); gs_clear(&g, 0, m == 2 ? 0xffff : 0);
+        for (int x = 0; x < 640; x += 4) { rect((float)x, 0, x + 4.0f, 100, x & 4 ? ~0u : 0xff000000, 1 / 512.0f, 65535 / 512.0f, 0, 0); rect((float)x, 100, x + 4.0f, 480, x & 4 ? ~0u : 0xff000000, 1 / 4.0f, 65535 / 4.0f, 0, 0); } grab();
+        want(321, 300, 0, 1); want(325, 300, 0xffffff, 1); ok(abs(px[(30 * 640 + 321) * 4] - px[(30 * 640 + 325) * 4]) < 120, "what is far away is still sharp"); }
+    static const struct { int style; uint32_t want; } st[] = { { 1, 0x5f5f5f }, { 2, 0x185f21 }, { 3, 0x5f420e } };
+    for (int i = 0; i < 3; i++) { begin("picture styles"); look((uint32_t)GS_LOOK_PUT(st[i].style, GS_LOOK_STYLE)); gs_clear(&g, 0xff804a80, 0xffff); grab(); want(9, 9, st[i].want, 1.6f); }
+    begin("cel shading"); look((uint32_t)GS_LOOK_PUT(4, GS_LOOK_STYLE)); gs_clear(&g, 0xff000000, 0xffff); for (int x = 0; x < W; x++) { uint32_t v = (uint32_t)x * 4; rect((float)x, 0, x + 1.0f, H, 0xff000000 | v * 0x10101, 1, 0, 0, 0); } rect(20, 20, 40, 30, ~0u, 1, 0, 0, 0); grab();
+    { int n = 1; for (int x = 1; x < W; x++) n += px[(5 * W + x) * 4] != px[(5 * W + x - 1) * 4]; ok(n >= 3 && n <= 6, "a smooth ramp should become a few bands"); } want(20, 25, 0, 2); ok(px[(25 * W + 30) * 4] > 230, "the middle of the white square is not white");
+    begin("texture filters"); static uint16_t t[2 * 64 * 64]; for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) t[y * 64 + x] = (x ^ y) & 1 ? 0xffff : 0; for (int f = 0; f < 4; f++) {
+        g.n = 0; gs_hello(&g, W, H); look((uint32_t)GS_LOOK_PUT(f, GS_LOOK_FILTER)); gs_mem(&g, GS_TEXMEM, 0x10000, t, 64 * 64 * 2); gs_state(&g, GS_R_TEXADDR, 0x10000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 2, 2, 3)); gs_state(&g, GS_R_TEXMODE, f == 1 ? 3 : 0); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0));
+        rect(0, 0, W, H, ~0u, 1, 0, 9.3f, 7.1f); grab(); int mid = 0; for (int i = 0; i < W * H; i++) mid += px[i * 4] > 40 && px[i * 4] < 215; ok(f < 2 ? !mid : mid > 500, f < 2 ? "blended, but should be sharp" : "sharp, but should be blended"); }
+    begin("statistics"); static uint8_t o[320 * 120 * 4]; look((uint32_t)GS_LOOK_PUT(2, GS_LOOK_STATS)); gs_clear(&g, 0xff0000ff, 0xffff); grab(); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); { glBindFramebuffer(GL_FRAMEBUFFER, render_out_fbo()); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); int green = 0, black = 0; for (int i = 0; i < 320 * 120; i++) { green += o[i * 4 + 1] == 255 && o[i * 4] == 0x55; black += !o[i * 4] && !o[i * 4 + 2]; } ok(green > 60 && black > 3000, "no figures in the corner"); } want(9, 9, 0x0000ff, 0);
+}
+static unsigned test_fbo;
+static void everything(unsigned fbo) {
+    t_cover(); t_combine(); t_formats(); t_perspective();
+    if (!(render_default_look & GS_LOOK_PUT(1, GS_LOOK_DOUBLE))) t_aspect_mips();   /* at 2x a sharper level is right */ t_tests(); t_fixed_depth(); t_blend(); t_fog(); t_memory(); t_reopen(); t_lfb(fbo); t_copy();
+}
+
 int main(void) {
     unsigned fbo; setvbuf(stdout, NULL, _IONBF, 0);
     if (!offscreen_open(320, 120, &fbo) || !render_init(320, 120, fbo, NULL)) return 2;
-    t_cover(); t_combine(); t_formats(); t_perspective(); t_aspect_mips(); t_tests(); t_fixed_depth(); t_blend(); t_fog(); t_memory(); t_reopen(); t_lfb(fbo); t_copy();
+    test_fbo = fbo;
+    everything(fbo); t_colour(); t_effects(); t_edges(1, false, "FXAA"); t_edges(0, true, "2x"); t_edges(3, false, "T-buffer");
     what = "GL"; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
-    t_stream();
+    t_stream(); rstats.bad = rstats.unknown = 0;
+    // Everything again, with the picture drawn in each of the other ways. Shapes with whole-pixel edges must come out the same.
+    static const struct { const char *name; uint32_t look; int force; } ways[] = {
+        { "drawn at 2x", (uint32_t)GS_LOOK_PUT(1, GS_LOOK_DOUBLE), 0 }, { "with the T-buffer", (uint32_t)GS_LOOK_PUT(3, GS_LOOK_AA), 0 },
+        { "with 4 samples in ES", (uint32_t)GS_LOOK_PUT(2, GS_LOOK_AA), 1 }, { "with 4 samples in OpenGL", (uint32_t)GS_LOOK_PUT(2, GS_LOOK_AA), 2 } };
+    for (unsigned i = 0; i < sizeof ways / sizeof *ways; i++) {
+        int f0 = fails, c0 = checks; render_default_look = ways[i].look; output_force_samples = ways[i].force;
+        if (ways[i].force) { bool fresh; unsigned f = 0; if (!output_can_sample(ways[i].force)) { printf("  %s: not on this GPU, skipped\n", ways[i].name); continue; } (void)fresh; (void)f; t_edges(2, false, ways[i].name); t_cutout(ways[i].force); }
+        four = ways[i].force; everything(test_fbo); four = false;
+        what = ways[i].name; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
+        printf("  %s: %d checks, %d failed\n", ways[i].name, checks - c0, fails - f0);
+    }
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);
     return fails != 0;
 }
