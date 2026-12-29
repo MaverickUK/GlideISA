@@ -17,28 +17,29 @@ These are actual frames, not mock-ups: the real games ran with our driver, and o
 <tr>
 <td width="25%" align="center"><img src="docs/games/tomb-raider.jpg" alt="Tomb Raider drawn by Glide ISA"><br>Tomb Raider<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/tomb-raider-2.jpg" alt="Tomb Raider II drawn by Glide ISA"><br>Tomb Raider II<br><code>Direct3D</code></td>
+<td width="25%" align="center"><img src="docs/games/jedi-knight.jpg" alt="Jedi Knight drawn by Glide ISA"><br>Jedi Knight<br><code>Direct3D</code></td>
 <td width="25%" align="center"><img src="docs/games/need-for-speed-2-se.jpg" alt="Need for Speed II SE drawn by Glide ISA"><br>Need for Speed II SE<br><code>Glide</code></td>
-<td width="25%" align="center"><img src="docs/games/half-life-uplink.jpg" alt="Half-Life: Uplink drawn by Glide ISA"><br>Half-Life: Uplink<br><code>OpenGL</code></td>
 </tr>
 <tr>
+<td width="25%" align="center"><img src="docs/games/half-life-uplink.jpg" alt="Half-Life: Uplink drawn by Glide ISA"><br>Half-Life: Uplink<br><code>OpenGL</code></td>
 <td width="25%" align="center"><img src="docs/games/incoming.jpg" alt="Incoming drawn by Glide ISA"><br>Incoming<br><code>Direct3D</code></td>
 <td width="25%" align="center"><img src="docs/games/turok.jpg" alt="Turok: Dinosaur Hunter drawn by Glide ISA"><br>Turok: Dinosaur Hunter<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/quake-2.jpg" alt="Quake II drawn by Glide ISA"><br>Quake II<br><code>OpenGL</code></td>
-<td width="25%" align="center"><img src="docs/games/unreal-tournament.jpg" alt="Unreal Tournament drawn by Glide ISA"><br>Unreal Tournament<br><code>Glide</code></td>
 </tr>
 <tr>
+<td width="25%" align="center"><img src="docs/games/unreal-tournament.jpg" alt="Unreal Tournament drawn by Glide ISA"><br>Unreal Tournament<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/grand-theft-auto.jpg" alt="Grand Theft Auto drawn by Glide ISA"><br>Grand Theft Auto<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/outlaws.jpg" alt="Outlaws drawn by Glide ISA"><br>Outlaws<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/die-by-the-sword.jpg" alt="Die by the Sword drawn by Glide ISA"><br>Die by the Sword<br><code>Glide</code></td>
-<td width="25%" align="center"><img src="docs/games/archimedean-dynasty.jpg" alt="Archimedean Dynasty drawn by Glide ISA"><br>Archimedean Dynasty<br><code>Glide</code></td>
 </tr>
 <tr>
+<td width="25%" align="center"><img src="docs/games/archimedean-dynasty.jpg" alt="Archimedean Dynasty drawn by Glide ISA"><br>Archimedean Dynasty<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/carmageddon-2.jpg" alt="Carmageddon 2 drawn by Glide ISA"><br>Carmageddon 2<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/pod.jpg" alt="POD drawn by Glide ISA"><br>POD<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/extreme-assault.jpg" alt="Extreme Assault drawn by Glide ISA"><br>Extreme Assault<br><code>Glide</code></td>
-<td width="25%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing<br><code>Glide</code></td>
 </tr>
 <tr>
+<td width="25%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/redguard.jpg" alt="Redguard drawn by Glide ISA"><br>Redguard<br><code>Glide</code></td>
 </tr>
 </table>
@@ -72,6 +73,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Half-Life: Uplink | Demo, with 3dfx's mini OpenGL or ours | Windows | ✅ Plays, looks right. Needs a faster PC to be smooth | Not yet | 55 |
 | Heretic II | Demo | Windows | 🟡 Menus draw in 3D. No level tried: the demo refuses to load one in our simulation, with or without our card | Not yet | – |
 | Incoming | Demo, Direct3D | Windows | ✅ First mission plays, looks right | Not yet | 28 |
+| Jedi Knight | Demo, Direct3D | Windows | ✅ First level plays, looks right. Turn on 3D acceleration in its Display setup | Not yet | 7 |
 | Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
 | Outlaws | Demo | Windows | ✅ Plays, looks right | Not yet | 30 |
 | POD | 3dfx demo, uses the older `glide.dll` | Windows | ✅ Menus and a race, look right | Not yet | 18 |

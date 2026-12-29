@@ -34,5 +34,5 @@ For OpenGL games also set `WINEDLLOVERRIDES=opengl32=n`, for Direct3D games `WIN
 ## Direct3D
 [`driver/direct3d`](../direct3d): `ddraw.c` has surfaces and 2D, `d3d.c` has execute buffers, `DrawPrimitive`, textures, matrices and lights.
 It only affects the game whose folder it is in; Windows' own `ddraw.dll` stays as it is. If a game has a 3dfx version, use that: it sends less.
-Set `DDRAWISA=1` in the environment to get a log, `DDRAWISA.LOG`. `tests/d3dcompare.sh` compares it with Wine's Direct3D; [results](../../docs/compatibility.md#direct3d).
+Set `DDRAWISA=1` in the environment to get a log, `DDRAWISA.LOG`, or `DDRAWISA=2` for every 2D call too. `tests/d3dcompare.sh` compares it with Wine's Direct3D; [results](../../docs/compatibility.md#direct3d).
 **Not yet run on real Windows.**

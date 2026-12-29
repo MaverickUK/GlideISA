@@ -10,8 +10,11 @@ static int have_low, in_cmd, is_swap, test;
 
 static HANDLE answers = INVALID_HANDLE_VALUE; static char answers_path[MAX_PATH];
 static DWORD wanted, came, taken, first, offered, reset_at, args[2]; static int is_read; static WORD back[1024 * 1024];      /* 16-bit words; back[0] is number 'first' */
-static void flush(void) { DWORD n; if (fill) WriteFile(out, buf, fill, &n, 0); fill = 0; }
-static void put(DWORD v) { *(DWORD *)(buf + fill) = v; if ((fill += 4) == sizeof buf) flush(); }
+static CRITICAL_SECTION busy;
+static void flush(void) { DWORD n; EnterCriticalSection(&busy); if (fill) WriteFile(out, buf, fill, &n, 0); fill = 0; LeaveCriticalSection(&busy); }
+static void put(DWORD v) { EnterCriticalSection(&busy); *(DWORD *)(buf + fill) = v; if ((fill += 4) == sizeof buf) flush(); LeaveCriticalSection(&busy); }
+/* A menu that waits for a key sends nothing more: without this its last changes would be missing from the file. */
+static DWORD WINAPI often(void *p) { (void)p; for (;;) { Sleep(100); flush(); } }
 static void dword(DWORD v) {
     got++;
     if (test) { sum += v; return; }
@@ -91,10 +94,12 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
     char path[MAX_PATH]; add_t add; (void)r;
     if (why == DLL_PROCESS_ATTACH) DisableThreadLibraryCalls(h);
     if (why == DLL_PROCESS_ATTACH && GetEnvironmentVariableA("GLIDEISA_STREAM", path, MAX_PATH)) {
+        DWORD id; InitializeCriticalSection(&busy);
         out = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
         GetEnvironmentVariableA("GLIDEISA_ANSWERS", answers_path, MAX_PATH);
         add = (add_t)GetProcAddress(GetModuleHandleA("kernel32"), "AddVectoredExceptionHandler");
         if (add) add(1, trap);
+        CloseHandle(CreateThread(0, 0, often, 0, 0, &id));
     }
     if (why == DLL_PROCESS_DETACH) flush();
     return TRUE;

@@ -115,6 +115,7 @@ Programs that drive the Voodoo's registers themselves, such as the Blob Dylan in
 | Incoming demo | Credits, menu, briefing and the first mission. Looks as it does on Wine's own Direct3D, by eye | 28 (47) |
 | Carmageddon 2 demo, `Carma2_D3D.exe` | A race, looks right. The 3dfx version of the same demo sends 56 KB, so use that one | 91 (103) |
 | Tomb Raider II demos: Great Wall and Venice | Both levels and the inventory. As dark as on Wine's own Direct3D, by eye. Its set-up window lists the card as "Glide ISA" | 16 (28) |
+| Jedi Knight demo | The film and menus in 256 colours, then the first level with its dashboard. No reference to compare with: on Wine's own DirectDraw it crashed on the way to the menu | 7 (7) |
 | Ultim@te Race Pro demo | The film and the menus. The menu did not react to our test clicks, so no race | – |
 | Half-Life: Uplink, Direct3D mode | Stops: it asks for DirectX 6. Use OpenGL | – |
 
@@ -134,5 +135,10 @@ What games showed up:
 - Incoming gives the texture on the card an empty palette and expects `Load` to copy the colours too.
 - Carmageddon 2 locks the screen to draw its dashboard over the 3D. Such a lock goes straight to the Glide driver, which sends only what changed.
 
+- Jedi Knight asks once how long a screen row is and remembers it, so our screens now always have the 2048 bytes that Glide's have.
+- Its 256-colour film was sent line by line, 300 pieces of work for the Pi per picture. Now it goes as one.
+
+Windows' own mouse pointer is not on the card's screen, only on the PC's. Jedi Knight's menus use it; they also work with the keyboard and light up under the pointer.
+
 Left out: added highlights (specular colour), table fog is worked out at the corners only, and blend factors a Voodoo does not have become one or zero. When fog and see-through shapes meet, the whole shape gets its first corner's transparency.
-Not tried much: 256-colour screen modes, and `Lock` for reading.
+Not tried much: `Lock` for reading.

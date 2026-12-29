@@ -10,10 +10,11 @@
 card_t card;
 static int mode_w, mode_h, mode_bpp = 16; static u32 pal_stamp;
 int same_guid(const GUID *a, const GUID *b) { return !memcmp(a, b, sizeof *a); }
-/* DDRAWISA.LOG, only when the setting is there: set DDRAWISA=1 */
+int dlog_all;
+/* DDRAWISA.LOG, only when the setting is there: set DDRAWISA=1. DDRAWISA=2 also has every 2D call */
 void dlog(const char *fmt, ...) {
-    static FILE *f; static int on = -1, n; va_list a;
-    if (on < 0) { char t[8]; on = GetEnvironmentVariableA("DDRAWISA", t, 8) != 0; }
+    static FILE *f; static int n; va_list a; static int on = -1;
+    if (on < 0) { char t[8]; on = GetEnvironmentVariableA("DDRAWISA", t, 8) != 0; if (on && t[0] == '2') dlog_all = 1; }
     if (!on || n > 20000) return;
     if (!f) f = fopen("DDRAWISA.LOG", "w");
     if (f) { va_start(a, fmt); vfprintf(f, fmt, a); va_end(a); fputc('\n', f); fflush(f); n++; }
@@ -62,14 +63,17 @@ static void row565(u16 *d, const surf_t *s, const u8 *p, int n) {
     else memcpy(d, p, n * 2);
 }
 static void send_rect(surf_t *s, int x0, int y0, int x1, int y1) {
-    static u16 row[2048]; int y;
+    static u16 *all; static int size; int y, w;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
     if (x1 > s->w) x1 = s->w;
     if (y1 > s->h) y1 = s->h;
     if (!on_card(s) || x0 >= x1 || y0 >= y1) return;
-    if (s->bpp == 16 && s->pf.dwGBitMask == 0x7e0) grLfbWriteRegion(buffer_of(s), x0, y0, LFB_565, x1 - x0, y1 - y0, s->pitch, s->bits + y0 * s->pitch + x0 * 2);
-    else for (y = y0; y < y1; y++) { row565(row, s, s->bits + y * s->pitch + x0 * s->bpp / 8, x1 - x0); grLfbWriteRegion(buffer_of(s), x0, y, LFB_565, x1 - x0, 1, 4096, row); }
+    w = x1 - x0;
+    if (s->bpp == 16 && s->pf.dwGBitMask == 0x7e0) { grLfbWriteRegion(buffer_of(s), x0, y0, LFB_565, w, y1 - y0, s->pitch, s->bits + y0 * s->pitch + x0 * 2); return; }
+    if (size < s->w * s->h) { size = s->w * s->h; free(all); all = malloc(size * 2); if (!all) { size = 0; return; } }
+    for (y = y0; y < y1; y++) row565(all + (y - y0) * w, s, s->bits + y * s->pitch + x0 * s->bpp / 8, w);      /* in one piece: every write is work for the Pi */
+    grLfbWriteRegion(buffer_of(s), x0, y0, LFB_565, w, y1 - y0, w * 2, all);
 }
 static void fetch(surf_t *s) {
     if (!s->gpu) return;
@@ -125,7 +129,9 @@ static surf_t *surf_new(int w, int h, const DDPIXELFORMAT *pf, DWORD caps) {
     s->f.vt = surf_vt; s->tex1.vt = tex1_vt; s->tex2.vt = tex2_vt; s->f.obj = s->tex1.obj = s->tex2.obj = s;
     s->refs = 1; s->w = w; s->h = h; s->pf = *pf; s->caps = caps; s->addr = -1; s->stale = 1;
     s->bpp = pf->dwFlags & DDPF_ZBUFFER ? 16 : (int)pf->dwRGBBitCount;
-    s->pitch = (w * s->bpp / 8 + 7) & ~7; s->bits = calloc(1, s->pitch * h + 8); s->own = 1;
+    s->pitch = (w * s->bpp / 8 + 7) & ~7;
+    if (s->bpp == 16 && caps & (DDSCAPS_PRIMARYSURFACE | DDSCAPS_BACKBUFFER) && w <= 1024) s->pitch = 2048;      /* as Glide's: games ask once and remember it */
+    s->bits = calloc(1, s->pitch * h + 8); s->own = 1;
     return s;
 }
 M(ULONG) s_add(void *me) { SELF(surf_t, s); return ++s->refs; }
@@ -201,6 +207,7 @@ static void fill(surf_t *d, const RECT *r, DWORD c) {
 }
 M(HRESULT) s_blt(void *me, RECT *dr, void *src, RECT *sr, DWORD f, DDBLTFX *fx) {
     SELF(surf_t, d); surf_t *s = surf_of(src); RECT D, S;
+    if (dlog_all) dlog("blt %p <- %p flags %lx rect %ld %ld %ld %ld front %p card %d", d, s, f, dr ? dr->left : 0, dr ? dr->top : 0, dr ? dr->right : 0, dr ? dr->bottom : 0, card.front, on_card(d));
     if (dr) D = *dr; else { D.left = D.top = 0; D.right = d->w; D.bottom = d->h; }
     if (card.front == d && dr && card.win && !(D.left >= 0 && D.top >= 0 && D.right <= d->w && D.bottom <= d->h)) { POINT o; o.x = o.y = 0; ClientToScreen(card.win, &o); OffsetRect(&D, -o.x, -o.y); }
     if (f & DDBLT_DEPTHFILL) { if (card.open) card_clear(0, dr ? &D : 0, 0, 0, 1, (float)(fx->dwFillDepth & 0xffff) / 65535.0f); return DD_OK; }
@@ -223,12 +230,14 @@ M(HRESULT) s_blt(void *me, RECT *dr, void *src, RECT *sr, DWORD f, DDBLTFX *fx) 
 M(HRESULT) s_bltfast(void *me, DWORD x, DWORD y, void *src, RECT *sr, DWORD f) {
     SELF(surf_t, d); surf_t *s = surf_of(src); RECT D, S;
     if (!s) return DDERR_INVALIDPARAMS;
+    if (dlog_all) dlog("bltfast %p <- %p at %lu %lu flags %lx front %p card %d", d, s, x, y, f, card.front, on_card(d));
     if (sr) S = *sr; else { S.left = S.top = 0; S.right = s->w; S.bottom = s->h; }
     D.left = x; D.top = y; D.right = x + S.right - S.left; D.bottom = y + S.bottom - S.top;
     return copy(d, &D, s, &S, (f & DDBLTFAST_SRCCOLORKEY) != 0);
 }
 M(HRESULT) s_flip(void *me, void *over, DWORD f) {
     SELF(surf_t, s); surf_t *b = over ? surf_of(over) : s->next; u8 *t; int g;
+    if (dlog_all) dlog("flip %p front %p card %d", s, card.front, on_card(s));
     if (!b) return DDERR_NOTFLIPPABLE;
     if (on_card(s)) {
         if (s->bpp == 8) send_rect(b, 0, 0, b->w, b->h);
@@ -239,6 +248,7 @@ M(HRESULT) s_flip(void *me, void *over, DWORD f) {
 }
 M(HRESULT) s_lock(void *me, RECT *r, DDSURFACEDESC *d, DWORD f, HANDLE h) {
     SELF(surf_t, s); (void)h;
+    if (dlog_all) dlog("lock %p flags %lx front %p card %d", s, f, card.front, on_card(s));
     if (s->gpu && on_card(s) && s->bpp == 16 && !(f & DDLOCK_READONLY)) {      /* a dashboard over 3D: the Glide driver sends only what the game writes */
         GrLfbInfo_t i; i.size = sizeof i;
         if (grLfbLock(1, buffer_of(s), LFB_565, 0, 0, &i)) { describe(s, d); d->dwFlags |= DDSD_LPSURFACE; d->lPitch = i.strideInBytes; d->lpSurface = (u8 *)i.lfbPtr + (r ? r->top * i.strideInBytes + r->left * 2 : 0); s->direct = 1; return DD_OK; }
@@ -250,6 +260,7 @@ M(HRESULT) s_lock(void *me, RECT *r, DDSURFACEDESC *d, DWORD f, HANDLE h) {
 M(HRESULT) s_unlock(void *me, void *p) { SELF(surf_t, s); (void)p; if (s->direct) { s->direct = 0; grLfbUnlock(1, buffer_of(s)); d3d_state_lost(); return DD_OK; } if (on_card(s) && !(s->bpp == 8 && card.front != s)) { send_rect(s, 0, 0, s->w, s->h); d3d_state_lost(); } tex_changed(s); return DD_OK; }
 M(HRESULT) s_getdc(void *me, HDC *o) {
     SELF(surf_t, s); struct { BITMAPINFOHEADER h; DWORD c[256]; } b; void *bits; HDC d; int y;
+    if (dlog_all) dlog("getdc %p front %p", s, card.front);
     if (s->dc) return DDERR_DCALREADYCREATED;
     if (s->gpu && on_card(s) && s->bpp == 16) { u16 *q = (u16 *)s->bits; int n = s->pitch / 2 * s->h; while (n--) *q++ = UNTOUCHED; } else fetch(s);
     memset(&b, 0, sizeof b); b.h.biSize = sizeof b.h; b.h.biWidth = s->pitch * 8 / s->bpp; b.h.biHeight = -s->h; b.h.biPlanes = 1; b.h.biBitCount = (WORD)s->bpp;
