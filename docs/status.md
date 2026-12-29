@@ -4,7 +4,7 @@ Last updated 29 December 2026.
 
 | Part | Version | Tested how | Not yet tested |
 |---|---|---|---|
-| Board | Rev A | Design rules, every pad against the schematic, ISA and Pi pinouts against separate tables | Never built. KiCad's electrical rules check was not run |
+| Board | Rev A | Electrical rules ([run after ordering, no faults](../hardware/checks/README.md)), design rules, every pad against the schematic, ISA and Pi pinouts against separate tables | Never built |
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | Firmware | 0.3 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways | Real bus timing |
 | Pi renderer | 0.10 | 17,964 pixel checks on a software GPU; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI |

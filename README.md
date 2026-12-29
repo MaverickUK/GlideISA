@@ -6,7 +6,7 @@ Glide games see our driver in place of 3dfx's. Many OpenGL and Direct3D games of
 
 ![The card](hardware/images/GlideISA_board.png)
 
-> **Status: nothing here has run on real hardware yet.** Rev A boards are being ordered (December 2026).
+> **Status: nothing here has run on real hardware yet.** Rev A boards have been ordered and are being made (December 2026).
 > Everything has been tested in simulation; [docs/status.md](docs/status.md) says exactly what that covers.
 
 ## Games rendered by Glide ISA
