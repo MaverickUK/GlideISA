@@ -13,6 +13,8 @@ bool gpio_open(void);                 // sets every pin up, READY low
 void gpio_close(void);                // READY low, pins back to inputs
 #ifdef LINK_TEST                      // tests/test_link.c supplies a model of the card
 void gpio_set(int pin); void gpio_clr(int pin); uint32_t gpio_lev(void); void gpio_byte(uint8_t v); void gpio_bus(bool out);
+#elif defined LINK_BENCH              // firmware/bench: this code on the second core of a Pico 2
+#include "pi_pins.h"
 #else
 extern volatile uint32_t *gpio_regs;
 static inline void gpio_set(int pin) { gpio_regs[0x1c / 4] = 1u << pin; }

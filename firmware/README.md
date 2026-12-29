@@ -62,6 +62,9 @@ Changed in 0.2: blocks have a header, so a pause in the middle of a command is s
     git clone --depth 1 -b 2.1.1 https://github.com/raspberrypi/pico-sdk && git -C pico-sdk submodule update --init lib/tinyusb
     PICO_SDK_PATH=$PWD/pico-sdk cmake -S . -B build -G Ninja && ninja -C build
 
+## Tests on a Raspberry Pi Pico 2
+[bench/](bench/README.md): a self-test that needs nothing else, and a test of the link with a real Pi on wires.
+
 ## Tests (on a PC)
     python3 tests/sim_isa.py                                  # after building: PIO code against a modelled ISA bus
     gcc -o /tmp/ts tests/test_stream.c src/stream.c && /tmp/ts # buffer and Pi handshake

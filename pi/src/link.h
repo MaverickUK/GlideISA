@@ -11,6 +11,8 @@ const uint32_t *link_peek(uint32_t *n, bool *reset);
 void link_pop(void);
 double link_speed(void);                         // MB/s the pins can be read at; needs no card
 // Render thread: sends n dwords to the PC, in the background. Dropped if the PC has started a new session since.
+#ifndef LINK_ANSWER_MAX
 #define LINK_ANSWER_MAX (1024 * 768 / 2)
+#endif
 void link_answer(const uint32_t *p, uint32_t n);
 void link_sync(void);                            // tell the card a swap is done

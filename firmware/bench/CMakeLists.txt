@@ -1,0 +1,33 @@
+# Test programs for a Raspberry Pi Pico 2 (README.md). QUICK=1 is for the emulator.
+cmake_minimum_required(VERSION 3.13)
+set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/../boards)
+set(PICO_BOARD pico2_bench CACHE STRING "Board")
+include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+project(glide_bench C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+option(QUICK "short tests, for the emulator" 0)
+set(PARTS 3 CACHE STRING "1: only the ISA side, 2: only the link")
+pico_sdk_init()
+function(bench name)
+    add_executable(${name} ${ARGN} ../src/stream.c)
+    pico_generate_pio_header(${name} ${CMAKE_CURRENT_LIST_DIR}/../src/isa.pio)
+    pico_generate_pio_header(${name} ${CMAKE_CURRENT_LIST_DIR}/../src/pi_link.pio)
+    target_include_directories(${name} PRIVATE . ../src ../../pi/src)
+    target_compile_definitions(${name} PRIVATE GLIDE_BENCH LINK_BENCH QUEUE=32 LINK_ANSWER_MAX=2048 QUICK=$<BOOL:${QUICK}> PARTS=${PARTS})
+    target_compile_options(${name} PRIVATE -Wall -Wextra -O2 -ffunction-sections -fdata-sections)
+    target_link_libraries(${name} pico_stdlib pico_multicore hardware_pio hardware_dma hardware_irq)
+    pico_set_binary_type(${name} copy_to_ram)
+    pico_enable_stdio_usb(${name} 1)
+    pico_enable_stdio_uart(${name} 0)
+    pico_add_extra_outputs(${name})
+endfunction()
+bench(pico2_self_test self_test.c ../../pi/src/link.c)
+pico_generate_pio_header(pico2_self_test ${CMAKE_CURRENT_LIST_DIR}/stopwatch.pio)
+
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/setup.bin
+    COMMAND cc -O2 -o ${CMAKE_BINARY_DIR}/make_setup ${CMAKE_CURRENT_LIST_DIR}/make_setup.c ${CMAKE_CURRENT_LIST_DIR}/../../pi/tools/demo.c -lm
+    COMMAND ${CMAKE_BINARY_DIR}/make_setup ${CMAKE_BINARY_DIR}/setup.bin
+    DEPENDS make_setup.c ../../pi/tools/demo.c)
+bench(pico2_link link.c setup.S ../../pi/tools/demo.c)
+target_include_directories(pico2_link PRIVATE ${CMAKE_BINARY_DIR})
+set_source_files_properties(setup.S PROPERTIES OBJECT_DEPENDS ${CMAKE_BINARY_DIR}/setup.bin)

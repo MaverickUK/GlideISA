@@ -188,7 +188,7 @@ static void publish(bool pi_ready) {
 
 static void control(uint32_t v) {
     if (v & CTL_RESET) {
-        rx_start();
+        if (HAS_ISA) rx_start();
         stream_reset(&stream);
     }
     if (v & CTL_CLEAR_ERR) stream.overflow = false;
@@ -210,8 +210,10 @@ static void sm_isa(PIO pio, uint sm, pio_sm_config *c, uint off, uint push_bits)
 }
 
 static void init_hw(void) {
-    for (uint p = 0; p <= PIN_SEL_N; p++) { gpio_init(p); gpio_pull_down(p); }
-    gpio_disable_pulls(PIN_SEL_N); gpio_disable_pulls(PIN_IOR_N); gpio_disable_pulls(PIN_IOW_N);
+    if (HAS_ISA) {
+        for (uint p = 0; p <= PIN_SEL_N; p++) { gpio_init(p); gpio_pull_down(p); }
+        gpio_disable_pulls(PIN_SEL_N); gpio_disable_pulls(PIN_IOR_N); gpio_disable_pulls(PIN_IOW_N);
+    }
     gpio_init(PIN_PI_READY); gpio_pull_down(PIN_PI_READY);
     gpio_init(PIN_PI_SYNC);  gpio_pull_down(PIN_PI_SYNC);
     gpio_init(PIN_PI_DACK);  gpio_pull_down(PIN_PI_DACK);
@@ -226,32 +228,34 @@ static void init_hw(void) {
     back_dma = dma_claim_unused_channel(true);
     feed_dma = dma_claim_unused_channel(true);
 
-    // Reads first: the outputs start undriven and WAIT starts released.
-    off_read = pio_add_program(PIO_RD, &isa_read_program);
-    pio_sm_config c = isa_read_program_get_default_config(off_read);
-    sm_config_set_out_pins(&c, PIN_D_BASE, 16);
-    sm_config_set_sideset_pins(&c, PIN_WAIT);
-    sm_isa(PIO_RD, SM_READ, &c, off_read, 0);
-    pio_sm_set_pins_with_mask(PIO_RD, SM_READ, 0, 1u << PIN_WAIT);
-    pio_sm_set_pindirs_with_mask(PIO_RD, SM_READ, 1u << PIN_WAIT, (1u << PIN_WAIT) | 0xffffu);
-    for (uint p = 0; p < 16; p++) { pio_gpio_init(PIO_RD, p); gpio_set_slew_rate(p, GPIO_SLEW_RATE_FAST); }
-    pio_gpio_init(PIO_RD, PIN_WAIT);
+    pio_sm_config c;
+    if (HAS_ISA) {
+        // Reads first: the outputs start undriven and WAIT starts released.
+        off_read = pio_add_program(PIO_RD, &isa_read_program);
+        c = isa_read_program_get_default_config(off_read);
+        sm_config_set_out_pins(&c, PIN_D_BASE, 16);
+        sm_config_set_sideset_pins(&c, PIN_WAIT);
+        sm_isa(PIO_RD, SM_READ, &c, off_read, 0);
+        pio_sm_set_pins_with_mask(PIO_RD, SM_READ, 0, 1u << PIN_WAIT);
+        pio_sm_set_pindirs_with_mask(PIO_RD, SM_READ, 1u << PIN_WAIT, (1u << PIN_WAIT) | 0xffffu);
+        for (uint p = 0; p < 16; p++) { pio_gpio_init(PIO_RD, p); gpio_set_slew_rate(p, GPIO_SLEW_RATE_FAST); }
+        pio_gpio_init(PIO_RD, PIN_WAIT);
 
-    off_data = pio_add_program(PIO_WR, &isa_data_program);
-    c = isa_data_program_get_default_config(off_data);
-    sm_isa(PIO_WR, SM_DATA, &c, off_data, 32);
-    off_regs = pio_add_program(PIO_WR, &isa_regs_program);
-    c = isa_regs_program_get_default_config(off_regs);
-    sm_isa(PIO_WR, SM_REGS, &c, off_regs, 32);
-
-    pio_set_gpio_base(PIO_PI, 16);
-    off_pi = pio_add_program(PIO_PI, &pi_tx_program);
+        off_data = pio_add_program(PIO_WR, &isa_data_program);
+        c = isa_data_program_get_default_config(off_data);
+        sm_isa(PIO_WR, SM_DATA, &c, off_data, 32);
+        off_regs = pio_add_program(PIO_WR, &isa_regs_program);
+        c = isa_regs_program_get_default_config(off_regs);
+        sm_isa(PIO_WR, SM_REGS, &c, off_regs, 32);
+    }
+    pio_set_gpio_base(PIO_PI, PI_PIO_BASE);
+    off_pi = pio_add_program(PIO_PI, LINK_PROGRAM(&pi_tx_program));
     c = pi_tx_program_get_default_config(off_pi);
     sm_config_set_out_pins(&c, PIN_PI_D_BASE, 8);
     sm_config_set_out_shift(&c, true, true, 32);
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
     pio_sm_init(PIO_PI, SM_PI, off_pi, &c);
-    off_back = pio_add_program(PIO_PI, &pi_rx_program);
+    off_back = pio_add_program(PIO_PI, LINK_PROGRAM(&pi_rx_program));
     c = pi_rx_program_get_default_config(off_back);
     sm_config_set_in_pins(&c, PIN_PI_D_BASE);
     sm_config_set_in_shift(&c, true, true, 32);
@@ -275,18 +279,19 @@ static void init_hw(void) {
 
 int main(void) {
     init_hw();
+    AFTER_INIT();
     stream_init(&stream, ring, &hal);
-    rx_start();
+    if (HAS_ISA) rx_start();
     publish(false);
     pio_sm_set_enabled(PIO_RD, SM_READ, true);
-    pio_sm_set_enabled(PIO_WR, SM_REGS, true);
+    pio_sm_set_enabled(PIO_WR, SM_REGS, HAS_ISA);
     stdio_init_all();                          // USB serial on J4, optional
 
     bool was_ready = false, was_reset = false;
     uint32_t next_report = 0, last_wr = 0;
-    for (;;) {
+    while (CARD_RUNS) {
         uint32_t now = time_us_32();
-        bool reset = gpio_get(PIN_RESET);
+        bool reset = HAS_ISA && gpio_get(PIN_RESET);
         if (reset && !was_reset) { swaps = 0; scratch = 0; pending_ctl = 0; control(CTL_RESET); }
         was_reset = reset;
 
@@ -302,7 +307,7 @@ int main(void) {
             pi_drive(ready);
             was_ready = ready;
         }
-        stream_poll(&stream, rx_words(), ready, now);
+        stream_poll(&stream, RX_WORDS(), ready, now);
         publish(ready);
 
         // LED: slow blink = no Pi, on = ready, fast blink = data lost
@@ -317,4 +322,5 @@ int main(void) {
             last_wr = wr;
         }
     }
+    return 0;
 }

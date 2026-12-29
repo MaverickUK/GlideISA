@@ -123,7 +123,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 - **Working on it, with or without Claude?** [CLAUDE.md](CLAUDE.md) has the rules and the test commands.
 
 ## Ready-made files
-`prebuilt/` has the card firmware (`glide_isa.uf2`), the DOS driver (`GLIDE2X.OVL`), the Windows drivers (`glide2x.dll`, `glide.dll`, `opengl32.dll`, `ddraw.dll`) the bus test (`ISATEST.COM`), and two checks for a PC without the card (`PCCHECK.COM`, `WINCHECK.EXE`).
+`prebuilt/` has the card firmware (`glide_isa.uf2`), the DOS driver (`GLIDE2X.OVL`), the Windows drivers (`glide2x.dll`, `glide.dll`, `opengl32.dll`, `ddraw.dll`), the bus test (`ISATEST.COM`), two checks for a PC without the card (`PCCHECK.COM`, `WINCHECK.EXE`), and two for a Raspberry Pi Pico 2 (`pico2_self_test.uf2`, `pico2_link.uf2`, [how](firmware/bench/README.md)).
 
 The logos and back-of-board jokes, including the ones not used, are in [`art`](art/README.md).
 

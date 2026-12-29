@@ -9,6 +9,11 @@ Neither program changes anything on the PC. From `prebuilt/`, all of it fits on 
 "No card" is the right answer for now. Do not copy the DLLs into `WINDOWS\SYSTEM`.
 Both programs have only been run in simulation: DOSBox, and Wine acting as Windows 98.
 
+## A Raspberry Pi Pico 2 (about 5 minutes, nothing else needed)
+It has the card's chip in a smaller case. Hold BOOTSEL while plugging it in, and copy `prebuilt/pico2_self_test.uf2` to the drive that appears.
+The card's own firmware then runs on it, with the other half of the chip playing the PC and the Pi. LED on = all good, blinking = something failed.
+The figures come over USB serial: [the steps](../firmware/bench/README.md).
+
 ## The bare Pi Zero 2 W (about 20 minutes, before it is soldered or fitted)
 Raspberry Pi OS Lite, 64-bit, on its own USB power, with network. Then:
 
@@ -26,5 +31,9 @@ Raspberry Pi OS Lite, 64-bit, on its own USB power, with network. Then:
 | Is the GPU fast enough? | The recorded games run well above 30 frames a second | Lower the resolution, look at the slow case |
 
 With a monitor on the Pi, `--show` then plays the games round and round.
+
+## Pi and Pico 2 together (about 30 minutes, once both have header pins)
+With 14 signal wires and ground, the Pico 2 stands in for the card and sends the Pi a 3D scene, for the monitor. It measures the real link speed, and checks pictures sent back.
+`prebuilt/pico2_link.uf2`, [wiring and steps](../firmware/bench/README.md#2-link-test).
 
 When the card is there: `./install/setup.sh --card` makes the Pi start as a graphics card. `--undo` puts it back.

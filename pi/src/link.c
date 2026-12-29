@@ -4,13 +4,15 @@
 #include <time.h>
 #include "gpio.h"
 #define WORDS 128
+#ifndef QUEUE
 #define QUEUE 256                                // 128 KB
+#endif
 static uint32_t queue[QUEUE][WORDS];
 static atomic_uint head, tail;
 link_stats_t lstats;
 int link_extra_reads;
 
-#ifndef LINK_TEST
+#if !defined LINK_TEST && !defined LINK_BENCH
 static void nap(long us) { struct timespec t = { 0, us * 1000 }; nanosleep(&t, NULL); }
 #else
 void nap(long us);
@@ -151,7 +153,7 @@ void link_sync(void) {
     gpio_clr(P_SYNC);
 }
 
-#ifndef LINK_TEST
+#if !defined LINK_TEST && !defined LINK_BENCH
 double link_speed(void) {
     static uint8_t b[WORDS * 4]; struct timespec a, z; const int n = 4000;
     clock_gettime(CLOCK_MONOTONIC, &a);

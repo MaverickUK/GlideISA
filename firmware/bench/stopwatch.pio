@@ -1,0 +1,22 @@
+; Times the card's answer to a read, in turns of two clocks: IOR# (GPIO21) low to WAIT (GPIO25, the JMP pin) high, then how long
+; WAIT stays high. Both pass the same input flip-flops, so the difference is right.
+.pio_version 1
+.program stopwatch
+.wrap_target
+    wait 1 gpio 21
+    mov x, ~null
+    wait 0 gpio 21
+first:
+    jmp pin held
+    jmp x-- first
+held:
+    mov isr, ~x
+    push noblock
+    mov x, ~null
+second:
+    jmp x-- still
+still:
+    jmp pin second
+    mov isr, ~x
+    push noblock
+.wrap
