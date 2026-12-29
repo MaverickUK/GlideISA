@@ -130,6 +130,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 - **Which games?** [docs/games.md](docs/games.md)
 - **Want to run the Quake test?** [games/quake](games/quake/README.md)
 - **Why is it like this?** [docs/decisions.md](docs/decisions.md) for the short version, [docs/thinking.md](docs/thinking.md) for how we got here
+- **What else could the Pi do?** [docs/experiments.md](docs/experiments.md): bump mapping, texture packs, frame generation, and a web page to change it all from a phone
 - **Working on it, with or without Claude?** [CLAUDE.md](CLAUDE.md) has the rules and the test commands.
 
 ## Ready-made files

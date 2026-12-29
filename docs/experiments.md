@@ -1,0 +1,80 @@
+# Experiments: what a 1990s card never did
+
+On the `experiments` branch, in `glide_pi`, all off unless asked for. With none on, 758 recorded Quake frames are exactly the same as from renderer 0.12.
+**Tried only on a PC with a software GPU, with recordings of our DOS Quake and LibreQuake's levels. Whether the Pi is fast enough for each is not known.**
+
+    ./glide_pi --play game.gs --lab BUMP=2,DETAIL=2,AO=2
+    ./glide_pi --play game.gs --loop --pace 30 --web 8080          # then open http://<the Pi>:8080 and change things while it plays
+
+| `--lab` | What | State |
+|---|---|---|
+| `BUMP=1` to `3` | Bump mapping | Works well on Quake's rock and stone |
+| `DETAIL=1` to `3` | Detail textures: grain that appears close up | Works, and looks the cheapest |
+| `AO=1` to `3` | Ambient occlusion | Works. Not together with the T-buffer or multisampling yet |
+| `BETWEEN=1` | A made-up frame before each real one | The frames are good at 30 to 60. Showing them evenly in time is not done |
+| `ENLARGE=2`, `4` | The game's textures, enlarged by the Pi | Works, but takes too long to do while a game waits |
+| `PACK=folder` | Better textures from the SD card | Works |
+| `DUMP=folder` | Saves the game's textures, to make a pack from | Works |
+
+"Cheapest" is by speed on the software GPU, which says little about the Pi: plain 118 frames a second, `DETAIL=2` 122, `AO=2` 86, `BUMP=2` 83, `BETWEEN=1` 42 (it draws the scene three times).
+
+## Textures
+![One wall, four ways](experiments/textures.jpg)
+
+A game's textures arrive once, when a level loads. `glide_pi` makes a number from the contents of each one and looks for a file of that name in the pack. If there is one, it goes to the GPU in place of the game's. The PC and the ISA bus do not notice.
+The game's own smaller copies (mipmaps) are kept, so only what is seen close up changes. Light maps are left alone: they have no mipmaps.
+
+**Enlarged by the Pi.** Each new pixel is a mix of the 16 old ones around it. Where the picture has an edge, the mix is stretched along it, so slanting edges stay lines. It sharpens, but it cannot know what was never there. One 128x128 texture takes 0.1 s on this PC and will take several times as long on the Pi, so it should be done once, in the background, and kept on the SD card.
+
+**A pack made on a PC.** [`tools/textures/make_pack.py`](../tools/textures/make_pack.py) runs a neural network (Real-ESRGAN) that has learnt what rock, metal and wood look like, and makes up plausible grain. About 5 s a texture, once. Our three levels use 28 textures worth enlarging. The files can also be repainted by hand.
+The tool leaves out results that no longer look like the original: 4 of the 28, all fine 64x64 patterns.
+A pack made from a commercial game is that publisher's artwork. Share the tool, not the pack.
+
+**Memory** is the limit: 24 textures at four times the size take 46 MB as they are now, and more with mipmaps. The Pi's GPU can read ETC1, which is an eighth of that. Not done yet.
+
+**Detail textures** are Unreal's answer from 1998, and perhaps ours: the texture itself, 5 and 17 times smaller, fades in close up. It needs no files.
+
+## Bumps
+![Bump mapping](experiments/bumps.jpg)
+
+The texture's brightness stands for its height. The light's direction is the nice part: Quake sends a light map for each wall, and it gets brighter towards the light. So the bumps are lit from where the level's lamps are, and rockets light them up as they pass, because Quake changes the light map for them.
+It needs a game that sends light maps as a second texture: Quake, Quake II and Half-Life do; most others do not.
+Seen: dark paint counts as a dent, and there is a visible step where the texture changes to its smaller copy.
+
+## Ambient occlusion
+![Ambient occlusion](experiments/occlusion.jpg)
+
+Corners and creases get a little darker, because less light reaches them. It is worked out from the depth buffer at half the size, with 8 samples a pixel, and multiplied in before the game draws its status bar.
+Quake's light maps already hold much of this for the walls, so games without them should gain more.
+
+## Frame generation
+![A made-up frame](experiments/between.jpg)
+
+DLSS 3 and FSR 3 work from finished pictures and guess how things moved. We have the triangles, so we can work it out:
+1. Corners in both frames that sit at the same place on the same texture are the same corner.
+2. For all that stands still, one map takes every corner from one frame to the other. We solve for it. It fits to within a tenth of a pixel, without knowing the game's lens.
+3. Half of that map moves this frame's triangles half-way back. Things that move by themselves, such as monsters, are matched and put half-way; the player's gun stays with the player.
+4. The last frame's walls are drawn first, to fill the edges.
+
+The test: leave out every other frame of a recording, make it up, and compare it with the real one. Higher is closer; 6 dB is half the error.
+
+| 30 to 60 frames a second | The last frame again | The two blended | Made up |
+|---|---|---|---|
+| Temple, with a fight, 277 frames | 20.6 dB | 22.6 dB | **26.8 dB** |
+| Cave, 273 frames | 26.9 dB | 28.5 dB | **34.3 dB** |
+| Temple, from 10 to 20 a second, 182 frames | 21.2 dB | 23.1 dB | 22.7 dB |
+
+It was the closest of the three in 70 to 74% of the frames at 60. A shot, a flash or a change of view cannot be guessed, and from 10 frames a second the steps are too large.
+What it costs: the real frame waits, so everything is about half a frame later, and the Pi draws about three times as much. The PC does nothing extra.
+
+## The web page
+![On a phone](experiments/phone.png)
+
+A small server inside `glide_pi` (`--web 80`). It shows what the game is showing, the frame rate, the bus and the Pi's temperature, and changes every picture setting while the game runs, between two frames.
+It runs on cores 0 to 2 at a low priority: core 3 reads the card. If the page is slow or gone, the game does not wait for it.
+It can only change the picture, and refuses requests from other web sites, but anyone on the same network can use it.
+
+Not done: starting with the card, Wi-Fi set-up from a phone as Synth WiFi has, a name such as `glideisa.local`, and remembering settings for each game. The Pi has to be on the network first, which its own imager can set up.
+Not known: whether Wi-Fi disturbs the reading of the card, how much it warms a Pi inside a PC case, and how well it gets out of one. The aerial is on the Pi's board, near the bracket.
+
+The levels and artwork in the pictures are from [LibreQuake](https://github.com/lavenderdotpet/LibreQuake), [BSD-3-Clause](../LICENSES/LibreQuake-BSD-3-Clause.txt).

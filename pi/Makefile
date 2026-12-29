@@ -4,16 +4,21 @@ PKG ?= pkg-config
 CFLAGS ?= -O2 -g
 CFLAGS += -std=gnu11 -Wall -Wextra $(shell $(PKG) --cflags egl glesv2 gbm libdrm)
 LIBS = $(shell $(PKG) --libs egl glesv2 gbm libdrm) -lpthread -lm
-SRC = src/main.c src/render.c src/post.c src/output.c src/link.c src/gpio.c tools/demo.c
-glide_pi: $(SRC) $(wildcard src/*.h tools/*.h)
+SRC = src/main.c src/render.c src/post.c src/enlarge.c src/between.c src/web.c src/output.c src/link.c src/gpio.c tools/demo.c
+src/web_page.h: web/page.html
+	python3 -c "import json; print('static const char web_page[] =\n' + '\n'.join(json.dumps(l) for l in open('web/page.html')) + ';')" > $@
+glide_pi: $(SRC) src/web_page.h $(wildcard src/*.h tools/*.h)
 	$(CC) $(CFLAGS) -o $@ $(SRC) $(LDFLAGS) $(LIBS)
-test: tests/test_render tests/test_link
+test: tests/test_render tests/test_link tests/test_lab
+	./tests/test_lab
 	./tests/test_link
 	./tests/test_render
 	./tests/test_flash.sh
 	./tests/test_setup.sh
-tests/test_render: tests/test_render.c src/render.c src/post.c src/output.c tools/demo.c $(wildcard src/*.h tools/*.h)
+tests/test_render: tests/test_render.c src/render.c src/post.c src/enlarge.c src/between.c src/output.c tools/demo.c $(wildcard src/*.h tools/*.h)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ $(filter %.c,$^) $(LIBS)
+tests/test_lab: tests/test_lab.c src/between.c src/enlarge.c src/lab.h
+	$(CC) $(CFLAGS) -Isrc -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ $(filter %.c,$^) -lm
 tests/test_link: tests/test_link.c src/link.c $(wildcard src/*.h) $(wildcard ../firmware/src/stream.*)
 	$(CC) $(CFLAGS) -DLINK_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ tests/test_link.c src/link.c $(FW)/stream.c -I$(FW) $(LIBS)
 FW ?= ../firmware/src
@@ -24,5 +29,5 @@ install: glide_pi
 	install -m 644 install/glide_pi.service /etc/systemd/system/
 	systemctl daemon-reload
 clean:
-	rm -f glide_pi cut tests/test_render tests/test_link
+	rm -f glide_pi cut src/web_page.h tests/test_render tests/test_link tests/test_lab
 .PHONY: test install clean

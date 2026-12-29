@@ -6,18 +6,20 @@
 #include <stdlib.h>
 #include <string.h>
 #include "glide_stream.h"
+#include "lab.h"
 #include "output.h"
 #include "post.h"
 
 render_stats_t rstats;
+lab_t lab;
 
 // ---------------------------------------------------------------- state
-typedef struct { float x, y, z; uint8_t c[4]; float s, t, oow, s1, t1, fogw; } vert_t;     // oow is for the textures, fogw for fog and depth
 #define BATCH_MAX 30000
 #define MAX_SIZE  1024
 
 static int scr_w, scr_h, out_w, out_h;
 static GLuint out_fbo, fbo[2], fb_tex[2], fb_depth, white_tex, fog_tex, lfb_tex;
+static GLuint depth_tex;                       // the depth as a texture, only for ao
 static int back;                               // fbo[back] is being drawn
 // The player's settings (GS_LOOK). A picture may be drawn larger, or four times side by side, each a little shifted.
 uint32_t render_default_look;
@@ -43,7 +45,7 @@ static inline float clampf(float v, float a, float b) { return v >= a ? (v <= b 
 // ---------------------------------------------------------------- shaders
 typedef struct {
     bool used, unit1; uint32_t key[5];
-    GLuint prog; GLint u_size, u_shift, u_const, u_fog, u_key, u_aref, u_bias, u_bias1;
+    GLuint prog; GLint u_size, u_shift, u_const, u_fog, u_key, u_aref, u_bias, u_bias1, u_eye, u_texel;
 } shader_t;
 #define SHADERS 256
 static shader_t shaders[SHADERS];
@@ -123,10 +125,12 @@ static bool unit1_on(void) { return uses_other(R(GS_R_TEXCOMBINE, 0, 5), R(GS_R_
 
 // Fences and leaves: parts of a texture left out by the alpha test. With 4 samples their edges can be smooth too.
 static bool cutout(void) { uint32_t t = R(GS_R_ALPHATEST, 0, 3); return samples && (t == 4 || t == 6) && (reg[GS_R_BLEND] & 0xffff) == 0x0404 && R(GS_R_ALPHATEST, 8, 8) > 0; }
+// With two textures, one is the wall and the other its light map. Light maps have no mipmaps. Which unit has the wall?
+static int wall_unit(void) { return unit1_on() && !R(GS_R_TEXMODE, 4, 2) && R(GS_R_TEXMODE1, 4, 2); }
 static shader_t *get_shader(void) {
     uint32_t atest = R(GS_R_ALPHATEST, 0, 3), key[5] = {
         reg[GS_R_COLORCOMBINE] & 0x1fffff, reg[GS_R_ALPHACOMBINE] & 0x1fffff, reg[GS_R_TEXCOMBINE] & 0x1fffffff,
-        atest | (reg[GS_R_FOGMODE] & 0x3ff) << 4 | R(GS_R_CHROMA, 24, 1) << 16 | (uint32_t)cutout() << 17, unit1_on() ? 0x80000000u | (reg[GS_R_TEXCOMBINE1] & 0x1fffffff) : 0 };
+        atest | (reg[GS_R_FOGMODE] & 0x3ff) << 4 | R(GS_R_CHROMA, 24, 1) << 16 | (uint32_t)cutout() << 17 | (uint32_t)lab.bump << 18 | (uint32_t)lab.detail << 20 | (uint32_t)(wall_unit() && (lab.bump || lab.detail)) << 22, unit1_on() ? 0x80000000u | (reg[GS_R_TEXCOMBINE1] & 0x1fffffff) : 0 };
     uint32_t h = (key[0] * 31 + key[1]) * 31 + key[2] * 17 + key[3] + key[4] * 101; h ^= h >> 13;
     shader_t *sh = NULL;
     for (int i = 0; i < SHADERS; i++) {
@@ -145,7 +149,7 @@ static shader_t *get_shader(void) {
     static const char *oth1[4] = { "v_col.a", "tc.a", "u_const.a", "u_const.a" };
     uint32_t cc = key[0], ac = key[1], tcb = key[2];
     const char *la = loc1[ac >> 12 & 3], *oa = oth1[ac >> 16 & 3], *other = oth3[cc >> 16 & 3];
-    char trgb[900], ta[900], crgb[900], ca[900], urgb[900], ua[900], src[8000];
+    char trgb[900], ta[900], crgb[900], ca[900], urgb[900], ua[900], src[12000];
     uint32_t tc1 = key[4]; bool two = tc1 != 0;
     combine(urgb, sizeof urgb, "vec3", tc1 & 0x1f, tc1 >> 8 & 15, tc1 >> 12 & 1, "texel1.rgb", "texel1.a", "0.0", "0.0", "0.0", "0.0");
     combine(ua, sizeof ua, "float", tc1 >> 16 & 0x1f, tc1 >> 24 & 15, tc1 >> 28 & 1, "texel1.a", "texel1.a", "0.0", "0.0", "0.0", "0.0");
@@ -160,8 +164,9 @@ static shader_t *get_shader(void) {
     int n = snprintf(src, sizeof src,
         "#ifdef GL_OES_standard_derivatives\n#extension GL_OES_standard_derivatives : enable\n#endif\n"
         "precision highp float; varying vec4 v_col; varying highp vec3 v_tex; varying highp vec3 v_tex1;\n"
-        "uniform sampler2D u_tex, u_tex1, u_fogtab; uniform vec4 u_const; uniform vec3 u_fog, u_key; uniform float u_aref, u_bias, u_bias1;\n"
-        "void main() {\n");
+        "%s"
+        "uniform sampler2D u_tex, u_tex1, u_fogtab; uniform vec4 u_const; uniform vec3 u_fog, u_key; uniform float u_aref, u_bias, u_bias1; uniform vec3 u_eye; uniform vec4 u_texel;\n"
+        "void main() {\n", wall_unit() ? "#define WT u_tex1\n#define LT u_tex\n#define WV texel1\n#define LV texel\n#define WU v_tex1\n#define LU v_tex\n#define WB u_bias1\n" : "#define WT u_tex\n#define LT u_tex1\n#define WV texel\n#define LV texel1\n#define WU v_tex\n#define LU v_tex1\n#define WB u_bias\n");
     two = two && tex; sh->unit1 = two;
     if (two) n += snprintf(src + n, sizeof src - n,
         " vec4 texel1 = texture2D(u_tex1, v_tex1.xy / v_tex.z, u_bias1);\n vec4 t1 = vec4(%s, %s);\n", urgb, ua);
@@ -169,6 +174,27 @@ static shader_t *get_shader(void) {
         " vec4 texel = texture2D(u_tex, v_tex.xy / v_tex.z, u_bias);\n vec4 tc = vec4(%s, %s);\n", trgb, ta);
     if (chroma) n += snprintf(src + n, sizeof src - n, " vec3 kd = abs(%s - u_key); if (max(kd.r, max(kd.g, kd.b)) < 0.002) discard;\n", other);
     n += snprintf(src + n, sizeof src - n, " vec4 c = vec4(%s, %s);\n", crgb, ca);
+    // Detail textures, as in Unreal: close up, where a pixel of the texture covers many on the screen, a finer grain fades in. It is the
+    // texture itself, 5 and 17 times smaller. The smallest mipmap is its mean colour, so nothing gets lighter or darker.
+    if (key[3] >> 20 & 3 && two && strstr(crgb, "tc.")) n += snprintf(src + n, sizeof src - n,
+        "#ifdef GL_OES_standard_derivatives\n {\n  vec2 uv = WU.xy / v_tex.z; vec2 f = fwidth(uv) / u_texel.xy; float near = clamp(1.6 - 3.0 * max(f.x, f.y), 0.0, 1.0), nearer = clamp(1.6 - 9.0 * max(f.x, f.y), 0.0, 1.0);\n"
+        "  if (near > 0.0) { const vec3 Y = vec3(0.3, 0.59, 0.11); float mean = max(dot(texture2D(WT, uv, 9.0).rgb, Y), 0.03);\n"
+        "   float d = (dot(texture2D(WT, uv * 5.3 + 0.37, WB).rgb, Y) / mean - 1.0) * near + (dot(texture2D(WT, uv * 17.0 + 0.71, WB).rgb, Y) / mean - 1.0) * nearer * 0.7;\n"
+        "   c.rgb *= clamp(1.0 + d * %s, 0.4, 1.7); }\n }\n#endif\n", (key[3] >> 20 & 3) == 1 ? "0.35" : (key[3] >> 20 & 3) == 2 ? "0.55" : "0.8");
+    // Bumps. The texture's brightness stands for its height, and the light map tells where the light comes from: it gets brighter towards it.
+    if (key[3] >> 18 & 3 && two && strstr(crgb, "tc.")) n += snprintf(src + n, sizeof src - n,
+        "#ifdef GL_OES_standard_derivatives\n {\n"
+        "  const vec3 Y = vec3(0.3, 0.59, 0.11); vec2 uv = WU.xy / v_tex.z, uv1 = LU.xy / v_tex.z;\n"
+        "  vec3 P = vec3((gl_FragCoord.xy - u_eye.xy) * u_eye.z, 1.0) / v_tex.z, px = dFdx(P), py = dFdy(P);\n"
+        "  vec3 N = normalize(cross(px, py)); if (dot(N, P) > 0.0) N = -N;\n"
+        "  vec3 r1 = cross(py, N), r2 = cross(N, px); float det = dot(px, r1), ad = max(abs(det), 1e-6); r1 *= sign(det) / ad; r2 *= sign(det) / ad;\n"
+        "  vec2 ux = dFdx(uv), uy = dFdy(uv), vx = dFdx(uv1), vy = dFdy(uv1);\n"
+        "  float h = dot(WV.rgb, Y); vec2 dh = (vec2(dot(texture2D(WT, uv + vec2(u_texel.x, 0.0), WB).rgb, Y), dot(texture2D(WT, uv + vec2(0.0, u_texel.y), WB).rgb, Y)) - h) / u_texel.xy;\n"
+        "  vec2 e = u_texel.zw; vec2 dl = vec2(dot(texture2D(LT, uv1 + vec2(e.x, 0.0)).rgb - texture2D(LT, uv1 - vec2(e.x, 0.0)).rgb, Y), dot(texture2D(LT, uv1 + vec2(0.0, e.y)).rgb - texture2D(LT, uv1 - vec2(0.0, e.y)).rgb, Y)) / (2.0 * e);\n"
+        "  vec3 gh = dot(dh, ux) * r1 + dot(dh, uy) * r2, gl = (dot(dl, vx) * r1 + dot(dl, vy) * r2) * 90.0 / max(dot(LV.rgb, Y), 0.06);\n"
+        "  gl *= min(1.0, 1.3 / max(length(gl), 1e-3)); vec3 V = -normalize(P), D = normalize(N + gl + vec3(0.0, -0.25, 0.0)), M = normalize(N - gh * %s);\n"
+        "  float lit = clamp(max(dot(M, D), 0.0) / max(dot(N, D), 0.35), 0.0, 1.7); c.rgb *= mix(1.0, lit, 0.85);\n"
+        "  c.rgb += LV.rgb * pow(max(dot(M, normalize(D + V)), 0.0), 24.0) * %s;\n }\n#endif\n", (key[3] >> 18 & 3) == 1 ? "6.0" : (key[3] >> 18 & 3) == 2 ? "12.0" : "22.0", (key[3] >> 18 & 3) == 3 ? "0.22" : "0.08");
     static const char *cmp[8] = { "false", "<", "==", "<=", ">", "!=", ">=", "true" };
     if (atest == 0) n += snprintf(src + n, sizeof src - n, " discard;\n");
     else if (key[3] >> 17 & 1) n += snprintf(src + n, sizeof src - n,
@@ -194,6 +220,7 @@ static shader_t *get_shader(void) {
     glUniform1i(glGetUniformLocation(sh->prog, "u_tex"), 0);
     glUniform1i(glGetUniformLocation(sh->prog, "u_fogtab"), 1);
     glUniform1i(glGetUniformLocation(sh->prog, "u_tex1"), 2);
+    sh->u_eye = glGetUniformLocation(sh->prog, "u_eye"); sh->u_texel = glGetUniformLocation(sh->prog, "u_texel");
     sh->u_bias1 = glGetUniformLocation(sh->prog, "u_bias1");
     sh->u_size = glGetUniformLocation(sh->prog, "u_size"); sh->u_shift = glGetUniformLocation(sh->prog, "u_shift"); sh->u_const = glGetUniformLocation(sh->prog, "u_const");
     sh->u_fog = glGetUniformLocation(sh->prog, "u_fog"); sh->u_key = glGetUniformLocation(sh->prog, "u_key");
@@ -206,8 +233,8 @@ static shader_t *get_shader(void) {
 // and turned into GL textures when they are first drawn with.
 #define PAGE 1024u
 #define TEXTURES 1024
-#define TEX_BUDGET (48u << 20)
-typedef struct { bool used; uint32_t addr, fmt, checked, last, bytes; uint64_t stamp; GLuint id; bool mips; uint32_t mode; } tex_t;
+#define TEX_BUDGET (lab.enlarge || lab.pack ? 128u << 20 : 48u << 20)
+typedef struct { bool used; uint32_t addr, fmt, checked, last, bytes; uint64_t stamp; GLuint id; bool mips; uint32_t mode; int uploads, times; } tex_t;
 static uint8_t texmem[GS_TEXMEM_TOTAL];
 static uint32_t page_stamp[GS_TEXMEM_TOTAL / PAGE], mem_stamp = 1, table_stamp = 1, frame_no;
 static tex_t texs[TEXTURES];
@@ -279,6 +306,30 @@ static uint32_t tex_size(uint32_t fmt, uint32_t small, uint32_t large) {
 
 static void tex_free(tex_t *t) { glDeleteTextures(1, &t->id); tex_bytes -= t->bytes; memset(t, 0, sizeof *t); }
 
+static void halve(const uint32_t *in, int pw, int ph, uint32_t *out, int w, int h) {
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        int x0 = x * pw / w, y0 = y * ph / h, x1 = pw > w ? x0 + 1 : x0, y1 = ph > h ? y0 + 1 : y0;
+        uint32_t a = in[y0 * pw + x0], b = in[y0 * pw + x1], c = in[y1 * pw + x0], d = in[y1 * pw + x1], o = 0;
+        for (int s = 0; s < 32; s += 8) o |= (((a >> s & 255) + (b >> s & 255) + (c >> s & 255) + (d >> s & 255) + 2) >> 2) << s;
+        out[y * w + x] = o;
+    }
+}
+// The same texture, larger: from a pack, or made here. Uploads the levels above the game's own and says how many. Not for light maps
+// (they have no mipmaps) or anything that changes as the game goes on.
+static int larger(tex_t *t, const uint32_t *px, int w, int h, uint32_t *bytes) {
+    if ((!lab.enlarge && !lab.pack && !lab.dump) || (t->fmt >> 8 & 15) <= (t->fmt >> 12 & 15) || t->uploads > 2 || w * h < 64) return 0;
+    char path[400]; uint64_t id = picture_id(px, w, h); int bw = 0, bh = 0; uint32_t *big_ = NULL;
+    if (lab.dump) { snprintf(path, sizeof path, "%s/%016llx.pam", lab.dump, (unsigned long long)id); pam_save(path, px, w, h); }
+    if (lab.pack) { snprintf(path, sizeof path, "%s/%016llx.pam", lab.pack, (unsigned long long)id); big_ = pam_load(path, &bw, &bh); if (big_ && (bw % w || bw / w != bh / h || bh % h || (bw / w & (bw / w - 1)))) { free(big_); big_ = NULL; } }
+    if (!big_ && lab.enlarge && w <= 256 && h <= 256) { bw = w * lab.enlarge; bh = h * lab.enlarge; big_ = malloc((size_t)(bw * bh) * 4); enlarge(px, w, h, lab.enlarge, true, true, big_); }
+    if (!big_) return 0;
+    int level = 0;
+    for (; bw > w; level++) {
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, bw, bh, 0, GL_RGBA, GL_UNSIGNED_BYTE, big_); *bytes += (uint32_t)(bw * bh * 4);
+        halve(big_, bw, bh, big_, bw / 2, bh / 2); bw /= 2; bh /= 2;
+    }
+    free(big_); return level;
+}
 static void tex_upload(tex_t *t, uint32_t small, uint32_t large, bool mips) {
     static uint32_t img[256 * 256];
     int f = t->fmt & 15, w, h, level = 0;
@@ -294,17 +345,12 @@ static void tex_upload(tex_t *t, uint32_t small, uint32_t large, bool mips) {
             else for (int i = 0; i < n; i++) img[i] = texel16(f, p[2 * i] | p[2 * i + 1] << 8);
             addr += ((uint32_t)n * (f < 8 ? 1 : 2) + 3) & ~3u;
         } else {                               // GL needs every level: average the ones Glide left out
-            int pw, ph; tex_dims(t->fmt, l - 1, &pw, &ph);
-            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-                int x0 = x * pw / w, y0 = y * ph / h, x1 = pw > w ? x0 + 1 : x0, y1 = ph > h ? y0 + 1 : y0;
-                uint32_t a = img[y0 * pw + x0], b = img[y0 * pw + x1], c = img[y1 * pw + x0], d = img[y1 * pw + x1], o = 0;
-                for (int s = 0; s < 32; s += 8) o |= (((a >> s & 255) + (b >> s & 255) + (c >> s & 255) + (d >> s & 255) + 2) >> 2) << s;
-                img[y * w + x] = o;
-            }
+            int pw, ph; tex_dims(t->fmt, l - 1, &pw, &ph); halve(img, pw, ph, img, w, h);
         }
+        if (l == large) { t->uploads++; level = t->times = larger(t, img, w, h, &total); }
         glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
         total += (uint32_t)n * 4;
-        if (!mips || (w == 1 && h == 1)) break;
+        if ((!mips && !t->times) || (w == 1 && h == 1)) break;
     }
     tex_bytes += total - t->bytes;
     t->bytes = total; t->mips = mips;
@@ -348,13 +394,13 @@ static void bind_texture(int unit) {
         if (fresh || st != t->stamp || (mips && !t->mips)) tex_upload(t, small, large, mips);
         t->stamp = st; t->checked = seen;
     }
-    if (t->mode != (mode & 0x3f) || fresh) {
-        bool lin = mode & 1;
+    if (t->mode != ((mode & 0x3f) | (uint32_t)(t->times > 0) << 8) || fresh) {
+        bool lin = mode & 1; if (t->times) mips = true;
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? (lin && LOOK(GS_LOOK_FILTER) == 3 ? GL_LINEAR_MIPMAP_LINEAR : lin ? GL_LINEAR_MIPMAP_NEAREST : GL_NEAREST_MIPMAP_NEAREST) : lin ? GL_LINEAR : GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mode & 2 ? GL_LINEAR : GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, mode & 4 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, mode & 8 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
-        t->mode = mode & 0x3f;
+        t->mode = (mode & 0x3f) | (uint32_t)(t->times > 0) << 8;
     }
 }
 
@@ -419,6 +465,8 @@ static void pointers(const vert_t *v) {
 static void draw_batch(void);
 static float depth_value(uint32_t v);
 static bool has_stencil, depth_is_w;
+static GLuint new_tex(int w, int h, GLenum fmt, const void *px, GLenum filter);
+static void quad(GLuint tex, float x0, float y0, float x1, float y1, float v0, float v1, bool smooth, float gamma, bool holes, uint32_t pipe);
 // Blending with the colour before fog: a light map over a fogged wall. GL has no such factor, so draw twice:
 // first multiply the picture by the plain colour, then add the fogged one.
 static void flush(void) {
@@ -449,9 +497,74 @@ static void draw_view(uint32_t mode) {
         glDisable(GL_STENCIL_TEST); glDepthFunc(GL_NEVER + R(GS_R_DEPTH, 4, 3)); apply_masks();
     }
 }
+// ---------------------------------------------------------------- experiments: see lab.h
+static frame_t kept[3]; static int kept_now; static bool making; static bool ao_done; static int deep;
+static void keep_batch(void) {
+    frame_t *f = &kept[kept_now];
+    if (f->nb == f->mb) f->b = realloc(f->b, (size_t)(f->mb = f->mb * 2 + 100) * sizeof *f->b);
+    if (f->nv + nbatch > f->mv) f->v = realloc(f->v, (size_t)(f->mv = (f->nv + nbatch) * 2) * sizeof *f->v);
+    batch_t *b = &f->b[f->nb++]; memcpy(b->reg, reg, sizeof b->reg); b->first = f->nv; b->n = nbatch; b->mode = batch_mode; b->flat = !R(GS_R_DEPTH, 0, 4);
+    memcpy(f->v + f->nv, batch, (size_t)nbatch * sizeof *batch); f->nv += nbatch;
+}
+static GLuint small_buf(int i, int w, int h, GLuint *tex) {
+    static GLuint t[2], f[2]; static int sw[2], sh[2]; static uint32_t made; if (made != gl_age) { made = gl_age; t[0] = t[1] = f[0] = f[1] = 0; sw[0] = sw[1] = 0; }
+    if (!f[i]) { t[i] = new_tex(0, 0, GL_RGBA, NULL, GL_LINEAR); glGenFramebuffers(1, &f[i]); }
+    if (sw[i] != w || sh[i] != h) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, t[i]); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sw[i] = w, sh[i] = h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glBindFramebuffer(GL_FRAMEBUFFER, f[i]); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t[i], 0); }
+    *tex = t[i]; return f[i];
+}
+// Ambient occlusion: less light reaches a point when other things stand close in front of its surface. Worked out at half the size from
+// the depth of the 3D scene, smoothed, and multiplied into the picture before the game draws its text and status bar.
+static const char fs_ao[] = "#extension GL_OES_standard_derivatives : enable\nprecision highp float; varying highp vec2 v_uv; uniform highp sampler2D u_tex; uniform vec4 u_v; uniform float u_k;\n"
+    "vec3 at(vec2 p) { p = (floor(p * u_v.xy) + 0.5) / u_v.xy; return vec3((p - 0.5) * u_v.zw, 1.0) / max(1.0 - texture2D(u_tex, p).r, 0.00002); }\n"
+    "void main() {\n vec3 P = at(v_uv), px = dFdx(P), py = dFdy(P), N = normalize(cross(px, py)); if (dot(N, P) > 0.0) N = -N;\n"
+    " vec2 q = mod(floor(gl_FragCoord.xy), 4.0); float turn = (q.x * 4.0 + q.y * 9.0) * 0.3927, sum = 0.0, reach = P.z * 0.2;\n"
+    " for (int i = 0; i < 8; i++) { float a = turn + float(i) * 2.39996, r = (float(i) + 0.6) / 8.0; vec3 d = at(v_uv + vec2(cos(a), sin(a) * u_v.z / u_v.w) * r * 0.1) - P; float l = length(d);\n"
+    "  sum += max(dot(N, d) / max(l, 0.001) - 0.12, 0.0) * clamp(1.6 - l / reach, 0.0, 1.0); }\n"
+    " gl_FragColor = vec4(vec3(clamp(1.0 - sum / 8.0 * u_k, 0.0, 1.0)), 1.0); }\n";
+static const char fs_ao2[] = "precision highp float; varying highp vec2 v_uv; uniform sampler2D u_tex; uniform vec4 u_v;\n"
+    "void main() { float s = 0.0; for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) s += texture2D(u_tex, (floor(v_uv / u_v.xy) + vec2(float(x), float(y)) * 2.0) * u_v.xy).r; gl_FragColor = vec4(vec3(s * 0.25), 1.0); }\n";
+static void ao(void) {
+    static GLuint p1, p2; static uint32_t made; ao_done = true; if (!depth_tex || !depth_is_w) return;
+    if (made != gl_age) { made = gl_age; p1 = link_prog(vs_blit, fs_ao); p2 = link_prog(vs_blit, fs_ao2); }
+    static const float amount[4] = { 0, 1.6f, 2.6f, 4.0f }; int w = scr_w * big / 2, h = scr_h * big / 2; GLuint t; GLuint f = small_buf(0, w, h, &t);
+    glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1); glDepthMask(0); glActiveTexture(GL_TEXTURE0);
+    glBindFramebuffer(GL_FRAMEBUFFER, f); glViewport(0, 0, w, h); glUseProgram(p1); glBindTexture(GL_TEXTURE_2D, depth_tex);
+    glUniform4f(glGetUniformLocation(p1, "u_v"), (float)(scr_w * big), (float)(scr_h * big), 2, 2.0f * scr_h / scr_w); glUniform1f(glGetUniformLocation(p1, "u_k"), amount[lab.ao]); post_quad(0, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]); set_view(0); glUseProgram(p2); glBindTexture(GL_TEXTURE_2D, t); glUniform4f(glGetUniformLocation(p2, "u_v"), 1.0f / w, 1.0f / h, 0, 0);
+    glEnable(GL_BLEND); glBlendFunc(GL_ZERO, GL_SRC_COLOR); post_quad(0, 0); glDisable(GL_BLEND);
+    bind_draw(back ^ to_front);
+}
+unsigned lab_middle_fbo; void (*lab_middle)(uint32_t); static GLuint mid_tex;
+static void middle(const frame_t *a, const frame_t *b, GLuint last_picture) {
+    static vert_t *v, *va; static int room, rooma; static uint32_t made; static GLuint depth; static int w, h; between_t r = { 0 };
+    if (room < b->nv) v = realloc(v, (size_t)(room = b->nv * 2) * sizeof *v);
+    if (rooma < a->nv) va = realloc(va, (size_t)(rooma = a->nv * 2) * sizeof *va);
+    if (made != gl_age || w != scr_w * big || h != scr_h * big) { made = gl_age; w = scr_w * big; h = scr_h * big; mid_tex = new_tex(w, h, GL_RGBA, NULL, GL_NEAREST); glGenFramebuffers(1, &lab_middle_fbo); glGenRenderbuffers(1, &depth); glBindRenderbuffer(GL_RENDERBUFFER, depth); glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24_OES, w, h);
+        glBindFramebuffer(GL_FRAMEBUFFER, lab_middle_fbo); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mid_tex, 0); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth); }
+    r = between_make(a, b, v, va); if (lab.between == 2) fprintf(stderr, "frame %u: %d triangles, %d found again, %d moving, fit %.2f%s\n", rstats.swaps, r.tris, r.matched, r.moving, r.error, r.good ? "" : ", NOT USED");
+    // First the last frame's world: it fills the edges that are no longer in view. Then this frame's over it.
+    static uint32_t saved[GS_REGS]; memcpy(saved, reg, sizeof saved); GLenum bm = batch_mode; render_stats_t st = rstats; making = true;
+    glBindFramebuffer(GL_FRAMEBUFFER, lab_middle_fbo); set_view(0); glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1); quad(last_picture, -1, -1, 1, 1, 0, 1, false, 1, false, 0);       // games do not draw their status bar every time
+    glDisable(GL_SCISSOR_TEST); glDepthMask(1); glClearDepthf(1); glClear(GL_DEPTH_BUFFER_BIT);      // once: what was near then still hides what is far now
+    for (int which = r.good ? 0 : 1; which < 2; which++) {
+        const frame_t *f = which ? b : a; const vert_t *from = !which ? va : r.good ? v : b->v;
+        for (int i = 0; i < f->nb; i++) {
+            if (!which && (f->b[i].flat || (f->b[i].reg[GS_R_BLEND] & 0xffff) != 0x0404)) continue;
+            memcpy(reg, f->b[i].reg, sizeof f->b[i].reg); batch_mode = f->b[i].mode; nbatch = f->b[i].n; memcpy(batch, from + f->b[i].first, (size_t)nbatch * sizeof *batch); draw_batch();
+        }
+    }
+    memcpy(reg, saved, sizeof saved); batch_mode = bm; nbatch = 0; rstats = st; making = false;
+}
 static void draw_batch(void) {
+    if (!making && lab.between) keep_batch();
+    if (!making && lab.ao && views == 1 && !samples && !to_front) { if (R(GS_R_DEPTH, 0, 4)) deep++; else if (deep >= 8 && !ao_done) ao(); }
     shader_t *sh = get_shader();
     glUseProgram(sh->prog);
+    if (lab.bump || lab.detail) {
+        uint32_t wf = reg[wall_unit() ? GS_R_TEXFORMAT1 : GS_R_TEXFORMAT], lf = reg[wall_unit() ? GS_R_TEXFORMAT : GS_R_TEXFORMAT1];
+        int tw, th, lw, lh; tex_dims(wf & 0x7ff0f, wf >> 12 & 15, &tw, &th); tex_dims(lf & 0x7ff0f, lf >> 12 & 15, &lw, &lh);
+        glUniform3f(sh->u_eye, scr_w * big / 2.0f, scr_h * big / 2.0f, 2.0f / (scr_w * big)); glUniform4f(sh->u_texel, 1.0f / tw, 1.0f / th, 0.4f / lw, 0.4f / lh);
+    }
     glUniform2f(sh->u_size, 2.0f / scr_w, 2.0f / scr_h);
     uint32_t k = reg[GS_R_CONSTCOLOR];
     glUniform4f(sh->u_const, (k >> 16 & 255) / 255.0f, (k >> 8 & 255) / 255.0f, (k & 255) / 255.0f, (k >> 24) / 255.0f);
@@ -528,6 +641,7 @@ static void depth_to_alpha(void) {
     }
     glDepthRangef(0, 1);
 }
+static bool show_middle;                       // the made-up frame, not the real one
 static bool finished;                          // the last frame went through post_frame()
 static void show(int vsyncs, bool counted) {
     int w = out_w, h = out_h, f = back ^ 1;    // 4:3 in the middle, whatever the display
@@ -536,7 +650,7 @@ static void show(int vsyncs, bool counted) {
     // Drawn at twice the size for a display that has the pixels: show them all.
     bool whole = big > 1 && h * 2 > scr_h * 3 && !post_wanted(look & ~GS_LOOK_PUT(1, GS_LOOK_DOUBLE));
     finished = post_wanted(look) && !whole;
-    GLuint tex = finished ? post_frame(look, fb_tex[f], scr_w, scr_h, views > 1) : fb_tex[f];
+    GLuint drawn = show_middle ? mid_tex : fb_tex[f], tex = finished ? post_frame(look, drawn, scr_w, scr_h, views > 1) : drawn;
     glBindFramebuffer(GL_FRAMEBUFFER, out_fbo);
     glViewport(0, 0, out_w, out_h);
     glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1);
@@ -769,8 +883,10 @@ static GLuint new_tex(int w, int h, GLenum fmt, const void *px, GLenum filter) {
 }
 
 static void make_objects(void);
+static uint32_t shape_now(void) { return (look & (GS_LOOK_PUT(7, GS_LOOK_AA) | GS_LOOK_PUT(1, GS_LOOK_DOUBLE))) | (uint32_t)(lab.ao > 0) << 31; }
+static uint32_t game_look; static bool forced;     // what the game's settings file asked for, and whether the web page has the last word
 static void set_size(int w, int h) {
-    uint32_t shape = look & (GS_LOOK_PUT(7, GS_LOOK_AA) | GS_LOOK_PUT(1, GS_LOOK_DOUBLE));
+    uint32_t shape = shape_now();
     if (w != scr_w || h != scr_h || shape != made_look) {
         if (scr_w) {
             glDeleteFramebuffers(2, fbo); glDeleteTextures(2, fb_tex); glDeleteRenderbuffers(1, &fb_depth);
@@ -797,6 +913,9 @@ static void set_size(int w, int h) {
         glGenRenderbuffers(1, &fb_depth); glBindRenderbuffer(GL_RENDERBUFFER, fb_depth);
         has_stencil = strstr(ext, "GL_OES_packed_depth_stencil") || strstr(ext, "GL_EXT_packed_depth_stencil");
         GLenum df = has_stencil ? GL_DEPTH24_STENCIL8_OES : strstr(ext, "GL_OES_depth24") ? GL_DEPTH_COMPONENT24_OES : GL_DEPTH_COMPONENT16;
+        if (depth_tex) { glDeleteTextures(1, &depth_tex); depth_tex = 0; }
+        if (lab.ao && !samples && views == 1 && strstr(ext, "GL_OES_depth_texture")) { depth_tex = new_tex(0, 0, GL_RGBA, NULL, GL_NEAREST); if (has_stencil) glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_STENCIL_OES, bw, bh, 0, GL_DEPTH_STENCIL_OES, GL_UNSIGNED_INT_24_8_OES, NULL); else glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, bw, bh, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL); }
+        else if (lab.ao) fprintf(stderr, "no depth texture here: drawn without ambient occlusion\n");
         if (samples) rb(GL_RENDERBUFFER, 4, df, bw, bh); else glRenderbufferStorage(GL_RENDERBUFFER, df, bw, bh);
         glGenFramebuffers(2, fbo);
         if (samples == 2) { glGenFramebuffers(2, ms_fbo); glGenRenderbuffers(2, ms_col); }
@@ -812,6 +931,7 @@ static void set_size(int w, int h) {
             }
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
             if (has_stencil) glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
+            if (depth_tex) { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth_tex, 0); if (has_stencil) glFramebufferTexture2D(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_TEXTURE_2D, depth_tex, 0); }
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "frame buffer %d is not complete\n", i);
         }
     }
@@ -832,7 +952,7 @@ static void hello(int w, int h) {
     gamma_ = 1; nbatch = 0;
     // Texture memory stays: POD loads its textures, then opens the display again.
     for (int i = 0; i < TEXTURES; i++) if (texs[i].used) tex_free(&texs[i]);
-    look = render_default_look;
+    game_look = render_default_look; if (!forced) look = game_look;
     set_size(w, h);
     session = true;
 }
@@ -896,13 +1016,26 @@ static void command(uint32_t hdr, const uint32_t *p) {
     case GS_SWAP:
         flush();
         if (LOOK(GS_LOOK_DOF) || LOOK(GS_LOOK_STYLE) == 4) { bind_draw(back); depth_to_alpha(); }
+        if (lab.ao && !ao_done && deep >= 8) ao();
+        ao_done = false; deep = 0;
         back ^= 1; rstats.swaps++; frame_no++;
+        if (lab.between && views == 1 && !samples) {      // fbo[back] is now the picture before this one
+            const frame_t *b = &kept[kept_now], *a = &kept[(kept_now + (lab.between == 2 ? 1 : 2)) % 3];
+            GLuint last = fb_tex[back];
+            if (lab.between == 2) {                       // the one before the last is no longer there: keep copies
+                static int o; static GLuint exact[2]; static int ew, eh; if (ew != scr_w * big || eh != scr_h * big || !exact[0]) { ew = scr_w * big; eh = scr_h * big; for (int i = 0; i < 2; i++) exact[i] = new_tex(ew, eh, GL_RGBA, NULL, GL_NEAREST); }
+                o ^= 1; last = exact[o]; glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, exact[o ^ 1]); glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, ew, eh);
+            }
+            if (a->nb && b->nb) { middle(a, b, last); if (lab_middle) lab_middle(rstats.swaps); if (lab.between == 1) { show_middle = true; show(1, false); show_middle = false; } }
+            kept_now = (kept_now + 1) % 3; kept[kept_now].nb = kept[kept_now].nv = 0;
+        }
         show(p[0] > 8 ? 8 : (int)p[0], true);
         trim_textures();
         break;
     case GS_LOOK:
         if (!len) { rstats.bad++; return; }
-        if (p[0] != look) { flush(); look = p[0]; set_size(scr_w, scr_h); }
+        game_look = p[0];
+        if (!forced && p[0] != look) { flush(); look = p[0]; set_size(scr_w, scr_h); }
         break;
     case GS_CLEAR: clear_buf(p[0], p[1]); front_drawn |= to_front; break;
     case GS_STATE:
@@ -988,6 +1121,20 @@ void render_feed(const uint32_t *w, size_t n) {
     }
 }
 
+uint32_t render_look(void) { return look; }
+void render_change(uint32_t l, bool force, bool lab_too) {
+    static uint8_t px[1024 * 1024 * 4]; int w, h;
+    if (!session) { forced = force; if (force) look = l; return; }
+    flush(); forced = force; look = force ? l : game_look;
+    if (lab_too) { for (int i = 0; i < 3; i++) kept[i].nb = kept[i].nv = 0;
+        for (int i = 0; i < TEXTURES; i++) texs[i].stamp = ~0ull, texs[i].checked = 0; }
+    if (shape_now() == made_look) { post_forget(); return; }
+    // New buffers. Games do not draw everything every time (Quake's status bar), so what was there goes into the new ones.
+    uint32_t t = look; look = 0; finished = false; bool have = render_read_front(px, &w, &h); look = t;
+    set_size(scr_w, scr_h);
+    if (have) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, lfb_tex); glPixelStorei(GL_UNPACK_ALIGNMENT, 4); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        for (int i = 0; i < 2; i++) { bind_draw(i); for (int k = 0; k < views; k++) { set_view(k); quad(lfb_tex, -1, -1, 1, 1, 0, 1, true, 1, false, 0); } } bind_draw(back); set_view(0); }
+}
 unsigned render_out_fbo(void) { return out_fbo; }
 void render_pause(void) { if (session && front_drawn && !in_cmd) { flush(); show(0, false); } }
 

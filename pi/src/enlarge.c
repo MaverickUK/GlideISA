@@ -1,0 +1,51 @@
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "lab.h"
+uint64_t picture_id(const uint32_t *px, int w, int h) {
+    uint64_t k = 1469598103934665603u ^ (uint64_t)w << 32 ^ (uint64_t)h;
+    for (int i = 0; i < w * h; i++) k = (k ^ px[i]) * 1099511628211u;
+    return k ^ k >> 29;
+}
+bool pam_save(const char *path, const uint32_t *px, int w, int h) {
+    FILE *f = fopen(path, "wb"); if (!f) return false;
+    fprintf(f, "P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", w, h);
+    bool ok = fwrite(px, 4, (size_t)(w * h), f) == (size_t)(w * h); return !fclose(f) && ok;
+}
+uint32_t *pam_load(const char *path, int *w, int *h) {
+    FILE *f = fopen(path, "rb"); if (!f) return NULL;
+    char l[100]; int d = 0; *w = *h = 0;
+    while (fgets(l, sizeof l, f) && strncmp(l, "ENDHDR", 6)) { if (sscanf(l, "WIDTH %d", w) == 1 || sscanf(l, "HEIGHT %d", h) == 1 || sscanf(l, "DEPTH %d", &d) == 1) continue; }
+    uint32_t *p = NULL;
+    if (d == 4 && *w > 0 && *h > 0 && *w <= 2048 && *h <= 2048 && (p = malloc((size_t)(*w * *h) * 4)) && fread(p, 4, (size_t)(*w * *h), f) != (size_t)(*w * *h)) { free(p); p = NULL; }
+    fclose(f); return p;
+}
+// Every new pixel is a mix of the 4 x 4 old ones around it. Where the picture has an edge, the mix is stretched along it,
+// so a slanting edge stays a line and does not turn into steps. Nothing gets lighter or darker than its neighbours were.
+static int wrap(int i, int n, bool on) { return on ? (i % n + n) % n : i < 0 ? 0 : i >= n ? n - 1 : i; }
+void enlarge(const uint32_t *in, int w, int h, int s, bool ws, bool wt, uint32_t *out) {
+    float *l = malloc((size_t)(w * h) * 4 * sizeof *l), *t = l + w * h;       // brightness, then the direction of the edges: xx, xy, yy
+    for (int i = 0; i < w * h; i++) l[i] = 0.3f * (in[i] & 255) + 0.59f * (in[i] >> 8 & 255) + 0.11f * (in[i] >> 16 & 255);
+    #define L(x, y) l[wrap(y, h, wt) * w + wrap(x, w, ws)]
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        float gx = L(x + 1, y - 1) + 2 * L(x + 1, y) + L(x + 1, y + 1) - L(x - 1, y - 1) - 2 * L(x - 1, y) - L(x - 1, y + 1), gy = L(x - 1, y + 1) + 2 * L(x, y + 1) + L(x + 1, y + 1) - L(x - 1, y - 1) - 2 * L(x, y - 1) - L(x + 1, y - 1);
+        float *q = t + (y * w + x) * 3; q[0] = gx * gx; q[1] = gx * gy; q[2] = gy * gy;
+    }
+    for (int oy = 0; oy < h * s; oy++) for (int ox = 0; ox < w * s; ox++) {
+        float px = (ox + 0.5f) / s - 0.5f, py = (oy + 0.5f) / s - 0.5f; int x0 = (int)floorf(px), y0 = (int)floorf(py); float fx = px - x0, fy = py - y0, a = 0, b = 0, c = 0;
+        for (int j = -1; j < 3; j++) for (int i = -1; i < 3; i++) { const float *q = t + (wrap(y0 + j, h, wt) * w + wrap(x0 + i, w, ws)) * 3; float k = 1 / (0.5f + (i - fx) * (i - fx) + (j - fy) * (j - fy)); a += q[0] * k; b += q[1] * k; c += q[2] * k; }
+        float dif = a - c, len = sqrtf(dif * dif + 4 * b * b), sure = len / (a + c + 400);                     // 0 = no clear direction, 1 = a clean edge
+        float vx = dif + len, vy = 2 * b; if (fabsf(vx) + fabsf(vy) < 1e-3f) { vx = 0; vy = 1; } float n = 1 / sqrtf(vx * vx + vy * vy); vx *= n; vy *= n;       // across the edge
+        float across = 1.0f + 0.25f * sure, along = 1.0f - 0.62f * sure, sum = 0, col[4] = { 0 }; int lo[4] = { 255, 255, 255, 255 }, hi[4] = { 0 };
+        for (int j = -1; j < 3; j++) for (int i = -1; i < 3; i++) {
+            uint32_t p = in[wrap(y0 + j, h, wt) * w + wrap(x0 + i, w, ws)]; float dx = i - fx, dy = j - fy, u = (dx * vx + dy * vy) * across, v = (dy * vx - dx * vy) * along, r = u * u + v * v;
+            if (r >= 4) continue;
+            float k = (0.4f * r - 1) * (0.4f * r - 1) * 25 / 16 - 9 / 16.0f, m = (0.25f * r - 1) * (0.25f * r - 1); k *= m; sum += k;       // close to a Lanczos 2 window
+            for (int q = 0; q < 4; q++) { int e = p >> (8 * q) & 255; col[q] += e * k; if ((i == 0 || i == 1) && (j == 0 || j == 1)) { if (e < lo[q]) lo[q] = e; if (e > hi[q]) hi[q] = e; } }
+        }
+        uint32_t o = 0; for (int q = 0; q < 4; q++) { float e = col[q] / sum; int m = (hi[q] - lo[q]) / 6; float x = e < lo[q] - m ? lo[q] - m : e > hi[q] + m ? hi[q] + m : e; int z = (int)(x + 0.5f); o |= (uint32_t)(z < 0 ? 0 : z > 255 ? 255 : z) << (8 * q); }
+        out[oy * w * s + ox] = o;
+    }
+    free(l);
+}

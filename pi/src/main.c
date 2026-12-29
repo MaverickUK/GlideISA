@@ -13,12 +13,14 @@
 #include "../tools/demo.h"
 #include "../src/glide_stream.h"
 #include "gpio.h"
+#include "lab.h"
 #include "link.h"
 #include "output.h"
 #include "render.h"
+#include "web.h"
 
 static volatile bool stop;
-static bool screen, card;
+static bool screen, card; static int web_port; static double pace;
 static FILE *record;
 static void on_signal(int s) { (void)s; stop = true; }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
@@ -30,6 +32,23 @@ static void present(int vsyncs, bool counted) {
     if (screen) kms_present(vsyncs);
     if (counted && card) link_sync();
 }
+static void save_middle(uint32_t swap) {              // named after the frame it stands in for
+    static uint8_t px[1024 * 1024 * 4]; int w, h; GLint was; char n[300]; if (!every || !render_read_front(px, &w, &h)) return;      // for the size
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &was); glBindFramebuffer(GL_FRAMEBUFFER, lab_middle_fbo); glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px); glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)was);
+    snprintf(n, sizeof n, "%smid%04u.ppm", every, lab.between == 2 ? swap - 1 : swap); FILE *f = fopen(n, "wb"); if (!f) return; fprintf(f, "P6\n%d %d\n255\n", w, h); for (int i = 0; i < w * h; i++) fwrite(px + i * 4, 1, 3, f); fclose(f);
+}
+// Experiments, such as "ENLARGE=4,BUMP=2,AO=2,BETWEEN=1,PACK=folder"
+static bool set_lab(const char *t) {
+    char *copy = strdup(t), *save = NULL;                 // kept: the folders' names stay in it
+    for (char *w = strtok_r(copy, ",", &save); w; w = strtok_r(NULL, ",", &save)) {
+        char *v = strchr(w, '='); if (!v) return false;
+        *v++ = 0; int n = atoi(v);
+        if (!strcasecmp(w, "ENLARGE") && (n == 0 || n == 2 || n == 4)) lab.enlarge = n; else if (!strcasecmp(w, "BUMP") && n >= 0 && n < 4) lab.bump = n; else if (!strcasecmp(w, "AO") && n >= 0 && n < 4) lab.ao = n; else if (!strcasecmp(w, "DETAIL") && n >= 0 && n < 4) lab.detail = n;
+        else if (!strcasecmp(w, "BETWEEN") && n >= 0 && n < 3) lab.between = n; else if (!strcasecmp(w, "PACK")) lab.pack = v; else if (!strcasecmp(w, "DUMP")) lab.dump = v; else return false;
+    }
+    lab_middle = save_middle; return true;
+}
+static void frame_over(void) { static double due; if (web_port) web_frame(); if (pace) { double t = now(); if (due > t) usleep((useconds_t)((due - t) * 1e6)); due = (due > t - pace ? due : t) + pace; } }
 static FILE *answers;
 static void answer_file(const uint32_t *p, uint32_t n) { fwrite(p, 4, n, answers); fflush(answers); }
 
@@ -155,6 +174,9 @@ static void usage(void) {
          "         --shot FILE.ppm   save the last frame\n"
          "         --shots PREFIX    save every frame, as PREFIX0001.ppm and so on\n"
          "         --record FILE     also write the stream to a file\n"
+         "         --web PORT        a page to change the picture from a phone while a game runs. Try --play FILE --loop --web 8080 --pace 30\n"
+         "         --pace N          with --play: N frames a second, as a game would\n"
+         "         --lab A=B,C=D     experiments: BUMP, DETAIL, AO (0 to 3), BETWEEN=1, ENLARGE=2 or 4, PACK=folder, DUMP=folder\n"
          "         --set A=B,C=D     picture settings, as in GLIDEISA.CFG, for games that send none:\n"
          "                           AUTHENTIC AA SCALE FILTER SHARP COLOR DITHER OUTFILTER BLUR DOF BLOOM VIBRANCE STYLE STATS\n"
          "         --link-delay N    slow the card link down\n"
@@ -171,11 +193,14 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--demo")) mode = DEMO;
         else if (!strcmp(a, "--bench")) mode = BENCH;
         else if (!strcmp(a, "--looks")) mode = LOOKS;
+        else if (v && !strcmp(a, "--lab")) { if (!set_lab(v)) { fprintf(stderr, "not understood: %s\n", v); return 2; } i++; }
         else if (v && !strcmp(a, "--set")) { if (!set_look(v)) { fprintf(stderr, "not understood: %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--link-speed")) {
             if (!gpio_open()) return 1;
             printf("card link: up to %.1f MB/s\n", link_speed());
             gpio_close(); return 0; }
+        else if (v && !strcmp(a, "--web")) { web_port = atoi(v); i++; }
+        else if (v && !strcmp(a, "--pace")) { pace = 1 / atof(v); i++; }
         else if (!strcmp(a, "--offscreen")) offscreen = true;
         else if (!strcmp(a, "--stats")) stats = true;
         else if (!strcmp(a, "--follow")) follow = true;
@@ -196,6 +221,7 @@ int main(int argc, char **argv) {
     if (!screen && want_w) { w = want_w; h = want_h; }
     if (!render_init(w, h, fbo, present)) { fprintf(stderr, "the renderer did not start\n"); kms_close(); return 1; }
 
+    if (web_port && !web_start(web_port)) return 1;
     int rc = 0; pthread_t th;
     if (mode == BENCH) bench();
     else if (mode == LOOKS) bench_looks();
@@ -203,7 +229,7 @@ int main(int argc, char **argv) {
         gs_t g = { 0 }; demo_setup(&g);
         for (int f = 0; !stop && (!frames || rstats.swaps < frames); f++) {
             demo_frame(&g, f);
-            render_feed(g.d, g.n);
+            render_feed(g.d, g.n); frame_over();
             if (record) fwrite(g.d, 4, g.n, record);
             g.n = 0;
             if (stats) report();
@@ -218,11 +244,11 @@ int main(int argc, char **argv) {
                 long at = ftell(f); n = fread(buf, 1, sizeof buf, f) / 4;
                 if (!n) { fseek(f, at, SEEK_SET); clearerr(f); usleep(200); continue; }
                 fseek(f, at + (long)n * 4, SEEK_SET);
-            } else if (!(n = fread(buf, 4, frames && rstats.swaps + 1 >= frames ? 1 : 1024, f))) {
+            } else if (!(n = fread(buf, 4, (frames && rstats.swaps + 1 >= frames) || web_port ? 64 : 1024, f))) {
                 if (!loop || !done) break;
                 rewind(f); continue;
             }
-            render_feed(buf, n); done += n; if (stats) report();
+            uint32_t before = rstats.swaps; render_feed(buf, n); done += n; if (stats) report(); if (rstats.swaps != before) frame_over();
             if (!t0 && rstats.swaps) { t0 = now(); s0 = rstats.swaps; d0 = done; }
         }
         if (f && !follow && !shot && !every && rstats.swaps > s0) {
@@ -238,7 +264,7 @@ int main(int argc, char **argv) {
             if (!d) { if (++quiet == 50) render_pause(); usleep(100); if (stats) report(); continue; }
             quiet = 0;
             if (reset) render_reset();
-            render_feed(d, n);
+            uint32_t before = rstats.swaps; render_feed(d, n); if (rstats.swaps != before) frame_over();
             if (record) fwrite(d, 4, n, record);
             link_pop();
             if (stats) report();

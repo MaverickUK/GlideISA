@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b5a33"><title>Glide ISA</title>
+<style>
+:root{--deep:#04160d;--pine:#0b5a33;--line:#1d3f2d;--gold:#e0b04a;--cream:#f4f3ea;--sage:#93b8a4}
+*{box-sizing:border-box}body{margin:0;background:var(--deep);color:var(--cream);font:16px/1.4 Helvetica,Arial,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--pine);padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top));display:flex;align-items:baseline;gap:12px}h1{font-size:22px;letter-spacing:.04em;margin:0}h1 b{color:var(--gold)}#on{margin-left:auto;font-size:14px}
+main{max-width:980px;margin:auto;padding:16px;display:grid;gap:24px}@media(min-width:760px){main{grid-template-columns:340px 1fr;align-items:start}#live{position:sticky;top:16px}}
+#pic{width:100%;aspect-ratio:4/3;background:#000;display:block;border:1px solid var(--line);image-rendering:auto}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0}dl div{padding:10px 0;border-bottom:1px solid var(--line)}dt{font-size:13px;color:var(--sage)}dd{margin:0;font-size:20px;font-variant-numeric:tabular-nums}
+h2{font-size:18px;color:var(--gold);margin:0 0 4px}section+section{margin-top:26px}
+.row{padding:10px 0;border-bottom:1px solid var(--line)}.row>span{display:block;margin-bottom:7px}
+.set{display:flex;flex-wrap:wrap;gap:6px}button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;color:var(--cream);background:#0a2618;border:1px solid var(--line);border-radius:4px;cursor:pointer}
+button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#1b1503;font-weight:700}button:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
+.act{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}p{color:var(--sage);font-size:14px;margin:6px 0 0}#msg{color:var(--gold);min-height:1.4em}
+</style>
+<header><h1>GLIDE <b>ISA</b></h1><span id="on" role="status">Connecting</span></header>
+<main><div id="live"><img id="pic" alt="What the game is showing now"><div class="act"><button id="shoot">Take a picture</button><button id="auto" aria-pressed="false">Keep updating</button></div>
+<dl><div><dt>Frames a second</dt><dd id="fps">&ndash;</dd></div><div><dt>ISA bus</dt><dd id="kbs">&ndash;</dd></div><div><dt>Triangles a frame</dt><dd id="tris">&ndash;</dd></div><div><dt>Pi temperature</dt><dd id="temp">&ndash;</dd></div></dl>
+<div class="act"><button id="game">Back to the game's settings</button></div><p id="msg" role="status"></p></div><div id="sets"></div></main>
+<script>
+const $=i=>document.getElementById(i);let built=false,busy=0;
+async function set(n,v){busy=Date.now();try{const r=await fetch('/set/'+n+'/'+v,{method:'POST',headers:{'X-Glide':'1'}});$('msg').textContent=r.ok?'':'The card did not accept that.'}catch{$('msg').textContent='The card did not answer.'}setTimeout(tick,150);if(auto)return;setTimeout(shoot,400)}
+function build(items){const by={};for(const i of items)(by[i.group]||(by[i.group]=[])).push(i);for(const g in by){const s=document.createElement('section'),h=document.createElement('h2');h.textContent=g;s.append(h);if(g=='Experiments'){const p=document.createElement('p');p.textContent='New and unfinished. They may slow a game down.';s.append(p)}
+for(const i of by[g]){const r=document.createElement('div'),t=document.createElement('span'),b=document.createElement('div');r.className='row';t.textContent=i.title;t.id='t'+i.name;b.className='set';b.setAttribute('role','group');b.setAttribute('aria-labelledby',t.id);i.words.split('|').forEach((w,k)=>{const x=document.createElement('button');x.textContent=w;x.dataset.n=i.name;x.dataset.v=k;x.onclick=()=>{b.querySelectorAll('button').forEach(y=>y.setAttribute('aria-pressed',y===x));set(i.name,k)};b.append(x)});r.append(t,b);s.append(r)}$('sets').append(s)}built=true}
+async function tick(){try{const s=await(await fetch('/state')).json();if(!built)build(s.items);$('on').textContent=s.playing?'Game running':'No game running';$('fps').textContent=s.playing?s.fps.toFixed(0):'\u2013';$('kbs').textContent=s.playing?(s.kbs/1024).toFixed(1)+' MB/s':'\u2013';$('tris').textContent=s.playing?s.tris.toFixed(0):'\u2013';$('temp').textContent=s.temp?s.temp+' \u00b0C':'\u2013';
+if(Date.now()-busy>700)for(const i of s.items)document.querySelectorAll('[data-n="'+i.name+'"]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==i.value))}catch{$('on').textContent='Not connected'}}
+let auto=false,url;async function shoot(){try{const r=await fetch('/picture?'+Date.now());if(!r.ok)return;const b=await r.blob();if(url)URL.revokeObjectURL(url);$('pic').src=url=URL.createObjectURL(b)}catch{}}
+$('shoot').onclick=shoot;$('auto').onclick=e=>{auto=!auto;e.target.setAttribute('aria-pressed',auto);loop()};async function loop(){while(auto){await shoot();await new Promise(r=>setTimeout(r,500))}}
+$('game').onclick=()=>set('GAME',0);tick();shoot();setInterval(tick,1000)
+</script></html>

@@ -13,6 +13,7 @@ Last updated 29 December 2026.
 | Windows driver | 0.16 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
 | Settings programs | 0.1 | 110,012 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98 | Any real PC, real graphics card or real Windows |
+| Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 70,611 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome | A real Pi, Wi-Fi. No game but Quake |
 
 ## Open questions, most important first
 1. **Can the Pi read its pins fast enough?** `./glide_pi --link-speed` on a bare Pi Zero 2 W answers it, and a Pico 2 on wires shows it with everything running. ISA needs up to 4 MB/s.

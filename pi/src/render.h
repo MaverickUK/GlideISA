@@ -15,6 +15,9 @@ bool render_init(int out_w, int out_h, unsigned out_fbo, present_fn present);
 void render_reset(void);                                       // new session: drop a half-received command
 void render_feed(const uint32_t *words, size_t n);
 extern uint32_t render_default_look;                          // GS_LOOK bits for games that send none
+uint32_t render_look(void);                                  // the settings in use
+// Other settings from the next frame on. forced: the game's own no longer count. lab_too: lab was changed as well.
+void render_change(uint32_t look, bool forced, bool lab_too);
 typedef void (*answer_fn)(const uint32_t *p, uint32_t dwords); // where the answer to GS_READ goes. NULL: nowhere
 extern answer_fn render_answer;
 unsigned render_out_fbo(void);                                 // changes if a setting needed another GL context

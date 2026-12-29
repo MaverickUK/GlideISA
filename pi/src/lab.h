@@ -1,0 +1,28 @@
+// Experiments: things a 1990s card never did. All off unless asked for with glide_pi --lab. Not part of the command stream yet.
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+typedef struct {
+    int enlarge;                   // 0, 2 or 4: the game's textures, enlarged by the Pi
+    const char *pack, *dump;       // folders: better textures to use instead, and where to save the game's own
+    int bump, ao, detail;          // 0 to 3
+    int between;                   // 1 = show a made-up frame before each real one. 2 = make frame n-1 out of n-2 and n, to compare with the real one
+} lab_t;
+extern lab_t lab;
+extern void (*lab_middle)(uint32_t swap);            // between == 2: a made-up frame is ready in lab_middle_fbo
+extern unsigned lab_middle_fbo;
+
+typedef struct { float x, y, z; uint8_t c[4]; float s, t, oow, s1, t1, fogw; } vert_t;     // oow is for the textures, fogw for fog and depth
+// One batch of triangles as it was drawn. flat: not part of the 3D scene (no depth test).
+typedef struct { uint32_t reg[21]; int first, n; unsigned mode; bool flat; } batch_t;
+typedef struct { batch_t *b; int nb, mb; vert_t *v; int nv, mv; uint32_t clear; } frame_t;
+typedef struct { int tris, matched, moving, used; float error; bool good; } between_t;
+// Puts into out (room for b->nv) the corners of frame b as they would have been half-way back to frame a, and into out_a (a->nv)
+// those of the last frame's world moved half-way on.
+between_t between_make(const frame_t *a, const frame_t *b, vert_t *out, vert_t *out_a);
+
+// Enlarges w x h pixels s times, along the edges in the picture. out has room for w*s x h*s.
+void enlarge(const uint32_t *in, int w, int h, int s, bool wrap_s, bool wrap_t, uint32_t *out);
+uint64_t picture_id(const uint32_t *px, int w, int h);
+bool pam_save(const char *path, const uint32_t *px, int w, int h);
+uint32_t *pam_load(const char *path, int *w, int *h);         // free() it
