@@ -1,6 +1,8 @@
 # Rev B: VGA in and VGA out
 
-![Front](images/GlideISA_revB_front.png)
+![The rev B card from the front, in black, with the Pi fitted](images/GlideISA_revB_front.jpg)
+
+*A render in black. The colour is chosen when ordering. [With the clip-on cover over the Pi](images/GlideISA_revB_angle.jpg).*
 
 **A design. Nothing here has been built, and it should not be ordered yet: see "Before ordering".**
 Rev A's files in `../kicad` and `../jlcpcb` are untouched.
@@ -24,10 +26,23 @@ All of rev A's pins are the same, so rev A's firmware fits. It leaves the switch
 
 ## Jumpers
 JP1 to JP4 set the I/O address: 2-pin headers now, not solder pads. Fit **one** jumper, never two (two join a pair of the decoder's outputs).
-With none fitted, the new pull-up R22 keeps the card off the bus. Normal use: JP1, 0x300. The headers are soldered by hand, like J3 to J5.
+With none fitted, the new pull-up R22 keeps the card off the bus. The headers are soldered by hand, like J3 to J5.
+
+| Jumper | I/O address |
+|---|---|
+| JP1 | 0x300 (normal use) |
+| JP2 | 0x320 |
+| JP3 | 0x340 |
+| JP4 | 0x240 |
 
 JP5 and JP6 invert the 3D picture's horizontal and vertical sync. JP7 (SDA) and JP8 (SCL) join the converter to the monitor's ID lines.
 JP9 hands the converter to an outside controller. JP5 to JP9 are solder pads, all open. U11 and C56 are not fitted.
+
+## Fitting the Pi
+- The Pi Zero 2 W goes on with its components facing outward and its header on its underside.
+- **Never power the Pi from its own USB socket while the card is in the PC.**
+
+The board does not carry these notes or the address table. They must go in the printed instructions. Each jumper still has its address beside it.
 
 ## Other changes from rev A
 All three 5 V contacts are used. The Pi lies along the top edge. J3, D1 and the RP2354B's parts have moved.
