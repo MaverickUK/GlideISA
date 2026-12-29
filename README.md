@@ -11,32 +11,32 @@ Glide games see our driver in place of 3dfx's. Many OpenGL and Direct3D games of
 
 ## Games rendered by Glide ISA
 
-These are actual frames, not mock-ups: the real games ran with our driver, and our Pi renderer drew what they sent. They are shown at one size and with each game's own brightness. **For now that is in simulation.** Photos of a real card will follow once the boards arrive.
+These are actual frames, not mock-ups: the real games ran with our driver, and our Pi renderer drew what they sent. They are shown at one size and with each game's own brightness. The label is the 3D system the game used: Glide, OpenGL or Direct3D. **For now that is in simulation.** Photos of a real card will follow once the boards arrive.
 
 <table>
 <tr>
-<td width="25%" align="center"><img src="docs/games/tomb-raider.jpg" alt="Tomb Raider drawn by Glide ISA"><br>Tomb Raider</td>
-<td width="25%" align="center"><img src="docs/games/need-for-speed-2-se.jpg" alt="Need for Speed II SE drawn by Glide ISA"><br>Need for Speed II SE</td>
-<td width="25%" align="center"><img src="docs/games/half-life-uplink.jpg" alt="Half-Life: Uplink drawn by Glide ISA"><br>Half-Life: Uplink</td>
-<td width="25%" align="center"><img src="docs/games/incoming.jpg" alt="Incoming drawn by Glide ISA"><br>Incoming</td>
+<td width="25%" align="center"><img src="docs/games/tomb-raider.jpg" alt="Tomb Raider drawn by Glide ISA"><br>Tomb Raider<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/need-for-speed-2-se.jpg" alt="Need for Speed II SE drawn by Glide ISA"><br>Need for Speed II SE<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/half-life-uplink.jpg" alt="Half-Life: Uplink drawn by Glide ISA"><br>Half-Life: Uplink<br><code>OpenGL</code></td>
+<td width="25%" align="center"><img src="docs/games/incoming.jpg" alt="Incoming drawn by Glide ISA"><br>Incoming<br><code>Direct3D</code></td>
 </tr>
 <tr>
-<td width="25%" align="center"><img src="docs/games/turok.jpg" alt="Turok: Dinosaur Hunter drawn by Glide ISA"><br>Turok: Dinosaur Hunter</td>
-<td width="25%" align="center"><img src="docs/games/quake-2.jpg" alt="Quake II drawn by Glide ISA"><br>Quake II</td>
-<td width="25%" align="center"><img src="docs/games/unreal-tournament.jpg" alt="Unreal Tournament drawn by Glide ISA"><br>Unreal Tournament</td>
-<td width="25%" align="center"><img src="docs/games/grand-theft-auto.jpg" alt="Grand Theft Auto drawn by Glide ISA"><br>Grand Theft Auto</td>
+<td width="25%" align="center"><img src="docs/games/turok.jpg" alt="Turok: Dinosaur Hunter drawn by Glide ISA"><br>Turok: Dinosaur Hunter<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/quake-2.jpg" alt="Quake II drawn by Glide ISA"><br>Quake II<br><code>OpenGL</code></td>
+<td width="25%" align="center"><img src="docs/games/unreal-tournament.jpg" alt="Unreal Tournament drawn by Glide ISA"><br>Unreal Tournament<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/grand-theft-auto.jpg" alt="Grand Theft Auto drawn by Glide ISA"><br>Grand Theft Auto<br><code>Glide</code></td>
 </tr>
 <tr>
-<td width="25%" align="center"><img src="docs/games/outlaws.jpg" alt="Outlaws drawn by Glide ISA"><br>Outlaws</td>
-<td width="25%" align="center"><img src="docs/games/die-by-the-sword.jpg" alt="Die by the Sword drawn by Glide ISA"><br>Die by the Sword</td>
-<td width="25%" align="center"><img src="docs/games/archimedean-dynasty.jpg" alt="Archimedean Dynasty drawn by Glide ISA"><br>Archimedean Dynasty</td>
-<td width="25%" align="center"><img src="docs/games/carmageddon-2.jpg" alt="Carmageddon 2 drawn by Glide ISA"><br>Carmageddon 2</td>
+<td width="25%" align="center"><img src="docs/games/outlaws.jpg" alt="Outlaws drawn by Glide ISA"><br>Outlaws<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/die-by-the-sword.jpg" alt="Die by the Sword drawn by Glide ISA"><br>Die by the Sword<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/archimedean-dynasty.jpg" alt="Archimedean Dynasty drawn by Glide ISA"><br>Archimedean Dynasty<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/carmageddon-2.jpg" alt="Carmageddon 2 drawn by Glide ISA"><br>Carmageddon 2<br><code>Glide</code></td>
 </tr>
 <tr>
-<td width="25%" align="center"><img src="docs/games/pod.jpg" alt="POD drawn by Glide ISA"><br>POD</td>
-<td width="25%" align="center"><img src="docs/games/extreme-assault.jpg" alt="Extreme Assault drawn by Glide ISA"><br>Extreme Assault</td>
-<td width="25%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing</td>
-<td width="25%" align="center"><img src="docs/games/redguard.jpg" alt="Redguard drawn by Glide ISA"><br>Redguard</td>
+<td width="25%" align="center"><img src="docs/games/pod.jpg" alt="POD drawn by Glide ISA"><br>POD<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/extreme-assault.jpg" alt="Extreme Assault drawn by Glide ISA"><br>Extreme Assault<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/redguard.jpg" alt="Redguard drawn by Glide ISA"><br>Redguard<br><code>Glide</code></td>
 </tr>
 </table>
 
