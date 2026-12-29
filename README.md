@@ -66,6 +66,25 @@ Both are DOS programs [built from id's source](games/quake/README.md), running i
 Some monsters differ because Quake moves them partly at random.
 Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) contributors, [BSD-3-Clause](LICENSES/LibreQuake-BSD-3-Clause.txt).
 
+## Experimental features
+
+The Pi's graphics chip is far newer than the games, and it gets every triangle and texture, not just a finished picture. So it can do things no card of the 1990s did, without any extra work for the PC or the ISA bus.
+
+![Two Quake scenes, plain on the left and with bump mapping on the right](docs/experiments/bumps.jpg)
+
+| Feature | What it does |
+|---|---|
+| Bump mapping | Gives rock and stone real relief, lit from the level's own lamps. For Quake and similar games |
+| Better textures | Sharper versions of a game's textures: enlarged by the Pi, from a pack on the SD card, or with fine grain that fades in close up |
+| Ambient occlusion | Soft shade in corners and under ledges |
+| Frame generation | Works out the frame between two real ones from their triangles, for example to go from 30 to 60 frames a second |
+| A web page on the Pi | Changes the picture from a phone while a game runs |
+
+**[How each one works, with all the screenshots and test results](docs/experiments.md)**
+
+They are all off to begin with, and unfinished. So far they have only run on a PC, with recordings of Quake: whether a Pi Zero 2 W is fast enough for each is not known yet.
+Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) contributors, [BSD-3-Clause](LICENSES/LibreQuake-BSD-3-Clause.txt).
+
 ## Games tested
 
 "Simulation" is the real driver file on a PC emulator with a virtual card, and the real Pi renderer drawing the result. It shows whether a game works and looks right, not how fast it is.

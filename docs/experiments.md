@@ -1,6 +1,6 @@
 # Experiments: what a 1990s card never did
 
-On the `experiments` branch, in `glide_pi`, all off unless asked for. With none on, 758 recorded Quake frames are exactly the same as from renderer 0.12.
+In `glide_pi`, all off unless asked for. They are not in the DOS and Windows settings programs yet. With none on, 758 recorded Quake frames are exactly the same as from renderer 0.12.
 **Tried only on a PC with a software GPU, with recordings of our DOS Quake and LibreQuake's levels. Whether the Pi is fast enough for each is not known.**
 
     ./glide_pi --play game.gs --lab BUMP=2,DETAIL=2,AO=2
@@ -37,7 +37,7 @@ A pack made from a commercial game is that publisher's artwork. Share the tool, 
 ## Bumps
 ![Bump mapping](experiments/bumps.jpg)
 
-The texture's brightness stands for its height. The light's direction is the nice part: Quake sends a light map for each wall, and it gets brighter towards the light. So the bumps are lit from where the level's lamps are, and rockets light them up as they pass, because Quake changes the light map for them.
+The texture's brightness stands for its height. The light's direction is the nice part: Quake sends a light map for each wall, and it gets brighter towards the light. So the bumps are lit from where the level's lamps are. Rockets should light them up as they pass too, because Quake changes the light map for them; that has not been looked at yet.
 It needs a game that sends light maps as a second texture: Quake, Quake II and Half-Life do; most others do not.
 Seen: dark paint counts as a dent, and there is a visible step where the texture changes to its smaller copy.
 
