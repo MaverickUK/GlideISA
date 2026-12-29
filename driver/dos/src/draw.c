@@ -436,7 +436,9 @@ void GAPI grChromakeyValue(u32 c) { field(GS_R_CHROMA, 0, 0xffffff, to_argb(c));
 void GAPI grFogMode(int m) { set_reg(GS_R_FOGMODE, (u32)m & 0x3ff); }
 void GAPI grFogColorValue(u32 c) { set_reg(GS_R_FOGCOLOR, to_argb(c) & 0xffffff); }
 void GAPI grDitherMode(int m) { (void)m; }
-void GAPI grHints(u32 type, u32 mask) { if (type == 0 && drv.s.hints != (int)mask) { drv.s.hints = (int)mask; drv.dirty |= 1u << GS_R_TEXCOMBINE; } }
+void GAPI grHints(u32 type, u32 mask) {
+    if (type == HINT_COPY) { lfb_copy((const u32 *)(size_t)mask); return; }       /* our ddraw.dll */
+    if (type == 0 && drv.s.hints != (int)mask) { drv.s.hints = (int)mask; drv.dirty |= 1u << GS_R_TEXCOMBINE; } }
 void GAPI grClipWindow(u32 x0, u32 y0, u32 x1, u32 y1) {
     if (x1 > (u32)drv.w) x1 = (u32)drv.w;
     if (y1 > (u32)drv.h) y1 = (u32)drv.h;

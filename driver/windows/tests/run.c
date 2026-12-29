@@ -1,8 +1,10 @@
-/* run.exe PROGRAM [ARGUMENTS]: starts a program with card.dll loaded into it. */
+/* run.exe PROGRAM [ARGUMENTS]: starts a program with card.dll loaded into it. With GLIDEISA_NOCONSOLE set its own console goes first, or a click meant for the
+   game can land on it (Motocross Madness stops when it loses the focus). */
 #include <windows.h>
 #include <stdio.h>
 int main(void) {
     STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; char dll[MAX_PATH], *c = GetCommandLineA(), *q; HANDLE t; void *m; DWORD n = 0; int quoted = 0;
+    if (GetEnvironmentVariableA("GLIDEISA_NOCONSOLE", dll, sizeof dll)) FreeConsole();
     while (*c && (quoted || *c != ' ')) { if (*c == '"') quoted = !quoted; c++; }
     while (*c == ' ') c++;
     if (!*c) { puts("run PROGRAM [ARGUMENTS]"); return 1; }

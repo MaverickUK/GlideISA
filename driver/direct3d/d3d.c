@@ -27,7 +27,7 @@ typedef struct view { face_t f1, f2; int refs; D3DVIEWPORT2 v; D3DVIEWPORT v1; i
 typedef struct { face_t f; int refs; DWORD size; u8 *data; D3DEXECUTEDATA e; } exec_t;
 typedef struct { face_t f1, f2; int refs, version; surf_t *target; view_t *views, *cur; DWORD rs[256], ls[16]; D3DMATRIX world, view, proj; D3DCLIPSTATUS clip;
                  int prim, vt, vn, vcap; u8 *vb; WORD *ib; int in, icap, indexed; } dev_t;
-static dev_t *D;
+static dev_t *D; extern int dlog_all;
 
 /* ------------------------------------------------------------------ handles */
 static surf_t *texs[4096]; static mat_t *mats[1024]; static D3DMATRIX *mtx[256];
@@ -268,7 +268,8 @@ static void line(vtx_t a, vtx_t b) {
     put(g, &a, a.c); put(g + 1, &b, b.c); grDrawLine(g, g + 1);
 }
 static void point(vtx_t a) { GrVertex g; int k; if (!a.tl) { for (k = 0; k < 6; k++) if (side(&a, k) < 0) return; to_screen(&a); } alpha_from(0, 0); put(&g, &a, a.c); grDrawPoint(&g); }
-static int ready(void) { if (!card.open || !D->target || !(D->target->caps & (DDSCAPS_BACKBUFFER | DDSCAPS_PRIMARYSURFACE))) return 0; apply(); D->target->gpu = 1; return 1; }
+static int not_ready(void) { dlog("3D into a picture that is not on the card: %p %dx%d", D->target, D->target ? D->target->w : 0, D->target ? D->target->h : 0); return 0; }
+static int ready(void) { if (!card.open || !D->target || !on_card(D->target)) return not_ready(); settle(); apply(); D->target->gpu = 1; return 1; }
 
 /* ------------------------------------------------------------------ transform and lighting */
 static void mul(D3DMATRIX *o, const D3DMATRIX *a, const D3DMATRIX *b) { D3DMATRIX r; const float *p = (const float *)a, *q = (const float *)b; float *t = (float *)&r; int i, j; for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) t[i * 4 + j] = p[i * 4] * q[j] + p[i * 4 + 1] * q[4 + j] + p[i * 4 + 2] * q[8 + j] + p[i * 4 + 3] * q[12 + j]; *o = r; }
@@ -393,6 +394,7 @@ M(HRESULT) v_getbg(void *me, DWORD *h, BOOL *ok) { SELF(view_t, v); *h = v->bg; 
 M(HRESULT) v_clear(void *me, DWORD n, D3DRECT *r, DWORD f) {
     SELF(view_t, v); mat_t *m = mat_of(v->bg); DWORD i, c = 0; RECT q; int col = (f & D3DCLEAR_TARGET) != 0;
     if (!card.open || !D) return D3D_OK;
+    settle();
     if (m) c = (DWORD)(clampc(m->m.diffuse.r) & 0xf8) << 8 | (clampc(m->m.diffuse.g) & 0xfc) << 3 | clampc(m->m.diffuse.b) >> 3;
     if (col && D->target) D->target->gpu = 1;
     for (i = 0; i < n; i++) { q.left = r[i].x1; q.top = r[i].y1; q.right = r[i].x2; q.bottom = r[i].y2; card_clear(D->target, &q, col, c, (f & D3DCLEAR_ZBUFFER) != 0, 1.0f); }
@@ -441,13 +443,14 @@ int dev_create(surf_t *t, int version, void **out) {
     r[D3DRENDERSTATE_TEXTUREADDRESS] = 1; r[D3DRENDERSTATE_TEXTUREPERSPECTIVE] = 1; r[D3DRENDERSTATE_ZENABLE] = t->z != 0; r[D3DRENDERSTATE_ZWRITEENABLE] = 1; r[D3DRENDERSTATE_FILLMODE] = 3; r[D3DRENDERSTATE_SHADEMODE] = 2;
     r[D3DRENDERSTATE_TEXTUREMAG] = r[D3DRENDERSTATE_TEXTUREMIN] = 1; r[D3DRENDERSTATE_SRCBLEND] = 2; r[D3DRENDERSTATE_DESTBLEND] = 1; r[D3DRENDERSTATE_TEXTUREMAPBLEND] = 2; r[D3DRENDERSTATE_CULLMODE] = 3; r[D3DRENDERSTATE_ZFUNC] = 4; r[D3DRENDERSTATE_ALPHAFUNC] = 8;
     r[37] = *(DWORD *)&one; r[38] = r[37]; d->ls[D3DLIGHTSTATE_FOGEND] = d->ls[D3DLIGHTSTATE_FOGDENSITY] = r[37];
-    D = d; card.target = t; dirty = 1;
+    dlog("device %p, version %d, on %p %dx%d caps %lx, depth %p", d, version, t, t->w, t->h, t->caps, t->z);
+    D = d; card.target = t; dirty = 1; card.fresh = 1; stand_in(t);
     if (t->caps & DDSCAPS_PRIMARYSURFACE && t->next && !(t->caps & DDSCAPS_BACKBUFFER)) dlog("device on the front buffer");
     *out = version == 1 ? &d->f1 : &d->f2; return 1;
 }
 int dev_query(surf_t *t, const GUID *g, void **out) { if (same_guid(g, &hal) || same_guid(g, &rgbdev) || same_guid(g, &idev1)) return dev_create(t, 1, out); return 0; }
 REFS(dev_t, x)
-M(ULONG) x_rel(void *me) { SELF(dev_t, o); int n = --o->refs; if (n <= 0) { if (D == o) D = 0; free(o->vb); free(o->ib); free(o); } return n; }
+M(ULONG) x_rel(void *me) { SELF(dev_t, o); int n = --o->refs; if (n <= 0) { dlog("device %p goes", o); if (D == o) D = 0; free(o->vb); free(o->ib); free(o); } return n; }
 M(HRESULT) x_qi(void *me, const GUID *g, void **o) { SELF(dev_t, d); if (same_guid(g, &iu) || same_guid(g, &idev1)) *o = &d->f1; else if (same_guid(g, &idev2)) *o = &d->f2; else { dlog("device: unknown interface %08lx", g->Data1); *o = 0; return E_NOINTERFACE; } d->refs++; return D3D_OK; }
 M(HRESULT) x_caps(void *me, D3DDEVICEDESC *a, D3DDEVICEDESC *b) { (void)me; give_desc(a, 1); give_desc(b, 0); return D3D_OK; }
 M(HRESULT) x_swap(void *me, void *a, void *b) { surf_t *s = surf_of(a), *t = surf_of(b); int h; (void)me; if (!s || !t) return DDERR_INVALIDPARAMS; h = s->handle; s->handle = t->handle; t->handle = h; texs[s->handle] = s; texs[t->handle] = t; dirty = 1; return D3D_OK; }
@@ -456,11 +459,13 @@ static void ls_set(DWORD k, DWORD v) { if (k < 16) D->ls[k] = v; }
 M(HRESULT) x_exec(void *me, void *eb, void *vp, DWORD flags) {
     SELF(dev_t, d); exec_t *e = (exec_t *)((face_t *)eb)->obj; u8 *p, *end, *base; const u8 *src; vtx_t *b; int nv, i, n, live; (void)flags;
     D = d; if (vp && d->cur != (view_t *)((face_t *)vp)->obj) { d->cur = (view_t *)((face_t *)vp)->obj; dirty = 1; }
+    if (dlog_all) dlog("execute, vertices at %lu (%lu), instructions at %lu (%lu), first %08lx", e->e.dwVertexOffset, e->e.dwVertexCount, e->e.dwInstructionOffset, e->e.dwInstructionLength, *(DWORD *)(e->data + e->e.dwInstructionOffset));
     base = p = e->data + e->e.dwInstructionOffset; end = e->data + e->size; src = e->data + e->e.dwVertexOffset; nv = (int)((end - src) / 32); if (nv > 65536) nv = 65536; b = room(nv + 1);
     while (p + 4 <= end) {
         int op = p[0], sz = p[1]; n = *(WORD *)(p + 2); p += 4;
         if (op == D3DOP_EXIT) break;
-        if (p + sz * n > end) break;
+        if (p + sz * n > end) { dlog("execute buffer: instruction %d, %d x %d, is cut off", op, n, sz); break; }
+        if (dlog_all) dlog("  instruction %d, %d x %d", op, n, sz);
         switch (op) {
         case D3DOP_STATERENDER: for (i = 0; i < n; i++) rs_set(((DWORD *)(p + i * sz))[0], ((DWORD *)(p + i * sz))[1]); break;
         case D3DOP_STATELIGHT: for (i = 0; i < n; i++) ls_set(((DWORD *)(p + i * sz))[0], ((DWORD *)(p + i * sz))[1]); break;
@@ -508,13 +513,13 @@ M(HRESULT) x_newm(void *me, DWORD *h) { int i; (void)me; for (i = 1; i < 256; i+
 M(HRESULT) x_setm(void *me, DWORD h, D3DMATRIX *m) { (void)me; if (!mtx_of(h)) return DDERR_INVALIDPARAMS; *mtx[h] = *m; return D3D_OK; }
 M(HRESULT) x_getm(void *me, DWORD h, D3DMATRIX *m) { (void)me; if (!mtx_of(h)) return DDERR_INVALIDPARAMS; *m = *mtx[h]; return D3D_OK; }
 M(HRESULT) x_delm(void *me, DWORD h) { (void)me; if (!mtx_of(h)) return DDERR_INVALIDPARAMS; free(mtx[h]); mtx[h] = 0; return D3D_OK; }
-M(HRESULT) x_begin(void *me) { SELF(dev_t, d); D = d; return D3D_OK; }
+M(HRESULT) x_begin(void *me) { SELF(dev_t, d); D = d; if (dlog_all) dlog("begin scene, target %p card %d gpu %d", d->target, on_card(d->target), d->target->gpu); return D3D_OK; }
 static void *d3d_face[2];
 M(HRESULT) x_d3d1(void *me, void **o) { (void)me; *o = d3d_face[0]; d_add_(me); return *o ? D3D_OK : DDERR_GENERIC; }
 M(HRESULT) x_d3d2(void *me, void **o) { (void)me; *o = d3d_face[1]; d_add_(me); return *o ? D3D_OK : DDERR_GENERIC; }
 M(HRESULT) x_curv(void *me, void *v) { SELF(dev_t, d); d->cur = view_of(v); dirty = 1; return D3D_OK; }
 M(HRESULT) x_getv(void *me, void **v) { SELF(dev_t, d); if (!d->cur) { *v = 0; return D3DERR_NOCURRENTVIEWPORT; } d->cur->refs++; *v = &d->cur->f2; return D3D_OK; }
-M(HRESULT) x_target(void *me, void *s, DWORD f) { SELF(dev_t, d); (void)f; d->target = card.target = surf_of(s); dirty = 1; return D3D_OK; }
+M(HRESULT) x_target(void *me, void *s, DWORD f) { SELF(dev_t, d); (void)f; d->target = card.target = surf_of(s); dirty = 1; if (card.target) stand_in(card.target); return D3D_OK; }
 M(HRESULT) x_gettarget(void *me, void **s) { SELF(dev_t, d); *s = &d->target->f; d->target->refs++; return D3D_OK; }
 M(HRESULT) x_im(void *me, DWORD p, DWORD v, DWORD f) { SELF(dev_t, d); (void)f; d->prim = p; d->vt = v; d->vn = d->in = d->indexed = 0; return D3D_OK; }
 M(HRESULT) x_imi(void *me, DWORD p, DWORD v, void *data, DWORD n, DWORD f) { SELF(dev_t, d); (void)f; d->prim = p; d->vt = v; d->in = 0; d->indexed = 1; d->vn = n; if ((int)n > d->vcap) { d->vcap = n; d->vb = realloc(d->vb, n * 32); } memcpy(d->vb, data, n * 32); return D3D_OK; }
@@ -539,7 +544,7 @@ void *dev2_vt[] = { x_qi, x_add, x_rel, x_caps, x_swap, ok2, x_addv, x_delv, x_n
 
 /* ------------------------------------------------------------------ IDirect3D */
 M(HRESULT) i_enum(void *me, HRESULT (__stdcall *cb)(GUID *, char *, char *, D3DDEVICEDESC *, D3DDEVICEDESC *, void *), void *ctx) {
-    D3DDEVICEDESC a, b; GUID g = hal; (void)me; a.dwSize = b.dwSize = sizeof a; give_desc(&a, 1); give_desc(&b, 0);
+    D3DDEVICEDESC a, b; GUID g = hal; (void)me; dlog("list of 3D devices"); a.dwSize = b.dwSize = sizeof a; give_desc(&a, 1); give_desc(&b, 0);
     cb(&g, "Glide ISA Direct3D", "Direct3D HAL", &a, &b, ctx); return D3D_OK;
 }
 M(HRESULT) i_light(void *me, void **o, void *x) { light_t *l = calloc(1, sizeof *l); (void)me; (void)x; l->f.vt = light_vt; l->f.obj = l; l->refs = 1; *o = &l->f; return D3D_OK; }

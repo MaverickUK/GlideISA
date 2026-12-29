@@ -57,6 +57,8 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 |---|---|
 | Incoming | **The demo runs**, the first mission too, and looks right. About 28 KB a frame |
 | Carmageddon 2 | **The demo's Direct3D version runs**, about 91 KB a frame. Its 3dfx version sends 56 |
+| Motocross Madness | **The trial version runs**, a race too. 40 to 60 KB a frame. It tests the card once, at the first start |
+| Moto Racer | The demo's menus are right and its races play, but it draws those itself, without the card |
 | Jedi Knight | **The demo runs** and looks right. Very light: about 7 KB a frame. Turn on 3D acceleration in Setup, Display |
 | Tomb Raider II | **Both official demos run** and look right. Light: about 16 KB a frame |
 | Ultim@te Race Pro | The demo's film and menus draw. No race tried yet |

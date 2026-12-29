@@ -463,13 +463,18 @@ static void t_flow(void) {
     ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "recovers"); grBufferClear(0x445566, 0, 0); grab(); want(1, 1, 0x445566, 0); grGlideShutdown();
 }
 
+static void t_copy(void) {
+    static const u32 to_front[7] = { 0, 0, 0, 100, 50, 200, 100 }, back[7] = { 1, 200, 100, 100, 50, 0, 0 }, wrong[7] = { 0, 600, 0, 100, 50, 0, 0 };
+    what = "copy between the pictures"; grSstWinOpen(0, 7, 0, 0, 0, 2, 1); grBufferClear(0, 0, 0xffff); grBufferSwap(1); grBufferClear(0x00ff00, 0, 0xffff);
+    lfb_copy(to_front); lfb_copy(wrong); grBufferClear(0x0000ff, 0, 0xffff); lfb_copy(back); grab(); want(50, 20, 0x00ff00, 0); want(150, 20, 0x0000ff, 0); want(620, 20, 0x0000ff, 0); grSstWinClose();
+}
 int main(int argc, char **argv) {
     unsigned fbo; GrHwConfiguration c;
     if (argc > 1) host.record = fopen(argv[1], "wb");
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

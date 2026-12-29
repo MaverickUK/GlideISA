@@ -754,7 +754,7 @@ static void read_back(int front, int x, int y, int w, int h) {
 
 static int want_len(uint32_t op) {
     switch (op) {
-    case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: case GS_READ: return 2; case GS_PALAGAIN: return 1;
+    case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: case GS_READ: return 2; case GS_PALAGAIN: return 1; case GS_COPY: return 3;
     case GS_NCC: return 12; case GS_FOGTABLE: return 16; case GS_GAMMA: case GS_TARGET: return 1;
     }
     return -1;
@@ -812,6 +812,14 @@ static void command(uint32_t hdr, const uint32_t *p) {
     case GS_LFB: if (len < 3) rstats.bad++; else lfb_write(flags, p, len, false); break;
     case GS_LFBAGAIN: if (len != 4) rstats.bad++; else lfb_write(flags, p, len, true); break;
     case GS_READ: read_back(flags & 1, p[0] & 0xffff, p[0] >> 16, p[1] & 0xffff, p[1] >> 16); break;
+    case GS_COPY: {
+        int x = p[0] & 0xffff, y = p[0] >> 16, w = p[1] & 0xffff, h = p[1] >> 16, dx = p[2] & 0xffff, dy = p[2] >> 16, from = flags & 1 ? back ^ 1 : back;
+        if (x + w > scr_w || dx + w > scr_w || y + h > scr_h || dy + h > scr_h || !w || !h) { rstats.bad++; break; }
+        flush(); glBindFramebuffer(GL_FRAMEBUFFER, fbo[from]);
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, fb_tex[from ^ 1]); glCopyTexSubImage2D(GL_TEXTURE_2D, 0, dx, dy, x, y, w, h);     // rows are stored top first
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ to_front]);
+        if (!(flags & 1)) { front_drawn = true; if (flags & 2) show(0, false); }
+        break; }
     case GS_GAMMA: gamma_ = clampf(f32(p[0]), 0.1f, 10.0f); break;
     case GS_TARGET:
         flush();

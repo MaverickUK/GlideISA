@@ -314,6 +314,15 @@ FxBool GAPI guFbWriteRegion(int x, int y, int w, int h, const void *s, int strid
     if (w > 0 && h > 0) send_rect(BUF_BACK, x, y, w, h, (const u8 *)s, stride, LFB_565, lfb_region_pipe, 0);
     return 1;
 }
+/* Not Glide: a rectangle from one picture to the other, inside the Pi. way (1 = front to back, 0 = back to front, 2 = the same but not shown yet), x, y, w, h, to x, to y */
+void lfb_copy(const u32 *a) {
+    u32 *c;
+    if (!drv.open || !a[3] || !a[4] || a[1] + a[3] > (u32)drv.w || a[5] + a[3] > (u32)drv.w || a[2] + a[4] > (u32)drv.h || a[6] + a[4] > (u32)drv.h) return;
+    if (wr.on) lfb_push();
+    prim_close(); c = cmd_begin(GS_COPY, a[0] == 1 ? 1 : a[0] ? 0 : 2, 3);
+    c[0] = a[1] | a[2] << 16; c[1] = a[3] | a[4] << 16; c[2] = a[5] | a[6] << 16;
+    if (!a[0]) out_flush();
+}
 void GAPI grLfbConstantAlpha(u8 a) { set_reg(GS_R_LFB, (drv.s.reg[GS_R_LFB] & 0xffff) | (u32)a << 16); }
 void GAPI grLfbConstantDepth(u16 d) { set_reg(GS_R_LFB, (drv.s.reg[GS_R_LFB] & 0xff0000) | d); }
 void GAPI grLfbWriteColorFormat(int f) { drv.s.lfb_format = f; }

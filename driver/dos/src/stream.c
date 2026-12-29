@@ -45,6 +45,7 @@ u32 *cmd_begin(int op, int flags, u32 len) {
     if (pos > STAGE) { send(stage, pos); pos = 0; }
     if (op == GS_CLEAR || op == GS_TRIS || op == GS_TRIS2 || op == GS_PACKED) lfb_changed(drv.to_front ? BUF_FRONT : BUF_BACK);
     else if ((op == GS_LFB || op == GS_LFBAGAIN) && !(flags & GS_LFB_DEPTH)) lfb_changed(flags & 1 ? BUF_FRONT : BUF_BACK);
+    else if (op == GS_COPY) lfb_changed(flags & 1 ? BUF_BACK : BUF_FRONT);
     else if (op == GS_SWAP) lfb_swapped();
     p = stage + pos;
     p[0] = (u32)GS_HDR(op, flags, len);

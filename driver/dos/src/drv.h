@@ -5,7 +5,7 @@
 #include "glide_stream.h"
 #include "hw.h"
 
-#define DRIVER_VERSION "Glide ISA 0.13"
+#define DRIVER_VERSION "Glide ISA 0.14"
 #define MAX_W 1024
 #define MAX_H 768
 
@@ -62,6 +62,8 @@ u32  tex_mem(int small_lod, int large, int aspect, int format, u32 even_odd);
 void tex_set_ncc(int tmu, const u32 *packed);
 void lfb_reset(void);
 void lfb_push(void);
+#define HINT_COPY 0x49534143u                         /* grHints with this: the address of lfb_copy's numbers */
+void lfb_copy(const u32 *from_x_y_w_h_to);
 void lfb_changed(int buffer);                         /* something is drawn to it */
 void lfb_swapped(void);
 extern int lfb_region_pipe;

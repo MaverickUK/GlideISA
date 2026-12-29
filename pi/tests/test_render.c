@@ -228,6 +228,15 @@ static void t_lfb(unsigned fbo) {
     ok(O(100, 20)[0] == 255 && O(100, 20)[1] == 0, "top left is red"); ok(O(200, 20)[1] == 128, "gamma 2 takes 0x40 to 0x80"); ok(O(100, 100)[1] == 128, "bottom left is grey"); ok(O(40, 60)[1] == 0 && O(290, 60)[1] == 0, "black bars"); ok(O(82, 60)[1] || O(82, 30)[0], "picture starts at 80");
 }
 
+static void t_copy(void) {
+    begin("copy inside the Pi"); gs_clear(&g, 0xff000000, 0xffff); rect(0, 0, 8, 8, 0xffff0000, 1, 0, 0, 0); rect(8, 8, 16, 16, 0xff00ff00, 1, 0, 0, 0);
+    gs_cmd(&g, GS_COPY, 2, 3); gs_w(&g, 4 | 4 << 16); gs_w(&g, 12 | 12 << 16); gs_w(&g, 20 | 10 << 16);
+    render_feed(g.d, g.n); g.n = 0; render_read_front(px, &pw, &ph);
+    want(21, 11, 0xff0000, 0); want(25, 15, 0x00ff00, 0); want(25, 11, 0, 0); want(19, 11, 0, 0); want(32, 15, 0, 0);
+    gs_clear(&g, 0xff0000ff, 0xffff); gs_cmd(&g, GS_COPY, 1, 3); gs_w(&g, 20 | 10 << 16); gs_w(&g, 8 | 8 << 16); gs_w(&g, 0); grab();
+    want(1, 1, 0xff0000, 0); want(5, 5, 0x00ff00, 0); want(9, 9, 0x0000ff, 0);
+}
+
 static uint32_t crc(void) { uint32_t h = 2166136261u; for (int i = 0; i < pw * ph * 4; i++) h = (h ^ px[i]) * 16777619u; return h; }
 static void t_stream(void) {
     what = "stream split anywhere"; gs_t s = { 0 }; demo_setup(&s); for (int f = 0; f < 3; f++) demo_frame(&s, f * 40);
@@ -235,14 +244,14 @@ static void t_stream(void) {
     for (int n = 0; n < 6; n++) { srand((unsigned)n); render_reset(); for (size_t i = 0; i < s.n; ) { size_t k = 1 + (size_t)(rand() % (n ? 400 : 2)); if (k > s.n - i) k = s.n - i; uint32_t *c = malloc(k * 4); memcpy(c, s.d + i, k * 4); render_feed(c, k); free(c); i += k; } render_read_front(px, &pw, &ph); ok(crc() == a, "the picture differs"); }
     what = "reset part-way through a command"; render_feed(s.d, s.n / 2 + 3); render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); ok(crc() == a, "the picture differs");
     what = "damaged streams"; uint32_t bad = rstats.bad; for (int n = 0; n < 300; n++) { srand((unsigned)n + 100); gs_t c = { 0 }; gs_hello(&c, 640, 480); size_t len = 20000, at = (size_t)rand() % (s.n - len); uint32_t *d = gs_room(&c, len); memcpy(d, s.d + at, len * 4); for (int k = 0; k < 40; k++) d[(size_t)rand() % len] ^= 1u << (rand() % 32);
-        for (int k = 0; k < 60; k++) { size_t q = (size_t)rand() % (len - 40); d[q] = (uint32_t)GS_HDR(rand() % 17, rand() & 255, rand() % 40); } render_reset(); render_feed(c.d, c.n); free(c.d); } ok(rstats.bad > bad, "some commands should be refused"); while (glGetError()) { }
+        for (int k = 0; k < 60; k++) { size_t q = (size_t)rand() % (len - 40); d[q] = (uint32_t)GS_HDR(rand() % 19, rand() & 255, rand() % 40); } render_reset(); render_feed(c.d, c.n); free(c.d); } ok(rstats.bad > bad, "some commands should be refused"); while (glGetError()) { }
     render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); what = "after damaged streams"; ok(crc() == a, "the picture differs"); free(s.d);
 }
 
 int main(void) {
     unsigned fbo; setvbuf(stdout, NULL, _IONBF, 0);
     if (!offscreen_open(320, 120, &fbo) || !render_init(320, 120, fbo, NULL)) return 2;
-    t_cover(); t_combine(); t_formats(); t_perspective(); t_aspect_mips(); t_tests(); t_fixed_depth(); t_blend(); t_fog(); t_memory(); t_reopen(); t_lfb(fbo);
+    t_cover(); t_combine(); t_formats(); t_perspective(); t_aspect_mips(); t_tests(); t_fixed_depth(); t_blend(); t_fog(); t_memory(); t_reopen(); t_lfb(fbo); t_copy();
     what = "GL"; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
     t_stream();
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);

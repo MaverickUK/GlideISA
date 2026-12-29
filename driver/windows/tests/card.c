@@ -42,13 +42,22 @@ static DWORD readable(void) {
     if (taken == offered) offered = came - taken > 2048 ? taken + 2048 : came;      /* like the real card, a piece at a time */
     return offered - reset_at & 0xffff;
 }
+/* GLIDEISA_SPEED=3000: take no more than 3000 KB a second, like a real ISA bus. */
+static DWORD speed, eaten, when;
+static DWORD consumed(void) {
+    DWORD t = GetTickCount(), k;
+    if (!speed || test) return eaten = got;
+    k = (t - when) * speed / 1000 * 256; if (k) when = t;
+    if (eaten + k > got) eaten = got; else eaten += k;
+    return eaten;
+}
 static DWORD read16(DWORD r) {
     if (r < 0x10) return taken < came ? back[taken++ - first] : 0;
     switch (r) {
     case 0x10: return 0x4733;
     case 0x12: return answers_path[0] ? 3 : 2;
     case 0x14: return 1 | 4 | (test ? 8 : 0) | token << 8;
-    case 0x16: return got >> 2 & 0xffff;
+    case 0x16: return consumed() >> 2 & 0xffff;
     case 0x18: return swaps & 0xffff;
     case 0x1C: return test || !answers_path[0] ? sum & 0xffff : readable();
     case 0x1E: return sum >> 16;
@@ -97,6 +106,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
         DWORD id; InitializeCriticalSection(&busy);
         out = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
         GetEnvironmentVariableA("GLIDEISA_ANSWERS", answers_path, MAX_PATH);
+        if (GetEnvironmentVariableA("GLIDEISA_SPEED", path, MAX_PATH)) { speed = 0; { const char *c = path; while (*c >= '0' && *c <= '9') speed = speed * 10 + (*c++ - '0'); } when = GetTickCount(); }
         add = (add_t)GetProcAddress(GetModuleHandleA("kernel32"), "AddVectoredExceptionHandler");
         if (add) add(1, trap);
         CloseHandle(CreateThread(0, 0, often, 0, 0, &id));

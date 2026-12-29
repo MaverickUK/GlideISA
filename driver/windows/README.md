@@ -1,4 +1,4 @@
-# Windows 95/98/Me driver 0.13
+# Windows 95/98/Me driver 0.14
 
 | File | For |
 |---|---|
@@ -8,7 +8,7 @@
 | `ddraw.dll` | Direct3D games up to DirectX 5, such as Incoming. DirectDraw and Direct3D, drawn through `glide2x.dll` |
 
 **Not yet run on real Windows or with a real card.** Tested under Wine set to act as Windows 98, with a virtual card. [What has been tested](../../docs/status.md).
-Needs `glide_pi` 0.10 or later. There is no driver for NT, 2000 or XP: they do not let programs use ports.
+Needs `glide_pi` 0.11 or later. There is no driver for NT, 2000 or XP: they do not let programs use ports.
 
 ## Using it
 1. Copy `glide2x.dll` into the game's folder, or `glide.dll` if that is what the game came with. For OpenGL games copy `opengl32.dll` there too, for Direct3D games `ddraw.dll`. Keep the originals. Nothing goes in `WINDOWS\SYSTEM`.

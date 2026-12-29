@@ -1,7 +1,7 @@
 # What has been run
 
 Everything here ran with the real driver files, on DOS (DOSBox 0.74-3) or on Windows (Wine 9 set to act as Windows 98), with a **virtual card**.
-Nothing has run on real hardware yet. 28 December 2026, driver 0.13, renderer 0.10, firmware 0.3. Programs in this table not named under 0.11 to 0.13 below were last looked at with an earlier driver.
+Nothing has run on real hardware yet. 29 December 2026, driver 0.14, renderer 0.11, firmware 0.3. Programs in this table not named under 0.11 to 0.14 below were last looked at with an earlier driver.
 
 | Program | DOS | Windows | Compared with a software Voodoo |
 |---|---|---|---|
@@ -116,6 +116,8 @@ Programs that drive the Voodoo's registers themselves, such as the Blob Dylan in
 | Carmageddon 2 demo, `Carma2_D3D.exe` | A race, looks right. The 3dfx version of the same demo sends 56 KB, so use that one | 91 (103) |
 | Tomb Raider II demos: Great Wall and Venice | Both levels and the inventory. As dark as on Wine's own Direct3D, by eye. Its set-up window lists the card as "Glide ISA" | 16 (28) |
 | Jedi Knight demo | The film and menus in 256 colours, then the first level with its dashboard. No reference to compare with: on Wine's own DirectDraw it crashed on the way to the menu | 7 (7) |
+| Motocross Madness Trial | Its video memory test, the menus and a National race. No reference to compare with: it finds no 3D card on Wine's own Direct3D. A few dots where the rider's shadow lies in the ground: both are at the same depth, and the Pi keeps more digits than cards of the time did | 40 (60) |
+| Moto Racer demo | The menus, with a 3D rider on the bike screen. Its races use the game's own software drawing, at 320x240, on Wine's own Direct3D as well. Forced with `-D3D`, a race has no road or bikes, again on both | 150 |
 | Ultim@te Race Pro demo | The film and the menus. The menu did not react to our test clicks, so no race | – |
 | Half-Life: Uplink, Direct3D mode | Stops: it asks for DirectX 6. Use OpenGL | – |
 
@@ -138,7 +140,12 @@ What games showed up:
 - Jedi Knight asks once how long a screen row is and remembers it, so our screens now always have the 2048 bytes that Glide's have.
 - Its 256-colour film was sent line by line, 300 pieces of work for the Pi per picture. Now it goes as one.
 
-Windows' own mouse pointer is not on the card's screen, only on the PC's. Jedi Knight's menus use it; they also work with the keyboard and light up under the pointer.
+- Many menus use Windows' own mouse pointer, which is only on the PC's screen. `ddraw.dll` now copies it onto the card's picture and keeps it inside the game's window. Over 3D there is none; games draw their own there.
+- Moto Racer draws one shape at the start and looks whether it arrived, so until something has been shown, a lock really reads from the card.
+- It also draws 3D into a hidden picture and copies that to the screen. The card's back buffer now stands in for the hidden picture, and the copy happens inside the Pi (`GS_COPY`).
+- It goes on writing after it has unlocked a picture. So such writes are collected as late as possible, just before the next drawing.
+- Motocross Madness' menus copy a full background, a dozen sprites and then text, for every frame: 1,200 to 2,900 KB. 2D drawing now waits in the PC until the picture is done, and what is the same as last time is not sent again: 0.6 KB while nothing changes.
+- The film in Carmageddon 2's demo has a few black blocks. The 3dfx version shows the same ones.
 
 Left out: added highlights (specular colour), table fog is worked out at the corners only, and blend factors a Voodoo does not have become one or zero. When fog and see-through shapes meet, the whole shape gets its first corner's transparency.
 Not tried much: `Lock` for reading.

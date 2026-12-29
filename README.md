@@ -41,6 +41,7 @@ These are actual frames, not mock-ups: the real games ran with our driver, and o
 <tr>
 <td width="25%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing<br><code>Glide</code></td>
 <td width="25%" align="center"><img src="docs/games/redguard.jpg" alt="Redguard drawn by Glide ISA"><br>Redguard<br><code>Glide</code></td>
+<td width="25%" align="center"><img src="docs/games/motocross-madness.jpg" alt="Motocross Madness drawn by Glide ISA"><br>Motocross Madness<br><code>Direct3D</code></td>
 </tr>
 </table>
 
@@ -74,6 +75,8 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Heretic II | Demo | Windows | 🟡 Menus draw in 3D. No level tried: the demo refuses to load one in our simulation, with or without our card | Not yet | – |
 | Incoming | Demo, Direct3D | Windows | ✅ First mission plays, looks right | Not yet | 28 |
 | Jedi Knight | Demo, Direct3D | Windows | ✅ First level plays, looks right. Turn on 3D acceleration in its Display setup | Not yet | 7 |
+| Moto Racer | Demo, Direct3D | Windows | 🟡 Menus right. Races use its own software drawing, about 150 KB a frame. Forced onto Direct3D the road is missing, on Wine's own Direct3D too | Not yet | 150 |
+| Motocross Madness | Trial version, Direct3D | Windows | ✅ A race plays, looks right but for a few dots in a shadow | Not yet | 40–60 |
 | Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
 | Outlaws | Demo | Windows | ✅ Plays, looks right | Not yet | 30 |
 | POD | 3dfx demo, uses the older `glide.dll` | Windows | ✅ Menus and a race, look right | Not yet | 18 |

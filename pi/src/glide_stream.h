@@ -57,6 +57,9 @@
  * The answer goes back to the PC: w * h pixels as 565, lowest half first, with a zero at the end if they are odd
  * (renderer 0.9 and later; the card needs firmware 0.3). */
 #define GS_READ     0x10
+/* COPY: from x | y << 16, w | h << 16, to x | y << 16, y counting down from the top. Copies between the two pictures inside the Pi.
+ * Flags: 1 = from the front buffer to the back one, 0 = from the back one to the front; 2 = show the front buffer now (renderer 0.11 and later). */
+#define GS_COPY     0x12
 /* GAMMA: float. */
 #define GS_GAMMA    0x0B
 /* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the

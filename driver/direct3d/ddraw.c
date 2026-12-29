@@ -15,7 +15,7 @@ int dlog_all;
 void dlog(const char *fmt, ...) {
     static FILE *f; static int n; va_list a; static int on = -1;
     if (on < 0) { char t[8]; on = GetEnvironmentVariableA("DDRAWISA", t, 8) != 0; if (on && t[0] == '2') dlog_all = 1; }
-    if (!on || n > 20000) return;
+    if (!on || n > 20000 && !dlog_all) return;
     if (!f) f = fopen("DDRAWISA.LOG", "w");
     if (f) { va_start(a, fmt); vfprintf(f, fmt, a); va_end(a); fputc('\n', f); fflush(f); n++; }
 }
@@ -38,18 +38,23 @@ static int res_of(int w, int h) {
     int i; for (i = 0; i < 13; i++) if (r[i][0] == w && r[i][1] == h) return r[i][2];
     return -1;
 }
-static void card_close(void) { if (card.open) { grSstWinClose(); card.open = 0; } }
+static void ptr_clip(int on); static VOID CALLBACK ptr_tick(HWND w, UINT m, UINT id, DWORD t); static UINT ticking;
+static surf_t *late;
+static void card_close(void) { late = 0; if (ticking) { KillTimer(card.win, ticking); ticking = 0; } ptr_clip(0); if (card.open) { grSstWinClose(); card.open = 0; } }
 static int card_open(int w, int h) {
     int r = res_of(w, h);
     if (card.open && card.w == w && card.h == h) return 1;
     card_close();
     if (r < 0 || !find_card() || !grSstWinOpen((u32)(size_t)card.win, (u32)r, 0, 0, 0, 2, 1)) return 0;
     card.open = 1; card.w = w; card.h = h;
+    if (card.win) ticking = SetTimer(card.win, 0x61DE, 30, (TIMERPROC)ptr_tick);
     grGammaCorrectionValue(1.0f); d3d_reset();
     grBufferClear(0, 0, 0xffff); grBufferSwap(0); grBufferClear(0, 0, 0xffff);
     return 1;
 }
-static int on_card(const surf_t *s) { return card.open && s->caps & (DDSCAPS_PRIMARYSURFACE | DDSCAPS_BACKBUFFER | DDSCAPS_FLIP) && !(s->caps & DDSCAPS_ZBUFFER) && s->w == card.w && s->h == card.h; }
+/* Some games draw 3D into a picture of their own and copy that to the screen. If it is as large as the screen, the card's back buffer stands
+ * in for it (card.stand), and the copy happens inside the Pi. card.mirror: what is on show is the same as what is in the back buffer. */
+int on_card(const surf_t *s) { return card.open && (s == card.stand || s->caps & (DDSCAPS_PRIMARYSURFACE | DDSCAPS_BACKBUFFER | DDSCAPS_FLIP)) && !(s->caps & DDSCAPS_ZBUFFER) && s->w == card.w && s->h == card.h; }
 static int buffer_of(const surf_t *s) { return card.front == s ? BUF_FRONT : BUF_BACK; }
 u32 to_rgb(DWORD c) { u32 r = c >> 11 & 31, g = c >> 5 & 63, b = c & 31; return (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2); }
 
@@ -62,6 +67,95 @@ static void row565(u16 *d, const surf_t *s, const u8 *p, int n) {
     else if (s->pf.dwGBitMask == 0x3e0) for (i = 0; i < n; i++) { u16 c = ((const u16 *)p)[i]; d[i] = (u16)((c & 0x7fe0) << 1 | (c & 0x1f)); }
     else memcpy(d, p, n * 2);
 }
+/* Windows' own mouse pointer is on the PC's screen only, and many menus rely on it. So it is copied onto the card's front picture, from
+ * a timer in the game's window. Over 3D there is none: such games draw their own, and what lies under it is not known here. */
+static struct { HCURSOR of; int on, x, y, w, h, hx, hy; u32 black[64 * 64], white[64 * 64]; } ptr;
+static DWORD draws; static int clipped;                      /* the thread that draws */
+static void ptr_image(HCURSOR c) {                                    /* drawn on black and on white: where both agree it is solid */
+    ICONINFO i; BITMAPINFOHEADER b; HDC dc; HBITMAP m; HGDIOBJ old; u32 *bits; int k, n;
+    ptr.of = c; ptr.w = 0;
+    if (!GetIconInfo(c, &i)) return;
+    if (i.hbmMask) DeleteObject(i.hbmMask);
+    if (i.hbmColor) DeleteObject(i.hbmColor);
+    ptr.hx = i.xHotspot; ptr.hy = i.yHotspot; k = GetSystemMetrics(SM_CXCURSOR); n = GetSystemMetrics(SM_CYCURSOR); if (k > 64) k = 64; if (n > 64) n = 64;
+    memset(&b, 0, sizeof b); b.biSize = sizeof b; b.biWidth = k; b.biHeight = -n; b.biPlanes = 1; b.biBitCount = 32;
+    dc = CreateCompatibleDC(0); m = CreateDIBSection(dc, (BITMAPINFO *)&b, DIB_RGB_COLORS, (void **)&bits, 0, 0);
+    if (m) {
+        old = SelectObject(dc, m);
+        memset(bits, 0, k * n * 4); GdiFlush(); DrawIconEx(dc, 0, 0, c, k, n, 0, 0, DI_NORMAL); GdiFlush(); memcpy(ptr.black, bits, k * n * 4);
+        memset(bits, 255, k * n * 4); DrawIconEx(dc, 0, 0, c, k, n, 0, 0, DI_NORMAL); GdiFlush(); memcpy(ptr.white, bits, k * n * 4);
+        SelectObject(dc, old); DeleteObject(m); ptr.w = k; ptr.h = n;
+    }
+    DeleteDC(dc);
+}
+static void ptr_over(u16 *d, int x0, int y0, int w, int h) {
+    int x, y;
+    for (y = 0; y < ptr.h; y++) for (x = 0; x < ptr.w; x++) {
+        int X = ptr.x + x - x0, Y = ptr.y + y - y0; u32 a = ptr.black[y * ptr.w + x] & 0xffffff, b = ptr.white[y * ptr.w + x] & 0xffffff; u16 *p;
+        if (X < 0 || Y < 0 || X >= w || Y >= h || (a == 0 && b == 0xffffff)) continue;
+        p = d + Y * w + X; *p = a == 0xffffff && b == 0 ? (u16)~*p : (u16)((a >> 8 & 0xf800) | (a >> 5 & 0x7e0) | (a >> 3 & 0x1f));      /* the first is "turn over what is there" */
+    }
+}
+static int ptr_in(int x0, int y0, int x1, int y1) { return ptr.on && ptr.w && ptr.x < x1 && ptr.y < y1 && ptr.x + ptr.w > x0 && ptr.y + ptr.h > y0; }
+/* A small rectangle of a surface to one of the card's two pictures, with or without the pointer. */
+static void ptr_patch(int buffer, const surf_t *s, int x0, int y0, int x1, int y1, int with) {
+    static u16 t[128 * 128]; int y;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > s->w) x1 = s->w;
+    if (y1 > s->h) y1 = s->h;
+    if (x0 >= x1 || y0 >= y1 || x1 - x0 > 128 || y1 - y0 > 128) return;
+    for (y = y0; y < y1; y++) row565(t + (y - y0) * (x1 - x0), s, s->bits + y * s->pitch + x0 * s->bpp / 8, x1 - x0);
+    if (with) ptr_over(t, x0, y0, x1 - x0, y1 - y0);
+    grLfbWriteRegion(buffer, x0, y0, LFB_565, x1 - x0, y1 - y0, (x1 - x0) * 2, t); d3d_state_lost();
+}
+/* Over a picture only the card knows: the pointer's own pixels, and the back buffer puts back what was there. */
+static void inside(u32 way, int x, int y, int w, int h, int to_x, int to_y);
+static void ptr_keyed(void) {
+    GrLfbInfo_t i; int x, y; i.size = sizeof i; settle();
+    if (!ptr.w || !grLfbLock(1, BUF_FRONT, LFB_565, 0, 0, &i)) return;
+    for (y = 0; y < ptr.h; y++) for (x = 0; x < ptr.w; x++) {
+        int X = ptr.x + x, Y = ptr.y + y; u32 a = ptr.black[y * ptr.w + x] & 0xffffff, b = ptr.white[y * ptr.w + x] & 0xffffff;
+        if (X >= 0 && Y >= 0 && X < card.w && Y < card.h && !(a == 0 && b == 0xffffff)) ((u16 *)((u8 *)i.lfbPtr + Y * i.strideInBytes))[X] = (u16)((a >> 8 & 0xf800) | (a >> 5 & 0x7e0) | (a >> 3 & 0x1f));
+    }
+    grLfbUnlock(1, BUF_FRONT); d3d_state_lost();
+}
+static void ptr_erase(int x, int y) {
+    int x1 = x + ptr.w, y1 = y + ptr.h; if (x < 0) x = 0; if (y < 0) y = 0; if (x1 > card.w) x1 = card.w; if (y1 > card.h) y1 = card.h;
+    if (x < x1 && y < y1) inside(2, x, y, x1 - x, y1 - y, x, y);
+}
+static HCURSOR ptr_shown(void) {                                      /* Windows 95 has no GetCursorInfo */
+    typedef struct { DWORD size, flags; HCURSOR h; POINT p; } info_t; static BOOL (WINAPI *info)(info_t *); static int looked; info_t i;
+    if (!looked) { looked = 1; *(FARPROC *)&info = GetProcAddress(GetModuleHandleA("user32.dll"), "GetCursorInfo"); }
+    if (info) { i.size = sizeof i; return info(&i) && i.flags & 1 ? i.h : 0; }
+    { int n = ShowCursor(TRUE); ShowCursor(FALSE); return n > 0 ? GetCursor() : 0; }
+}
+static void ptr_clip(int on) { RECT r; POINT o; if (on && !clipped) { o.x = o.y = 0; ClientToScreen(card.win, &o); r.left = o.x; r.top = o.y; r.right = o.x + card.w; r.bottom = o.y + card.h; clipped = ClipCursor(&r); } else if (!on && clipped) { ClipCursor(0); clipped = 0; } }
+static VOID CALLBACK ptr_tick(HWND w, UINT m, UINT id, DWORD t) {
+    surf_t *f = card.front; HCURSOR c = 0; POINT p; int ox = ptr.x, oy = ptr.y, was = ptr.on; (void)m; (void)id; (void)t;
+    if (!card.open || !f || GetCurrentThreadId() != draws) return;
+    if (GetForegroundWindow() == w) c = ptr_shown();
+    ptr_clip(c != 0);                                                  /* it would leave the game's picture and be lost */
+    if (!on_card(f) || (f->gpu && !(card.stand && card.mirror))) { ptr.on = 0; return; }
+    if (f->gpu) {
+        GetCursorPos(&p); ScreenToClient(w, &p);
+        if (c == ptr.of && p.x - ptr.hx == ox && p.y - ptr.hy == oy && was == (c != 0)) return;
+        if (was) ptr_erase(ox, oy);
+        if (c && c != ptr.of) ptr_image(c);
+        ptr.on = c && ptr.w; ptr.x = p.x - ptr.hx; ptr.y = p.y - ptr.hy;
+        if (ptr.on) ptr_keyed(); else if (was) inside(0, 0, 0, 1, 1, 0, 0);          /* only to show it */
+        return;
+    }
+    GetCursorPos(&p); ScreenToClient(w, &p);
+    if (c && c != ptr.of) { ptr_image(c); ox = -1000; if (was) ptr_patch(BUF_FRONT, f, ptr.x, ptr.y, ptr.x + 64, ptr.y + 64, 0); was = 0; }
+    ptr.on = c && ptr.w; ptr.x = p.x - ptr.hx; ptr.y = p.y - ptr.hy;
+    if (ptr.on == was && (!was || (ptr.x == ox && ptr.y == oy))) return;
+    if (was && ptr.on && abs(ptr.x - ox) < ptr.w && abs(ptr.y - oy) < ptr.h) {      /* old and new place in one go */
+        int x = ptr.x < ox ? ptr.x : ox, y = ptr.y < oy ? ptr.y : oy; ptr_patch(BUF_FRONT, f, x, y, (ptr.x > ox ? ptr.x : ox) + ptr.w, (ptr.y > oy ? ptr.y : oy) + ptr.h, 1); return;
+    }
+    if (was) ptr_patch(BUF_FRONT, f, ox, oy, ox + ptr.w, oy + ptr.h, 0);
+    if (ptr.on) ptr_patch(BUF_FRONT, f, ptr.x, ptr.y, ptr.x + ptr.w, ptr.y + ptr.h, 1);
+}
 static void send_rect(surf_t *s, int x0, int y0, int x1, int y1) {
     static u16 *all; static int size; int y, w;
     if (x0 < 0) x0 = 0;
@@ -70,13 +164,39 @@ static void send_rect(surf_t *s, int x0, int y0, int x1, int y1) {
     if (y1 > s->h) y1 = s->h;
     if (!on_card(s) || x0 >= x1 || y0 >= y1) return;
     w = x1 - x0;
-    if (s->bpp == 16 && s->pf.dwGBitMask == 0x7e0) { grLfbWriteRegion(buffer_of(s), x0, y0, LFB_565, w, y1 - y0, s->pitch, s->bits + y0 * s->pitch + x0 * 2); return; }
+    draws = GetCurrentThreadId();
+    if (s->bpp == 16 && s->pf.dwGBitMask == 0x7e0 && !(s == card.front && ptr_in(x0, y0, x1, y1))) { grLfbWriteRegion(buffer_of(s), x0, y0, LFB_565, w, y1 - y0, s->pitch, s->bits + y0 * s->pitch + x0 * 2); return; }
     if (size < s->w * s->h) { size = s->w * s->h; free(all); all = malloc(size * 2); if (!all) { size = 0; return; } }
     for (y = y0; y < y1; y++) row565(all + (y - y0) * w, s, s->bits + y * s->pitch + x0 * s->bpp / 8, w);      /* in one piece: every write is work for the Pi */
+    if (s == card.front && ptr_in(x0, y0, x1, y1)) ptr_over(all, x0, y0, w, y1 - y0);
     grLfbWriteRegion(buffer_of(s), x0, y0, LFB_565, w, y1 - y0, w * 2, all);
 }
+/* What a game draws in 2D into a hidden picture stays in the PC until something else is about to happen to the card. Two reasons:
+ * - Motocross Madness' menus copy a full background, a dozen sprites and then text, every frame. Sent once, when it is done, most of it is
+ *   the same as last time, and then the Glide driver sends next to nothing.
+ * - Moto Racer unlocks at once and then draws on through the old address, as ordinary cards allow. */
+static RECT late_in;
+void settle(void) {
+    surf_t *s = late; if (!s) return;
+    late = 0;
+    if (s->direct) { s->direct = 0; grLfbUnlock(1, buffer_of(s)); }
+    else if ((late_in.right - late_in.left) * (late_in.bottom - late_in.top) * 4 < s->w * s->h) send_rect(s, late_in.left, late_in.top, late_in.right, late_in.bottom);
+    else send_rect(s, 0, 0, s->w, s->h);                              /* always the same rectangle, so the driver finds what it sent before */
+    d3d_state_lost();
+}
+static void later(surf_t *s, const RECT *r) {
+    if (late && late != s) settle();
+    if (!r) { late_in.left = late_in.top = 0; late_in.right = s->w; late_in.bottom = s->h; }
+    else if (!late) late_in = *r;
+    else { if (r->left < late_in.left) late_in.left = r->left; if (r->top < late_in.top) late_in.top = r->top; if (r->right > late_in.right) late_in.right = r->right; if (r->bottom > late_in.bottom) late_in.bottom = r->bottom; }
+    late = s;
+}
+/* Before 2D work on d: what is waiting may go on waiting if it is d's own and in the PC's memory. */
+static void settle_for(const surf_t *d) { if (late && (late->direct || (late != d && on_card(d)))) settle(); }
+static int waits(const surf_t *d) { return d != card.front && d->bpp == 16 && !d->gpu && on_card(d) && (!card.stand || d == card.stand); }
 static void fetch(surf_t *s) {
     if (!s->gpu) return;
+    settle();
     s->gpu = 0;
     if (on_card(s) && s->bpp == 16) grLfbReadRegion(buffer_of(s), 0, 0, s->w, s->h, s->pitch, s->bits);
 }
@@ -143,6 +263,8 @@ M(ULONG) s_rel(void *me) {
     for (m = s->mip; m; m = q) { q = m->mip; tex_gone(m); if (m->refs <= 1) { free(m->bits); free(m); } }
     if (card.front == s) card.front = 0;
     if (card.target == s) card.target = 0;
+    if (late == s) { if (s->direct) settle(); else late = 0; }
+    if (card.stand == s) card.stand = 0;
     tex_gone(s); free(s->bits); free(s);
     return 0;
 }
@@ -168,6 +290,30 @@ M(HRESULT) s_enum(void *me, void *ctx, HRESULT (__stdcall *cb)(void *, DDSURFACE
     return DD_OK;
 }
 
+static void inside(u32 way, int x, int y, int w, int h, int to_x, int to_y) {
+    u32 a[7]; a[0] = way; a[1] = x; a[2] = y; a[3] = w; a[4] = h; a[5] = to_x; a[6] = to_y; grHints(0x49534143, (u32)a);
+}
+void stand_in(surf_t *s) {
+    if (s == card.stand) return;
+    settle(); card.stand = 0; card.mirror = 0;
+    if (!card.open || on_card(s) || s->w != card.w || s->h != card.h || s->bpp != 16 || s->pf.dwGBitMask != 0x7e0) return;
+    dlog("the back buffer stands in for %p", s); card.stand = s; s->gpu = 0; send_rect(s, 0, 0, s->w, s->h);
+}
+/* The stand-in's picture, or part of it, to the screen. 0: this has to go the long way. */
+static int from_stand(surf_t *d, const RECT *D, const RECT *S) {
+    int w = D->right - D->left, h = D->bottom - D->top, whole = w == card.w && h == card.h;
+    card.fresh = 0;
+    if (!card.stand->gpu || w != S->right - S->left || h != S->bottom - S->top || w <= 0 || h <= 0 || D->left < 0 || D->top < 0 || D->right > card.w || D->bottom > card.h) return 0;
+    settle();
+    draws = GetCurrentThreadId();
+    if (card.front && d == card.front->next && d != card.front && whole) { d->gpu = 1; return 1; }        /* they share the back buffer */
+    if (d != card.front) return 0;
+    if (whole && !ptr.on) { grBufferSwap(1); inside(1, 0, 0, w, h, 0, 0); }                               /* a swap keeps the PC from running ahead */
+    else { inside(ptr.on ? 2 : 0, S->left, S->top, w, h, D->left, D->top); }
+    if (whole) card.mirror = 1; else if (S->left != D->left || S->top != D->top) card.mirror = 0;
+    d->gpu = 1; if (ptr.on) ptr_keyed();
+    return 1;
+}
 static void clip_to(RECT *r, int w, int h) { if (r->left < 0) r->left = 0; if (r->top < 0) r->top = 0; if (r->right > w) r->right = w; if (r->bottom > h) r->bottom = h; }
 /* A row at a time through 565 to the card, and in the surface's own format in memory. Colour-keyed pixels are left out. */
 static HRESULT copy(surf_t *d, const RECT *dr, surf_t *s, const RECT *sr, int keyed) {
@@ -195,7 +341,7 @@ static HRESULT copy(surf_t *d, const RECT *dr, surf_t *s, const RECT *sr, int ke
             else if (B == 2) { u16 c = t[a]; ((u16 *)q)[X] = d->pf.dwGBitMask == 0x3e0 ? (u16)((c >> 1 & 0x7fe0) | (c & 0x1f)) : c; }
         }
     }
-    if (lock) grLfbUnlock(1, buffer_of(d)); else if (live) send_rect(d, dr->left, dr->top, dr->right, dr->bottom);
+    if (lock) grLfbUnlock(1, buffer_of(d)); else if (waits(d)) later(d, dr); else if (live && (d == card.front || d->bpp != 8)) send_rect(d, dr->left, dr->top, dr->right, dr->bottom);     /* 8 bits: at the flip */
     if (live) d3d_state_lost();
     tex_changed(d);
     return DD_OK;
@@ -208,6 +354,7 @@ static void fill(surf_t *d, const RECT *r, DWORD c) {
 M(HRESULT) s_blt(void *me, RECT *dr, void *src, RECT *sr, DWORD f, DDBLTFX *fx) {
     SELF(surf_t, d); surf_t *s = surf_of(src); RECT D, S;
     if (dlog_all) dlog("blt %p <- %p flags %lx rect %ld %ld %ld %ld front %p card %d", d, s, f, dr ? dr->left : 0, dr ? dr->top : 0, dr ? dr->right : 0, dr ? dr->bottom : 0, card.front, on_card(d));
+    settle_for(d);
     if (dr) D = *dr; else { D.left = D.top = 0; D.right = d->w; D.bottom = d->h; }
     if (card.front == d && dr && card.win && !(D.left >= 0 && D.top >= 0 && D.right <= d->w && D.bottom <= d->h)) { POINT o; o.x = o.y = 0; ClientToScreen(card.win, &o); OffsetRect(&D, -o.x, -o.y); }
     if (f & DDBLT_DEPTHFILL) { if (card.open) card_clear(0, dr ? &D : 0, 0, 0, 1, (float)(fx->dwFillDepth & 0xffff) / 65535.0f); return DD_OK; }
@@ -217,31 +364,41 @@ M(HRESULT) s_blt(void *me, RECT *dr, void *src, RECT *sr, DWORD f, DDBLTFX *fx) 
         if (on_card(d)) {
             u16 c; u8 v[4]; int whole = D.left == 0 && D.top == 0 && D.right == d->w && D.bottom == d->h;
             memcpy(v, &fx->dwFillColor, 4); row565(&c, d, v, 1);
-            if (whole) d->gpu = 0;
-            card_clear(d, &D, 1, c, 0, 0);
+            if (whole) { d->gpu = 0; if (late == d) late = 0; }
+            if (!whole && waits(d)) later(d, &D); else card_clear(d, &D, 1, c, 0, 0);
         }
-        fill(d, &D, fx->dwFillColor); return DD_OK;
+        fill(d, &D, fx->dwFillColor);
+        if (d == card.front && on_card(d) && !d->gpu && ptr_in(D.left, D.top, D.right, D.bottom)) ptr_patch(BUF_FRONT, d, ptr.x, ptr.y, ptr.x + ptr.w, ptr.y + ptr.h, 1);
+        return DD_OK;
     }
     if (!s) return DD_OK;
     if (sr) S = *sr; else { S.left = S.top = 0; S.right = s->w; S.bottom = s->h; }
     clip_to(&S, s->w, s->h);
+    if (s == card.stand && !(f & DDBLT_KEYSRC) && from_stand(d, &D, &S)) return DD_OK;
     return copy(d, &D, s, &S, (f & DDBLT_KEYSRC) != 0);
 }
 M(HRESULT) s_bltfast(void *me, DWORD x, DWORD y, void *src, RECT *sr, DWORD f) {
     SELF(surf_t, d); surf_t *s = surf_of(src); RECT D, S;
     if (!s) return DDERR_INVALIDPARAMS;
     if (dlog_all) dlog("bltfast %p <- %p at %lu %lu flags %lx front %p card %d", d, s, x, y, f, card.front, on_card(d));
+    settle_for(d);
     if (sr) S = *sr; else { S.left = S.top = 0; S.right = s->w; S.bottom = s->h; }
     D.left = x; D.top = y; D.right = x + S.right - S.left; D.bottom = y + S.bottom - S.top;
+    if (s == card.stand && !(f & DDBLTFAST_SRCCOLORKEY) && from_stand(d, &D, &S)) return DD_OK;
     return copy(d, &D, s, &S, (f & DDBLTFAST_SRCCOLORKEY) != 0);
 }
 M(HRESULT) s_flip(void *me, void *over, DWORD f) {
     SELF(surf_t, s); surf_t *b = over ? surf_of(over) : s->next; u8 *t; int g;
     if (dlog_all) dlog("flip %p front %p card %d", s, card.front, on_card(s));
     if (!b) return DDERR_NOTFLIPPABLE;
+    card.fresh = 0; settle();
     if (on_card(s)) {
         if (s->bpp == 8) send_rect(b, 0, 0, b->w, b->h);
+        draws = GetCurrentThreadId(); if (b->gpu) ptr.on = 0;
+        if (ptr.on) ptr_patch(BUF_BACK, b, ptr.x, ptr.y, ptr.x + ptr.w, ptr.y + ptr.h, 1);
         grBufferSwap(f & 8 ? 0 : 1);
+        if (ptr.on && !s->gpu) ptr_patch(BUF_BACK, s, ptr.x, ptr.y, ptr.x + ptr.w, ptr.y + ptr.h, 0);     /* s still has the old picture */
+        if (card.stand) { inside(1, 0, 0, card.w, card.h, 0, 0); card.mirror = 1; }
     }
     t = s->bits; s->bits = b->bits; b->bits = t; g = s->gpu; s->gpu = b->gpu; b->gpu = g;
     return DD_OK;
@@ -249,7 +406,9 @@ M(HRESULT) s_flip(void *me, void *over, DWORD f) {
 M(HRESULT) s_lock(void *me, RECT *r, DDSURFACEDESC *d, DWORD f, HANDLE h) {
     SELF(surf_t, s); (void)h;
     if (dlog_all) dlog("lock %p flags %lx front %p card %d", s, f, card.front, on_card(s));
-    if (s->gpu && on_card(s) && s->bpp == 16 && !(f & DDLOCK_READONLY)) {      /* a dashboard over 3D: the Glide driver sends only what the game writes */
+    /* Before anything was shown, a game may be trying out what the card can do (Moto Racer draws one shape and looks at it): then really read. */
+    settle_for(s);
+    if (s->gpu && on_card(s) && s->bpp == 16 && !card.fresh && !(f & DDLOCK_READONLY)) {      /* a dashboard over 3D: the Glide driver sends only what the game writes */
         GrLfbInfo_t i; i.size = sizeof i;
         if (grLfbLock(1, buffer_of(s), LFB_565, 0, 0, &i)) { describe(s, d); d->dwFlags |= DDSD_LPSURFACE; d->lPitch = i.strideInBytes; d->lpSurface = (u8 *)i.lfbPtr + (r ? r->top * i.strideInBytes + r->left * 2 : 0); s->direct = 1; return DD_OK; }
     }
@@ -257,11 +416,12 @@ M(HRESULT) s_lock(void *me, RECT *r, DDSURFACEDESC *d, DWORD f, HANDLE h) {
     d->lpSurface = s->bits + (r ? r->top * s->pitch + r->left * s->bpp / 8 : 0);
     return DD_OK;
 }
-M(HRESULT) s_unlock(void *me, void *p) { SELF(surf_t, s); (void)p; if (s->direct) { s->direct = 0; grLfbUnlock(1, buffer_of(s)); d3d_state_lost(); return DD_OK; } if (on_card(s) && !(s->bpp == 8 && card.front != s)) { send_rect(s, 0, 0, s->w, s->h); d3d_state_lost(); } tex_changed(s); return DD_OK; }
+M(HRESULT) s_unlock(void *me, void *p) { SELF(surf_t, s); (void)p; if (s->direct && s != card.front) { later(s, 0); return DD_OK; } if (s->direct) { s->direct = 0; grLfbUnlock(1, buffer_of(s)); d3d_state_lost(); return DD_OK; } if (on_card(s) && s != card.front && s->bpp != 8) later(s, 0); else if (on_card(s) && !(s->bpp == 8 && card.front != s)) { send_rect(s, 0, 0, s->w, s->h); d3d_state_lost(); } tex_changed(s); return DD_OK; }
 M(HRESULT) s_getdc(void *me, HDC *o) {
     SELF(surf_t, s); struct { BITMAPINFOHEADER h; DWORD c[256]; } b; void *bits; HDC d; int y;
     if (dlog_all) dlog("getdc %p front %p", s, card.front);
     if (s->dc) return DDERR_DCALREADYCREATED;
+    settle_for(s);
     if (s->gpu && on_card(s) && s->bpp == 16) { u16 *q = (u16 *)s->bits; int n = s->pitch / 2 * s->h; while (n--) *q++ = UNTOUCHED; } else fetch(s);
     memset(&b, 0, sizeof b); b.h.biSize = sizeof b.h; b.h.biWidth = s->pitch * 8 / s->bpp; b.h.biHeight = -s->h; b.h.biPlanes = 1; b.h.biBitCount = (WORD)s->bpp;
     if (s->bpp == 16) { b.h.biCompression = BI_BITFIELDS; b.c[0] = s->pf.dwRBitMask; b.c[1] = s->pf.dwGBitMask; b.c[2] = s->pf.dwBBitMask; }
@@ -377,15 +537,15 @@ static void caps_of(DDCAPS *c) {
     c->ddsCaps.dwCaps = DDSCAPS_3DDEVICE | DDSCAPS_ALPHA | DDSCAPS_BACKBUFFER | DDSCAPS_COMPLEX | DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER | DDSCAPS_MIPMAP | DDSCAPS_OFFSCREENPLAIN | DDSCAPS_PALETTE | DDSCAPS_PRIMARYSURFACE | DDSCAPS_SYSTEMMEMORY | DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY | DDSCAPS_ZBUFFER | DDSCAPS_LOCALVIDMEM;
     c->dwRops[6] = 0x1000;                                       /* SRCCOPY */
 }
-M(HRESULT) d_caps(void *me, DDCAPS *a, DDCAPS *b) { (void)me; if (a) caps_of(a); if (b) caps_of(b); return DD_OK; }
+M(HRESULT) d_caps(void *me, DDCAPS *a, DDCAPS *b) { (void)me; dlog("DirectDraw caps, sizes %lu %lu", a ? a->dwSize : 0, b ? b->dwSize : 0); if (a) caps_of(a); if (b) caps_of(b); return DD_OK; }
 M(HRESULT) d_mode(void *me, DDSURFACEDESC *d) { (void)me; mode_desc(d, mode_w ? mode_w : 640, mode_w ? mode_h : 480, mode_bpp); return DD_OK; }
-M(HRESULT) d_fourcc(void *me, DWORD *n, DWORD *c) { (void)me; (void)c; if (n) *n = 0; return DD_OK; }
+M(HRESULT) d_fourcc(void *me, DWORD *n, DWORD *c) { (void)me; (void)c; dlog("FourCC codes"); if (n) *n = 0; return DD_OK; }
 M(HRESULT) d_gdi(void *me, void **o) { (void)me; if (!card.front) { *o = 0; return DDERR_NOTFOUND; } card.front->refs++; *o = &card.front->f; return DD_OK; }
 M(HRESULT) d_freq(void *me, DWORD *f) { (void)me; *f = 60; return DD_OK; }
 M(HRESULT) d_line(void *me, DWORD *l) { (void)me; *l = GetTickCount() % 17 * 31; return DD_OK; }
 M(HRESULT) d_vb(void *me, BOOL *b) { (void)me; *b = GetTickCount() % 17 == 0; return DD_OK; }
 M(HRESULT) d_init(void *me, void *g) { (void)me; (void)g; return DDERR_ALREADYINITIALIZED; }
-M(HRESULT) d_restore(void *me) { (void)me; card_close(); return DD_OK; }
+M(HRESULT) d_restore(void *me) { (void)me; dlog("restore mode"); card_close(); return DD_OK; }
 M(HRESULT) d_coop(void *me, HWND w, DWORD f) { (void)me; if (w) card.win = w; dlog("cooperative level %lx", f); return DD_OK; }
 static HRESULT set_mode(int w, int h, int bpp) {
     dlog("mode %dx%dx%d", w, h, bpp);
@@ -405,10 +565,13 @@ void *dd2_vt[] = { d_qi, d_add, d_rel, ok1, d_clipper, d_palette, d_surface, d_d
 /* ------------------------------------------------------------------ what the DLL exports */
 HRESULT WINAPI DirectDrawCreate(GUID *g, LPDIRECTDRAW *o, IUnknown *x) {
     (void)g; (void)x;
+    dlog("DirectDrawCreate, card %d", find_card());
     if (!find_card()) return DDERR_NODIRECTDRAWHW;
     dd.v1.vt = dd1_vt; dd.v2.vt = dd2_vt; dd.d1.vt = d3d1_vt; dd.d2.vt = d3d2_vt; dd.v1.obj = dd.v2.obj = dd.d1.obj = dd.d2.obj = &dd;
     the_dd = &dd.v1; dd.refs++; *o = (LPDIRECTDRAW)&dd.v1; return DD_OK;
 }
 HRESULT WINAPI DirectDrawCreateClipper(DWORD f, LPDIRECTDRAWCLIPPER *o, IUnknown *x) { return d_clipper(0, f, (void **)o, x); }
-HRESULT WINAPI DirectDrawEnumerateA(LPDDENUMCALLBACKA cb, LPVOID ctx) { if (find_card()) cb(0, "Glide ISA", "display", ctx); return DD_OK; }
+HRESULT WINAPI DirectDrawEnumerateA(LPDDENUMCALLBACKA cb, LPVOID ctx) {
+    dlog("DirectDrawEnumerate");
+    if (find_card()) cb(0, "Glide ISA", "display", ctx); return DD_OK; }
 HRESULT WINAPI DirectDrawEnumerateW(LPDDENUMCALLBACKW cb, LPVOID ctx) { if (find_card()) cb(0, L"Glide ISA", L"display", ctx); return DD_OK; }

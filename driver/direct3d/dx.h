@@ -30,11 +30,14 @@ typedef struct surf {
 } surf_t;
 typedef struct pal { face_t f; int refs; PALETTEENTRY e[256]; u32 stamp; } pal_t;
 
-typedef struct { int open, w, h, bpp; HWND win; surf_t *front; surf_t *target; int in_scene; } card_t;
+typedef struct { int open, w, h, bpp; HWND win; surf_t *front; surf_t *target; surf_t *stand; int mirror, fresh; } card_t;
 extern card_t card;
 
 extern void *d3d1_vt[], *d3d2_vt[];
 surf_t *surf_of(void *iface);
+int  on_card(const surf_t *s);
+void settle(void);                       /* what was written to a hidden picture goes to the card now */
+void stand_in(surf_t *s);                /* s is what the game draws 3D into from now on */
 int  dev_create(surf_t *target, int version, void **out);
 int  dev_query(surf_t *target, const GUID *g, void **out);
 void tex_changed(surf_t *s);
