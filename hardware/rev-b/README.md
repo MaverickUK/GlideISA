@@ -31,6 +31,7 @@ JP9 hands the converter to an outside controller. JP5 to JP9 are solder pads, al
 
 ## Other changes from rev A
 All three 5 V contacts are used. The Pi lies along the top edge. J3, D1 and the RP2354B's parts have moved.
+The Glide ISA logo is 8% smaller, which leaves 4.6 mm between it and a clip-on cover for the Pi.
 
 ## Checked, 29 December 2026 (KiCad 7.0.11)
 | Check | Result |
