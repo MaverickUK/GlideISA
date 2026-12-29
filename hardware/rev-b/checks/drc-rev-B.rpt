@@ -1,314 +1,314 @@
 ** Drc report for ../kicad/GlideISA.kicad_pcb **
-** Created on 2026-12-29 13:40:09 **
+** Created on 2026-12-29 21:23:38 **
 
 ** Found 104 DRC violations **
 [silk_over_copper]: Silkscreen clipped by solder mask
     Local override; Severity: warning
     @(158.0000 mm, 83.5200 mm): Line on F.Silkscreen
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(172.6000 mm, 100.4000 mm): Footprint R54
-[lib_footprint_issues]: Footprint 'DSUB-15-HD_Female_Horizontal_P2.29x1.98mm_EdgePinOffset3.03mm_Housed_MountingHolesOffset4.94mm' not found in library 'Connector_Dsub'.
+[lib_footprint_issues]: The current configuration does not include the library 'Connector_Dsub'.
     Local override; Severity: warning
     @(178.1400 mm, 65.6000 mm): Footprint J7
-[lib_footprint_issues]: Footprint 'SOIC-14_3.9x8.7mm_P1.27mm' not found in library 'Package_SO'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_SO'.
     Local override; Severity: warning
     @(166.5000 mm, 109.6000 mm): Footprint U10
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(163.3000 mm, 65.0000 mm): Footprint C51
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(103.9000 mm, 99.8000 mm): Footprint C14
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(170.6200 mm, 65.4300 mm): Footprint C45
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(103.2000 mm, 95.0000 mm): Footprint C12
-[lib_footprint_issues]: Footprint 'SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm' not found in library 'Jumper'.
+[lib_footprint_issues]: The current configuration does not include the library 'Jumper'.
     Local override; Severity: warning
     @(160.6000 mm, 78.6000 mm): Footprint JP9
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(159.8000 mm, 64.6000 mm): Footprint R48
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(91.4000 mm, 108.8000 mm): Footprint C24
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(160.0000 mm, 60.8000 mm): Footprint R10
-[lib_footprint_issues]: Footprint 'SOIC-16_3.9x9.9mm_P1.27mm' not found in library 'Package_SO'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_SO'.
     Local override; Severity: warning
     @(166.5000 mm, 97.6000 mm): Footprint U9
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(171.3000 mm, 75.7500 mm): Footprint C52
-[lib_footprint_issues]: Footprint 'PinHeader_1x02_P2.54mm_Vertical' not found in library 'Connector_PinHeader_2.54mm'.
+[lib_footprint_issues]: The current configuration does not include the library 'Connector_PinHeader_2.54mm'.
     Local override; Severity: warning
     @(108.0000 mm, 109.7400 mm): Footprint JP3
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(171.2000 mm, 77.9000 mm): Footprint R50
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(173.6000 mm, 69.4000 mm): Footprint C46
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(118.7000 mm, 98.7000 mm): Footprint C21
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(166.4000 mm, 117.6000 mm): Footprint C56
-[lib_footprint_issues]: Footprint 'C_0805_2012Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(151.0000 mm, 103.5000 mm): Footprint C30
-[lib_footprint_issues]: Footprint 'C_0805_2012Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(137.5000 mm, 101.6000 mm): Footprint C32
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(160.6000 mm, 88.0000 mm): Footprint R55
-[lib_footprint_issues]: Footprint 'C_0805_2012Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(174.9000 mm, 63.5000 mm): Footprint C40
-[lib_footprint_issues]: Footprint 'LED_0603_1608Metric' not found in library 'LED_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'LED_SMD'.
     Local override; Severity: warning
     @(160.0000 mm, 57.2000 mm): Footprint D1
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(167.9000 mm, 75.6000 mm): Footprint R42
-[lib_footprint_issues]: Footprint 'PinHeader_1x02_P2.54mm_Vertical' not found in library 'Connector_PinHeader_2.54mm'.
+[lib_footprint_issues]: The current configuration does not include the library 'Connector_PinHeader_2.54mm'.
     Local override; Severity: warning
     @(100.8000 mm, 109.7400 mm): Footprint JP1
-[lib_footprint_issues]: Footprint 'TSSOP-20_4.4x6.5mm_P0.65mm' not found in library 'Package_SO'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_SO'.
     Local override; Severity: warning
     @(143.2000 mm, 113.0000 mm): Footprint U3
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(105.5000 mm, 88.8000 mm): Footprint C9
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(122.4200 mm, 92.4050 mm): Footprint C4
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(94.0000 mm, 91.5000 mm): Footprint R6
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(160.6000 mm, 89.4000 mm): Footprint R56
 [lib_footprint_mismatch]: Footprint 'RP2350-QFN-80-1EP_10x10_P0.4mm_EP3.4x3.4mm_ThermalVias' does not match copy in library 'GlideISA'.
     Local override; Severity: warning
     @(112.0000 mm, 94.0000 mm): Footprint U1
-[lib_footprint_issues]: Footprint 'C_0805_2012Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(174.6000 mm, 67.0500 mm): Footprint C42
-[lib_footprint_issues]: Footprint 'PinHeader_1x02_P2.54mm_Vertical' not found in library 'Connector_PinHeader_2.54mm'.
+[lib_footprint_issues]: The current configuration does not include the library 'Connector_PinHeader_2.54mm'.
     Local override; Severity: warning
     @(111.6000 mm, 109.7400 mm): Footprint JP4
-[lib_footprint_issues]: Footprint 'C_0805_2012Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(151.0000 mm, 98.5000 mm): Footprint C31
-[lib_footprint_issues]: Footprint 'C_0805_2012Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(174.2000 mm, 75.9000 mm): Footprint C43
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(137.8000 mm, 111.5000 mm): Footprint C22
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(97.8000 mm, 110.6000 mm): Footprint C25
-[lib_footprint_issues]: Footprint 'PinHeader_1x02_P2.54mm_Vertical' not found in library 'Connector_PinHeader_2.54mm'.
+[lib_footprint_issues]: The current configuration does not include the library 'Connector_PinHeader_2.54mm'.
     Local override; Severity: warning
     @(104.4000 mm, 109.7400 mm): Footprint JP2
-[lib_footprint_issues]: Footprint 'SOT-23' not found in library 'Package_TO_SOT_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_TO_SOT_SMD'.
     Local override; Severity: warning
     @(135.5000 mm, 119.5000 mm): Footprint Q3
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(171.4000 mm, 92.6000 mm): Footprint C54
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(103.2000 mm, 94.0000 mm): Footprint R7
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(103.6500 mm, 88.8000 mm): Footprint R3
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(111.5000 mm, 86.0000 mm): Footprint C11
-[lib_footprint_issues]: Footprint 'SOIC-16_3.9x9.9mm_P1.27mm' not found in library 'Package_SO'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_SO'.
     Local override; Severity: warning
     @(166.5000 mm, 85.3000 mm): Footprint U8
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(172.6000 mm, 96.0000 mm): Footprint R51
-[lib_footprint_issues]: Footprint 'DSUB-15-HD_Female_Horizontal_P2.29x1.98mm_EdgePinOffset3.03mm_Housed_MountingHolesOffset4.94mm' not found in library 'Connector_Dsub'.
+[lib_footprint_issues]: The current configuration does not include the library 'Connector_Dsub'.
     Local override; Severity: warning
     @(178.1400 mm, 97.5500 mm): Footprint J8
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(168.9000 mm, 76.4000 mm): Footprint C49
-[lib_footprint_issues]: Footprint 'TSSOP-20_4.4x6.5mm_P0.65mm' not found in library 'Package_SO'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_SO'.
     Local override; Severity: warning
     @(87.5000 mm, 114.5000 mm): Footprint U4
-[lib_footprint_issues]: Footprint 'SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm' not found in library 'Jumper'.
+[lib_footprint_issues]: The current configuration does not include the library 'Jumper'.
     Local override; Severity: warning
     @(174.0000 mm, 79.0000 mm): Footprint JP7
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(161.4000 mm, 106.4000 mm): Footprint R57
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(172.8000 mm, 64.6000 mm): Footprint C50
-[lib_footprint_issues]: Footprint 'SOIC-8_3.9x4.9mm_P1.27mm' not found in library 'Package_SO'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_SO'.
     Local override; Severity: warning
     @(161.6000 mm, 118.6000 mm): Footprint U11
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(120.3000 mm, 95.3000 mm): Footprint C13
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(74.2000 mm, 113.5000 mm): Footprint R20
-[lib_footprint_issues]: Footprint 'PinHeader_1x02_P2.54mm_Vertical' not found in library 'Connector_PinHeader_2.54mm'.
+[lib_footprint_issues]: The current configuration does not include the library 'Connector_PinHeader_2.54mm'.
     Local override; Severity: warning
     @(86.0000 mm, 89.0000 mm): Footprint J5
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(170.2000 mm, 77.6000 mm): Footprint R49
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(171.4000 mm, 104.9000 mm): Footprint C55
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(112.5000 mm, 85.9950 mm): Footprint C16
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(96.4000 mm, 106.0000 mm): Footprint R22
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(166.9000 mm, 75.6000 mm): Footprint R43
-[lib_footprint_issues]: Footprint 'PinHeader_1x03_P2.54mm_Vertical' not found in library 'Connector_PinHeader_2.54mm'.
+[lib_footprint_issues]: The current configuration does not include the library 'Connector_PinHeader_2.54mm'.
     Local override; Severity: warning
     @(86.0000 mm, 78.0000 mm): Footprint J4
-[lib_footprint_issues]: Footprint 'C_0805_2012Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(161.6000 mm, 75.2000 mm): Footprint C44
-[lib_footprint_issues]: Footprint 'C_0805_2012Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(100.4000 mm, 84.9700 mm): Footprint C5
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(120.3050 mm, 93.8000 mm): Footprint R2
-[lib_footprint_issues]: Footprint 'L_Sunlord_SWPA4030S' not found in library 'Inductor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Inductor_SMD'.
     Local override; Severity: warning
     @(173.5000 mm, 72.3000 mm): Footprint L2
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(123.0000 mm, 84.5000 mm): Footprint R5
-[lib_footprint_issues]: Footprint 'SOT-223-3_TabPin2' not found in library 'Package_TO_SOT_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_TO_SOT_SMD'.
     Local override; Severity: warning
     @(144.0000 mm, 96.0000 mm): Footprint U6
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(162.2000 mm, 65.0000 mm): Footprint C47
-[lib_footprint_issues]: Footprint 'SOT-23' not found in library 'Package_TO_SOT_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_TO_SOT_SMD'.
     Local override; Severity: warning
     @(71.0000 mm, 113.5000 mm): Footprint Q1
-[lib_footprint_issues]: Footprint 'SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm' not found in library 'Jumper'.
+[lib_footprint_issues]: The current configuration does not include the library 'Jumper'.
     Local override; Severity: warning
     @(174.0000 mm, 82.2000 mm): Footprint JP8
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(120.3000 mm, 92.6000 mm): Footprint C10
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(160.9000 mm, 64.6000 mm): Footprint R47
 [lib_footprint_mismatch]: Footprint 'L_pol_2016' does not match copy in library 'GlideISA'.
     Local override; Severity: warning
     @(103.3500 mm, 91.0000 mm): Footprint L1
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(158.9000 mm, 67.3000 mm): Footprint R45
-[lib_footprint_issues]: Footprint 'Crystal_SMD_3225-4Pin_3.2x2.5mm' not found in library 'Crystal'.
+[lib_footprint_issues]: The current configuration does not include the library 'Crystal'.
     Local override; Severity: warning
     @(126.0000 mm, 94.0000 mm): Footprint Y1
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(122.4200 mm, 95.3750 mm): Footprint C3
-[lib_footprint_issues]: Footprint 'QFN-48-1EP_6x6mm_P0.4mm_EP4.2x4.2mm_ThermalVias' not found in library 'Package_DFN_QFN'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_DFN_QFN'.
     Local override; Severity: warning
     @(166.6000 mm, 70.0000 mm): Footprint U7
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(164.9000 mm, 75.6000 mm): Footprint R41
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(114.2000 mm, 102.0000 mm): Footprint C17
-[lib_footprint_issues]: Footprint 'SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm' not found in library 'Jumper'.
+[lib_footprint_issues]: The current configuration does not include the library 'Jumper'.
     Local override; Severity: warning
     @(173.2000 mm, 108.3000 mm): Footprint JP5
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(172.6000 mm, 99.0000 mm): Footprint R53
-[lib_footprint_issues]: Footprint 'TSSOP-20_4.4x6.5mm_P0.65mm' not found in library 'Package_SO'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_SO'.
     Local override; Severity: warning
     @(44.0000 mm, 114.5000 mm): Footprint U2
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(171.6000 mm, 84.6000 mm): Footprint C53
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(109.1000 mm, 102.0000 mm): Footprint C15
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(172.6000 mm, 97.4000 mm): Footprint R52
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(161.4000 mm, 69.6000 mm): Footprint C48
-[lib_footprint_issues]: Footprint 'C_0805_2012Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(159.4000 mm, 70.4000 mm): Footprint C41
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(107.7000 mm, 86.5000 mm): Footprint C20
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(116.5000 mm, 86.5000 mm): Footprint C18
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(47.6000 mm, 108.8000 mm): Footprint C23
-[lib_footprint_issues]: Footprint 'C_0805_2012Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(150.5000 mm, 92.5000 mm): Footprint C33
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(132.4000 mm, 119.2000 mm): Footprint R21
-[lib_footprint_issues]: Footprint 'SOIC-16_3.9x9.9mm_P1.27mm' not found in library 'Package_SO'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_SO'.
     Local override; Severity: warning
     @(103.5000 mm, 115.5000 mm): Footprint U5
-[lib_footprint_issues]: Footprint 'PinHeader_1x03_P2.54mm_Vertical' not found in library 'Connector_PinHeader_2.54mm'.
+[lib_footprint_issues]: The current configuration does not include the library 'Connector_PinHeader_2.54mm'.
     Local override; Severity: warning
     @(86.0000 mm, 97.0000 mm): Footprint J3
-[lib_footprint_issues]: Footprint 'SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm' not found in library 'Jumper'.
+[lib_footprint_issues]: The current configuration does not include the library 'Jumper'.
     Local override; Severity: warning
     @(173.2000 mm, 111.8000 mm): Footprint JP6
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(103.2000 mm, 93.0000 mm): Footprint R8
-[lib_footprint_issues]: Footprint 'SOT-23' not found in library 'Package_TO_SOT_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Package_TO_SOT_SMD'.
     Local override; Severity: warning
     @(71.0000 mm, 119.5000 mm): Footprint Q2
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(161.4000 mm, 109.6000 mm): Footprint R58
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(169.6500 mm, 65.4000 mm): Footprint R40
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(165.9000 mm, 75.6000 mm): Footprint R44
-[lib_footprint_issues]: Footprint 'C_0402_1005Metric' not found in library 'Capacitor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Capacitor_SMD'.
     Local override; Severity: warning
     @(111.8000 mm, 102.0000 mm): Footprint C8
-[lib_footprint_issues]: Footprint 'R_0402_1005Metric' not found in library 'Resistor_SMD'.
+[lib_footprint_issues]: The current configuration does not include the library 'Resistor_SMD'.
     Local override; Severity: warning
     @(161.4000 mm, 82.0000 mm): Footprint R46
 [silk_edge_clearance]: Silkscreen clipped by board edge
