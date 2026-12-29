@@ -1,0 +1,51 @@
+# Rev B: VGA in and VGA out
+
+![Front](images/GlideISA_revB_front.png)
+
+**A design. Nothing here has been built, and it should not be ordered yet: see "Before ordering".**
+Rev A's files in `../kicad` and `../jlcpcb` are untouched.
+
+## What it does
+The PC's VGA card plugs into VGA IN and the monitor into VGA OUT. Normally the picture goes straight through.
+For a 3D game, switches connect the Pi's picture instead. With the firmware not running, the PC's picture is shown.
+
+Pi HDMI > short ribbon > J6 (mini HDMI) > U7 MS9292 (HDMI to VGA) > U8 colour switch, U9 sync switch > VGA OUT.
+The monitor's ID lines go straight across, so the PC sees the real monitor.
+
+## New RP2354B pins
+| GPIO | Use | | GPIO | Use |
+|---|---|---|---|---|
+| 26 | Monitor ID data (5 V) | | 44 | Converter data |
+| 27 | Monitor ID clock (5 V) | | 45 | Converter clock |
+| 28 | Converter's vertical sync, to switch between pictures | | 47 | Picture: low = PC, high = 3D |
+| 43 | Converter reset (only ever pull low) | | | |
+
+All of rev A's pins are the same, so rev A's firmware fits. It leaves the switch on the PC's picture. The firmware for the switch is not written.
+
+## Jumpers
+JP5 and JP6 invert the 3D picture's horizontal and vertical sync. JP7 (SDA) and JP8 (SCL) join the converter to the monitor's ID lines.
+JP9 hands the converter to an outside controller. All open. U11 and C56 are not fitted.
+
+## Other changes from rev A
+All three 5 V contacts are used. The Pi lies along the top edge. J3, D1 and the RP2354B's parts have moved.
+
+## Checked, 29 December 2026 (KiCad 7.0.11)
+| Check | Result |
+|---|---|
+| Board against schematic, every pad (`checks/verify.py`) | 640 pads, 0 differences |
+| ISA contacts against a separate table | 39 used, 0 wrong |
+| Firmware pins (`check_pins.py`) | 41, 0 wrong |
+| Electrical rules ([report](checks/erc-rev-B.rpt)) | 2 errors and 3 warnings, all explained for rev A in `../checks/README.md`. 5 notes that the 74HC86 symbol differs from the library |
+| Design rules ([report](checks/drc-rev-B.rpt)) | Nothing unconnected, no clearance faults. What is left is printing cut at pads and the board edge, and footprint libraries not loaded where it was run |
+
+## Before ordering
+- **Build and test the switch board first** (`../switch-board`). Not known: whether the MS9292 works at 640x480 at 60 Hz (25.175 MHz, against its 25 MHz minimum) and what it does with sync polarity.
+- **Mini HDMI socket:** its pads come from the JLCEDA/EasyEDA Official Library (https://easyeda.com, https://lceda.cn), not the maker's drawing. Check against a real part.
+- **Bracket:** needs a new one with two VGA cut-outs. The present one does not fit. Check both sockets fit an ISA slot opening.
+- **Ribbon:** mini HDMI at both ends, over the top edge. Check its height in a closed case.
+- **Parts list, placement file and gerbers** have not been made, and JLCPCB's preview has not been compared. Check stock: the MS9292 and TS5V330C were low.
+- Most tracks were laid by an autorouter. The colour lines are short (12 to 31 mm) but not matched to 75 ohms. Have them looked over.
+
+## How it was made
+`scripts`: `make_sch.py` draws the sheet from rev A's; then `make_footprint.py`, `place.py`, `route.py` (Freerouting 1.9.0), `finish.py partial`, `mend.py`, `finish.py`, `touch_up.py`.
+They pass files through `/tmp`, and `autorouter.ses` is the routing used. **From here on, edit the board in KiCad:** running them again would overwrite it.
