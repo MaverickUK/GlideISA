@@ -6,10 +6,12 @@ In `glide_pi`, all off unless asked for. They are not in the DOS and Windows set
     ./glide_pi --play game.gs --lab BUMP=2,DETAIL=2,AO=2
     ./glide_pi --play game.gs --loop --pace 30 --web 8080          # then open http://<the Pi>:8080 and change things while it plays
 
+The moving pictures below are short pieces of videos. Off is on the left of the gold line, on is on the right: the same frame of the same recording, brightened equally on both sides. No sound.
+
 | `--lab` | What | State |
 |---|---|---|
 | `BUMP=1` to `3` | Bump mapping | Works well on Quake's rock and stone |
-| `DETAIL=1` to `3` | Detail textures: grain that appears close up | Works, and looks the cheapest |
+| `DETAIL=1` to `3` | Detail textures: grain that appears close up | Works on rock and other natural surfaces, and looks the cheapest. Wrong on doors and brickwork |
 | `AO=1` to `3` | Ambient occlusion | Works. Not together with the T-buffer or multisampling yet |
 | `BETWEEN=1` | A made-up frame before each real one | The frames are good at 30 to 60. Showing them evenly in time is not done |
 | `ENLARGE=2`, `4` | The game's textures, enlarged by the Pi | Works, but takes too long to do while a game waits |
@@ -19,6 +21,10 @@ In `glide_pi`, all off unless asked for. They are not in the DOS and Windows set
 "Cheapest" is by speed on the software GPU, which says little about the Pi: plain 118 frames a second, `DETAIL=2` 122, `AO=2` 86, `BUMP=2` 83, `BETWEEN=1` 42 (it draws the scene three times).
 
 ## Textures
+[![A rock wall, plain and with detail textures](experiments/better-textures.webp)](experiments/better-textures.mp4)
+
+*This piece shows detail textures. The video also has the enlarged textures and the pack. [Watch the whole video](experiments/better-textures.mp4)*
+
 ![One wall, four ways](experiments/textures.jpg)
 
 A game's textures arrive once, when a level loads. `glide_pi` makes a number from the contents of each one and looks for a file of that name in the pack. If there is one, it goes to the GPU in place of the game's. The PC and the ISA bus do not notice.
@@ -33,21 +39,35 @@ A pack made from a commercial game is that publisher's artwork. Share the tool, 
 **Memory** is the limit: 24 textures at four times the size take 46 MB as they are now, and more with mipmaps. The Pi's GPU can read ETC1, which is an eighth of that. Not done yet.
 
 **Detail textures** are Unreal's answer from 1998, and perhaps ours: the texture itself, 5 and 17 times smaller, fades in close up. It needs no files.
+On rock it looks natural. On anything with a design, such as a door or brickwork, it prints tiny copies of the pattern. Next: a plain grain instead, or only on textures without a clear pattern.
 
 ## Bumps
+[![A brick hall and a rocket, plain and with bump mapping](experiments/bump-mapping.webp)](experiments/bump-mapping.mp4)
+
+*[Watch the whole video](experiments/bump-mapping.mp4)*
+
 ![Bump mapping](experiments/bumps.jpg)
 
-The texture's brightness stands for its height. The light's direction is the nice part: Quake sends a light map for each wall, and it gets brighter towards the light. So the bumps are lit from where the level's lamps are. Rockets should light them up as they pass too, because Quake changes the light map for them; that has not been looked at yet.
+The texture's brightness stands for its height. The light's direction is the nice part: Quake sends a light map for each wall, and it gets brighter towards the light. So the bumps are lit from where the level's lamps are. When a rocket goes off, Quake changes the light map, and the bumped walls around it light up too: it is at the end of the video.
+That needs `gl_flashblend 0`. GLQuake normally draws a glowing ball in place of the light.
 It needs a game that sends light maps as a second texture: Quake, Quake II and Half-Life do; most others do not.
 Seen: dark paint counts as a dent, and there is a visible step where the texture changes to its smaller copy.
 
 ## Ambient occlusion
+[![A courtyard, plain and with ambient occlusion](experiments/ambient-occlusion.webp)](experiments/ambient-occlusion.mp4)
+
+*[Watch the whole video](experiments/ambient-occlusion.mp4)*
+
 ![Ambient occlusion](experiments/occlusion.jpg)
 
 Corners and creases get a little darker, because less light reaches them. It is worked out from the depth buffer at half the size, with 8 samples a pixel, and multiplied in before the game draws its status bar.
 Quake's light maps already hold much of this for the walls, so games without them should gain more.
 
 ## Frame generation
+[![The same turn with and without made-up frames](experiments/frame-generation.webp)](experiments/frame-generation.mp4)
+
+*This piece is at one eighth of the speed. The video starts at full speed, and needs a screen of 60 Hz or more. [Watch the whole video](experiments/frame-generation.mp4)*
+
 ![A made-up frame](experiments/between.jpg)
 
 DLSS 3 and FSR 3 work from finished pictures and guess how things moved. We have the triangles, so we can work it out:
@@ -68,6 +88,10 @@ It was the closest of the three in 70 to 74% of the frames at 60. A shot, a flas
 What it costs: the real frame waits, so everything is about half a frame later, and the Pi draws about three times as much. The PC does nothing extra.
 
 ## The web page
+[![A phone changing the picture of a running game](experiments/web-page.webp)](experiments/web-page.mp4)
+
+*Recorded live, on a PC. [Watch the whole video](experiments/web-page.mp4)*
+
 ![On a phone](experiments/phone.png)
 
 A small server inside `glide_pi` (`--web 80`). It shows what the game is showing, the frame rate, the bus and the Pi's temperature, and changes every picture setting while the game runs, between two frames.

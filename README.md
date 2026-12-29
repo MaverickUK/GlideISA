@@ -80,7 +80,7 @@ The Pi's graphics chip is far newer than the games, and it gets every triangle a
 | Frame generation | Works out the frame between two real ones from their triangles, for example to go from 30 to 60 frames a second |
 | A web page on the Pi | Changes the picture from a phone while a game runs |
 
-**[How each one works, with all the screenshots and test results](docs/experiments.md)**
+**[How each one works, with videos, screenshots and test results](docs/experiments.md)**
 
 They are all off to begin with, and unfinished. So far they have only run on a PC, with recordings of Quake: whether a Pi Zero 2 W is fast enough for each is not known yet.
 Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) contributors, [BSD-3-Clause](LICENSES/LibreQuake-BSD-3-Clause.txt).
