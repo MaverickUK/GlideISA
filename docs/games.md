@@ -53,9 +53,16 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 | POD | Works with our `glide.dll` ([tested](compatibility.md)). Patched to POD Gold it uses `glide2x.dll` ([source](https://www.vogons.org/viewtopic.php?p=275198)) |
 | Quake II | Uses OpenGL. The test release runs with 3dfx's own `3dfxgl.dll` on top of our `glide2x.dll`. Our `opengl32.dll` has every call its source makes, but has not been run with it |
 
+| Direct3D, up to DirectX 5 | With our `ddraw.dll` in the game's folder |
+|---|---|
+| Incoming | **The demo runs**, the first mission too, and looks right. About 28 KB a frame |
+| Carmageddon 2 | **The demo's Direct3D version runs**, about 91 KB a frame. Its 3dfx version sends 56 |
+| Ultim@te Race Pro | The demo's film and menus draw. No race tried yet |
+| Others | Not tried. Older ones that use DirectX 3 or 5 stand the best chance |
+
 | Will not work | |
 |---|---|
 | Glide 3 games | Diablo II |
-| Direct3D | Everything that only has Direct3D |
+| DirectX 6 and later | Games that ask for it and have no Glide or OpenGL |
 
 Quake also has [our own DOS build](../games/quake/README.md).

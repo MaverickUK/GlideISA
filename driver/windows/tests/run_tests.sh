@@ -23,5 +23,6 @@ P
 (w run.exe life.exe hold >/dev/null &); sleep 2; stream b.gs
 want "a second program is refused" "not opened" "$(w run.exe life.exe)"; want "and told why" "Another program" "$(<GLIDEISA.LOG)"; sleep 4
 want "then allowed" "opened" "$(w run.exe life.exe)"
+for n in 0 1 2 3 4 5 6 7; do stream d.gs; want "Direct3D, scene $n" "scene $n ok" "$(WINEDLLOVERRIDES="ddraw=n,b" w run.exe d3dtest.exe $n)"; done
 version nt40;                      want "Windows NT, answer" "no card" "$(w run.exe life.exe)"; want "Windows NT, log" "needs Windows 95" "$(<GLIDEISA.LOG)"; version win98
 exit $bad

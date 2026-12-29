@@ -7,7 +7,7 @@ HDR = $(wildcard ../dos/src/*.h ../../pi/src/glide_stream.h ../../firmware/src/r
 WFLAGS = -bt=nt -mf -5s -ox -s -fp5 -fpi87 -bd -zl -zls -zastd=c99 -zq -wx -we -ei -j $(INC)
 OBJ = $(patsubst %,build/%.obj,$(SRC) hw_win)
 
-all: build/glide2x.dll build/glide.dll build/opengl32.dll
+all: build/glide2x.dll build/glide.dll build/opengl32.dll build/ddraw.dll
 build/glide2x.dll: $(OBJ) glide2x.lnk
 	$(OW) wlink @glide2x.lnk libpath $(WATCOM)/lib386/nt name $@ option map=build/glide2x.map $(addprefix file ,$(OBJ))
 # Glide 2.1, for the first Voodoo games: the same driver and the calls that 2.2 dropped.
@@ -34,13 +34,22 @@ build/opengl32.dll: ../opengl/minigl.c ../opengl/glide_calls.h ../opengl/GL/gl.h
 	$(OW) wcc386 $(GLFLAGS) -fo=build/gl/wgl.obj wgl.c
 	$(OW) wcc386 $(GLFLAGS) -w0 -fo=build/gl/stubs.obj build/gl/stubs.c
 	$(OW) wlink @opengl32.lnk libpath $(WATCOM)/lib386/nt libpath $(WATCOM)/lib386 name $@ file build/gl/minigl.obj,build/gl/wgl.obj,build/gl/stubs.obj library build/glide2x.lib
+# Direct3D for games that never had a Glide version.
+D3DFLAGS = $(patsubst -dMGL_DLL,,$(GLFLAGS)) -i=$(WATCOM)/h/nt/directx
+build/ddraw.dll: ../direct3d/ddraw.c ../direct3d/d3d.c ../direct3d/dx.h ddraw.lnk build/glide2x.lib
+	@mkdir -p build/dd
+	$(OW) wcc386 $(D3DFLAGS) -fo=build/dd/ddraw.obj ../direct3d/ddraw.c
+	$(OW) wcc386 $(D3DFLAGS) -fo=build/dd/d3d.obj ../direct3d/d3d.c
+	$(OW) wlink @ddraw.lnk libpath $(WATCOM)/lib386/nt libpath $(WATCOM)/lib386 name $@ file build/dd/ddraw.obj,build/dd/d3d.obj library build/glide2x.lib
 
 # The real DLL under Wine, set to act as Windows 98.
 build/%.exe: tests/%.c build/glide2x.lib
 	cd build && $(OW) wcl386 -q -s -l=nt -bt=nt -wcd=202 -fe=$*.exe ../$< glide2x.lib
+build/d3dtest.exe: tests/d3dtest.c build/ddraw.dll
+	cd build && $(OW) wcl386 -q -s -l=nt -bt=nt -i=$(WATCOM)/h/nt/directx -fe=d3dtest.exe ../$< $(WATCOM)/lib386/nt/ddraw.lib
 build/card.dll: tests/card.c build/glide2x.lib
 	cd build && $(OW) wcl386 -q -s -l=nt_dll -bt=nt -bd -wcd=202 -fe=card.dll ../$<
-test: all build/card.dll build/run.exe build/life.exe
+test: all build/card.dll build/run.exe build/life.exe build/d3dtest.exe
 	./tests/run_tests.sh build
 clean:
 	rm -rf build

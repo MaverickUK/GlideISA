@@ -16,6 +16,7 @@
 | Large textures sent again unchanged are found by two 32-bit checksums | An exact copy would take up to 8 MB of PC memory. A clash is far less likely than a wrong bit in memory, and would only show an old texture. Reading a texture costs a few percent of sending it (estimate) | An exact copy; sending every time (Redguard's menu: 256 KB a frame) |
 | Two texture units | A wall and its light map go once, not twice. GLQuake, Quake II and Voodoo 2 games look for it | A Quake-only command |
 | Windows 95/98/Me only, no VxD | They let programs use ports directly, so one DLL in the game's folder is enough | NT, 2000 and XP: need a kernel driver, and few such PCs have ISA |
+| Direct3D as a DLL in the game's folder | It can be tested without a Windows 95 PC, and cannot upset the desktop | A system-wide Windows display driver |
 | Our own small OpenGL | Quake-family games need about 60 calls. Half the texture data with shared palettes | Porting Mesa: large, and built for speed on PCI |
 
 ## Lessons, so they are not learned twice

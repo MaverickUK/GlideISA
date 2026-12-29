@@ -1,0 +1,11 @@
+system nt_dll initinstance terminstance
+runtime windows=4.0
+option modname='ddraw.dll'
+option offset=0x12000000
+option quiet
+disable 1027
+library kernel32,user32,gdi32
+export DirectDrawCreate='_DirectDrawCreate@12'
+export DirectDrawCreateClipper='_DirectDrawCreateClipper@12'
+export DirectDrawEnumerateA='_DirectDrawEnumerateA@8'
+export DirectDrawEnumerateW='_DirectDrawEnumerateW@8'

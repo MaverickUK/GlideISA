@@ -106,3 +106,32 @@ Programs that drive the Voodoo's registers themselves, such as the Blob Dylan in
 ## Doing it again
 `tools/compare/` has the frame saver and the comparison. Build a test program with it, run it once on a driver that can read back and once on ours, then run `compare.py`.
 `streams.c` shows where a recording's bytes go, and whether two recordings hold the same triangles.
+
+## Direct3D
+`ddraw.dll` turns DirectDraw and Direct3D, up to DirectX 5, into Glide calls. All of this is under Wine with the virtual card.
+
+| Program | Result | KB a frame, median (busiest tenth) |
+|---|---|---|
+| Incoming demo | Credits, menu, briefing and the first mission. Looks as it does on Wine's own Direct3D, by eye | 28 (47) |
+| Carmageddon 2 demo, `Carma2_D3D.exe` | A race, looks right. The 3dfx version of the same demo sends 56 KB, so use that one | 91 (103) |
+| Ultim@te Race Pro demo | The film and the menus. The menu did not react to our test clicks, so no race | – |
+| Half-Life: Uplink, Direct3D mode | Stops: it asks for DirectX 6. Use OpenGL | – |
+
+`driver/windows/tests/d3dcompare.sh` draws eight pictures on Wine's Direct3D and on ours: texture blending, blend factors, depth, fog, filters, colour keys and 2D copies, matrices with a light and clipping, and execute buffers.
+
+| Picture | Pixels off by more than 16 of 255 | Why |
+|---|---|---|
+| Depth, every comparison | 0.0% | |
+| Execute buffer, lines, shapes far off the screen | 0.1% | |
+| Fog; blend factors | 0.7%; 0.9% | Edges of texels |
+| 2D copies and colour keys | 3.0% | A stretched copy rounds differently |
+| Texture blending | 3.5% | Edges of texels |
+| Matrices, light, clipping | 4.6% | Edges of texels on a sloping floor |
+| Filters and mipmaps | 7.2% | On purpose: a Voodoo, and so our renderer, changes to a smaller mipmap half a level later |
+
+What games showed up:
+- Incoming gives the texture on the card an empty palette and expects `Load` to copy the colours too.
+- Carmageddon 2 locks the screen to draw its dashboard over the 3D. Such a lock goes straight to the Glide driver, which sends only what changed.
+
+Left out: added highlights (specular colour), table fog is worked out at the corners only, and blend factors a Voodoo does not have become one or zero. When fog and see-through shapes meet, the whole shape gets its first corner's transparency.
+Not tried much: 256-colour screen modes, and `Lock` for reading.

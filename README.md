@@ -2,7 +2,7 @@
 
 A home-made 3dfx-style 3D card for retro PCs with ISA slots. An RP2354B catches what the PC sends,
 and a Raspberry Pi Zero 2 W on the card draws it and sends it out over its own HDMI.
-Glide games see our driver in place of 3dfx's.
+Glide games see our driver in place of 3dfx's. Many OpenGL and Direct3D games of the time work too, through DLLs that turn their calls into Glide.
 
 ![The card](hardware/images/GlideISA_board.png)
 
@@ -15,29 +15,28 @@ These are actual frames, not mock-ups: the real games ran with our driver, and o
 
 <table>
 <tr>
-<td width="33%" align="center"><img src="docs/games/tomb-raider.jpg" alt="Tomb Raider drawn by Glide ISA"><br>Tomb Raider</td>
-<td width="33%" align="center"><img src="docs/games/need-for-speed-2-se.jpg" alt="Need for Speed II SE drawn by Glide ISA"><br>Need for Speed II SE</td>
-<td width="33%" align="center"><img src="docs/games/half-life-uplink.jpg" alt="Half-Life: Uplink drawn by Glide ISA"><br>Half-Life: Uplink</td>
+<td width="25%" align="center"><img src="docs/games/tomb-raider.jpg" alt="Tomb Raider drawn by Glide ISA"><br>Tomb Raider</td>
+<td width="25%" align="center"><img src="docs/games/need-for-speed-2-se.jpg" alt="Need for Speed II SE drawn by Glide ISA"><br>Need for Speed II SE</td>
+<td width="25%" align="center"><img src="docs/games/half-life-uplink.jpg" alt="Half-Life: Uplink drawn by Glide ISA"><br>Half-Life: Uplink</td>
+<td width="25%" align="center"><img src="docs/games/incoming.jpg" alt="Incoming drawn by Glide ISA"><br>Incoming</td>
 </tr>
 <tr>
-<td width="33%" align="center"><img src="docs/games/turok.jpg" alt="Turok: Dinosaur Hunter drawn by Glide ISA"><br>Turok: Dinosaur Hunter</td>
-<td width="33%" align="center"><img src="docs/games/quake-2.jpg" alt="Quake II drawn by Glide ISA"><br>Quake II</td>
-<td width="33%" align="center"><img src="docs/games/unreal-tournament.jpg" alt="Unreal Tournament drawn by Glide ISA"><br>Unreal Tournament</td>
+<td width="25%" align="center"><img src="docs/games/turok.jpg" alt="Turok: Dinosaur Hunter drawn by Glide ISA"><br>Turok: Dinosaur Hunter</td>
+<td width="25%" align="center"><img src="docs/games/quake-2.jpg" alt="Quake II drawn by Glide ISA"><br>Quake II</td>
+<td width="25%" align="center"><img src="docs/games/unreal-tournament.jpg" alt="Unreal Tournament drawn by Glide ISA"><br>Unreal Tournament</td>
+<td width="25%" align="center"><img src="docs/games/grand-theft-auto.jpg" alt="Grand Theft Auto drawn by Glide ISA"><br>Grand Theft Auto</td>
 </tr>
 <tr>
-<td width="33%" align="center"><img src="docs/games/grand-theft-auto.jpg" alt="Grand Theft Auto drawn by Glide ISA"><br>Grand Theft Auto</td>
-<td width="33%" align="center"><img src="docs/games/outlaws.jpg" alt="Outlaws drawn by Glide ISA"><br>Outlaws</td>
-<td width="33%" align="center"><img src="docs/games/die-by-the-sword.jpg" alt="Die by the Sword drawn by Glide ISA"><br>Die by the Sword</td>
+<td width="25%" align="center"><img src="docs/games/outlaws.jpg" alt="Outlaws drawn by Glide ISA"><br>Outlaws</td>
+<td width="25%" align="center"><img src="docs/games/die-by-the-sword.jpg" alt="Die by the Sword drawn by Glide ISA"><br>Die by the Sword</td>
+<td width="25%" align="center"><img src="docs/games/archimedean-dynasty.jpg" alt="Archimedean Dynasty drawn by Glide ISA"><br>Archimedean Dynasty</td>
+<td width="25%" align="center"><img src="docs/games/carmageddon-2.jpg" alt="Carmageddon 2 drawn by Glide ISA"><br>Carmageddon 2</td>
 </tr>
 <tr>
-<td width="33%" align="center"><img src="docs/games/archimedean-dynasty.jpg" alt="Archimedean Dynasty drawn by Glide ISA"><br>Archimedean Dynasty</td>
-<td width="33%" align="center"><img src="docs/games/carmageddon-2.jpg" alt="Carmageddon 2 drawn by Glide ISA"><br>Carmageddon 2</td>
-<td width="33%" align="center"><img src="docs/games/pod.jpg" alt="POD drawn by Glide ISA"><br>POD</td>
-</tr>
-<tr>
-<td width="33%" align="center"><img src="docs/games/extreme-assault.jpg" alt="Extreme Assault drawn by Glide ISA"><br>Extreme Assault</td>
-<td width="33%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing</td>
-<td width="33%" align="center"><img src="docs/games/redguard.jpg" alt="Redguard drawn by Glide ISA"><br>Redguard</td>
+<td width="25%" align="center"><img src="docs/games/pod.jpg" alt="POD drawn by Glide ISA"><br>POD</td>
+<td width="25%" align="center"><img src="docs/games/extreme-assault.jpg" alt="Extreme Assault drawn by Glide ISA"><br>Extreme Assault</td>
+<td width="25%" align="center"><img src="docs/games/burnout.jpg" alt="Burnout: Championship Drag Racing drawn by Glide ISA"><br>Burnout: Championship Drag Racing</td>
+<td width="25%" align="center"><img src="docs/games/redguard.jpg" alt="Redguard drawn by Glide ISA"><br>Redguard</td>
 </tr>
 </table>
 
@@ -62,12 +61,14 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | Not yet | 28 |
 | Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | Not yet | 24 |
 | Carmageddon 2 | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 56 |
+| Carmageddon 2 | The same demo's Direct3D version | Windows | ✅ Plays, looks right | Not yet | 91 |
 | Die by the Sword | Demo | Windows | ✅ Tutorial plays, looks right | Not yet | 17 |
 | Extreme Assault | Demo | DOS | ✅ Plays, looks right | Not yet | 43 |
 | Formula 1 (1997) | 3dfx demo | Windows | 🟡 Menu draws; no race tried yet | Not yet | – |
 | Grand Theft Auto | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 3 |
 | Half-Life: Uplink | Demo, with 3dfx's mini OpenGL or ours | Windows | ✅ Plays, looks right. Needs a faster PC to be smooth | Not yet | 55 |
 | Heretic II | Demo | Windows | 🟡 Menus draw in 3D. No level tried: the demo refuses to load one in our simulation, with or without our card | Not yet | – |
+| Incoming | Demo, Direct3D | Windows | ✅ First mission plays, looks right | Not yet | 28 |
 | Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
 | Outlaws | Demo | Windows | ✅ Plays, looks right | Not yet | 30 |
 | POD | 3dfx demo, uses the older `glide.dll` | Windows | ✅ Menus and a race, look right | Not yet | 18 |
@@ -77,6 +78,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Redguard | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 52 |
 | Tomb Raider | With the Voodoo Rush patch (see below) | DOS | ✅ Plays, looks right | Not yet | 27 |
 | Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | Not yet | 26 |
+| Ultim@te Race Pro | Demo, Direct3D | Windows | 🟡 Film and menus draw; no race tried yet | Not yet | – |
 | Unreal Tournament | Demo | Windows | ✅ Bot match runs, looks right. Needs a faster PC | Not yet | 20 |
 | Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | Will not work | – |
 
@@ -93,7 +95,7 @@ The 3D is drawn by the Pi's own graphics chip, through OpenGL ES 2. The PC only 
 
 | Step | Part | Folder |
 |---|---|---|
-| 1 | A DOS or Windows 95/98 game calls Glide. Our driver turns the calls into a compact command stream. | [`driver/dos`](driver/dos), [`driver/windows`](driver/windows) |
+| 1 | A DOS or Windows 95/98 game calls Glide. Our driver turns the calls into a compact command stream. OpenGL and Direct3D games go through one more DLL, which calls Glide for them. | [`driver/dos`](driver/dos), [`driver/windows`](driver/windows), [`driver/opengl`](driver/opengl), [`driver/direct3d`](driver/direct3d) |
 | 2 | 16-bit writes over ISA, 3-4 MB/s at best. | |
 | 3 | The RP2354B buffers 256 KB and passes it on over an 8-bit link. | [`firmware`](firmware) |
 | 4 | The Pi's GPU draws it and shows it on HDMI. | [`pi`](pi) |
@@ -109,7 +111,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 - **Working on it, with or without Claude?** [CLAUDE.md](CLAUDE.md) has the rules and the test commands.
 
 ## Ready-made files
-`prebuilt/` has the card firmware (`glide_isa.uf2`), the DOS driver (`GLIDE2X.OVL`), the Windows drivers (`glide2x.dll`, `glide.dll`, `opengl32.dll`) and the bus test (`ISATEST.COM`).
+`prebuilt/` has the card firmware (`glide_isa.uf2`), the DOS driver (`GLIDE2X.OVL`), the Windows drivers (`glide2x.dll`, `glide.dll`, `opengl32.dll`, `ddraw.dll`) and the bus test (`ISATEST.COM`).
 
 The logos and back-of-board jokes, including the ones not used, are in [`art`](art/README.md).
 
