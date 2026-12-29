@@ -14,7 +14,7 @@ Glide games see our driver in place of 3dfx's. Many OpenGL and Direct3D games of
 ![Two views of the planned Glide ISA box: the front with the card and a 3D landscape behind it, and the back with how it works, screenshots and a feature list](docs/box.jpg)
 
 The ambition is to ship Glide ISA in a printed box, as if it were a real 3D card released back in the day.
-These are 3D renders of the design so far; no box has been printed yet. The screenshots on the back are from [LibreQuake](https://github.com/lavenderdotpet/LibreQuake).
+These are 3D renders of the design so far; no box has been printed yet. The card shown is [rev B](https://github.com/MaverickUK/GlideISA/tree/rev-b/hardware/rev-b), which adds a VGA pass-through; it is designed but not built. The screenshots on the back are from [LibreQuake](https://github.com/lavenderdotpet/LibreQuake).
 
 ## Games rendered by Glide ISA
 
