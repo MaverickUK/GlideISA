@@ -70,15 +70,22 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 
 The Pi's graphics chip is far newer than the games, and it gets every triangle and texture, not just a finished picture. So it can do things no card of the 1990s did, without any extra work for the PC or the ISA bus.
 
-![Two Quake scenes, plain on the left and with bump mapping on the right](docs/experiments/bumps.jpg)
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/experiments.md#bumps"><img src="docs/experiments/readme/bump-mapping.jpg" alt="A rock wall, flat on the left and with relief on the right"></a><br><b>Bump mapping</b><br>Gives rock and stone real relief, lit from the level's own lamps. For Quake and similar games</td>
+<td width="50%" valign="top"><a href="docs/experiments.md#textures"><img src="docs/experiments/readme/detail-textures.jpg" alt="A rock wall seen close up, blurred on the left and with fine grain on the right"></a><br><b>Detail textures</b><br>A fine grain fades in close up, where the game's texture turns to blur. Best on rock</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/experiments.md#textures"><img src="docs/experiments/readme/texture-pack.jpg" alt="A carved door, blurred on the left and sharp on the right"></a><br><b>Better textures</b><br>Sharper versions of the game's own, from a pack on the SD card or enlarged by the Pi</td>
+<td width="50%" valign="top"><a href="docs/experiments.md#ambient-occlusion"><img src="docs/experiments/readme/ambient-occlusion.jpg" alt="A stone pillar, evenly lit on the left and with soft shade beside it on the right"></a><br><b>Ambient occlusion</b><br>Soft shade in corners and along the ground</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/experiments.md#frame-generation"><img src="docs/experiments/readme/frame-generation.jpg" alt="A temple: the left half is a real frame, the right half a made-up one, and they join up"></a><br><b>Frame generation</b><br>Works out the frame between two real ones, to go from 30 to 60 a second. The right half here was never drawn by the game</td>
+<td width="50%" valign="top"><a href="docs/experiments.md#the-web-page"><img src="docs/experiments/readme/web-page.jpg" alt="Quake in amber, with the settings page on a phone beside it"></a><br><b>A web page on the Pi</b><br>Changes the picture from a phone while a game runs. Here, an amber monitor</td>
+</tr>
+</table>
 
-| Feature | What it does |
-|---|---|
-| Bump mapping | Gives rock and stone real relief, lit from the level's own lamps. For Quake and similar games |
-| Better textures | Sharper versions of a game's textures: enlarged by the Pi, from a pack on the SD card, or with fine grain that fades in close up |
-| Ambient occlusion | Soft shade in corners and under ledges |
-| Frame generation | Works out the frame between two real ones from their triangles, for example to go from 30 to 60 frames a second |
-| A web page on the Pi | Changes the picture from a phone while a game runs |
+The pictures with a line show one moment of a game, without the feature on the left and with it on the right. Both sides are brightened equally.
 
 **[How each one works, with videos, screenshots and test results](docs/experiments.md)**
 
