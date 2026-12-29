@@ -1,0 +1,20 @@
+ERC report (Tue Dec 29 09:25:02 2026, Encoding UTF8)
+
+***** Sheet /
+[lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
+    ; Severity: warning
+    @(325.1200 mm, 200.6600 mm): Symbol U10 [74HC86]
+[lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
+    ; Severity: warning
+    @(355.6000 mm, 186.6900 mm): Symbol U10 [74HC86]
+[lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
+    ; Severity: warning
+    @(325.1200 mm, 172.7200 mm): Symbol U10 [74HC86]
+[lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
+    ; Severity: warning
+    @(325.1200 mm, 186.6900 mm): Symbol U10 [74HC86]
+[lib_symbol_issues]: Symbol '74HC86' has been modified in library '74xx'
+    ; Severity: warning
+    @(325.1200 mm, 214.6300 mm): Symbol U10 [74HC86]
+
+ ** ERC messages: 5  Errors 0  Warnings 5

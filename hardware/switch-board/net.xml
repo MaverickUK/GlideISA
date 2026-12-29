@@ -1,0 +1,1604 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<export version="E">
+  <design>
+    <source>/home/claude/glideisa/hardware/switch-board/GlideSwitch.kicad_sch</source>
+    <date>Tue Dec 29 09:24:28 2026</date>
+    <tool>Eeschema 7.0.11+dfsg-1build4</tool>
+    <sheet number="1" name="/" tstamps="/">
+      <title_block>
+        <title>Glide ISA switch board</title>
+        <company/>
+        <rev>1</rev>
+        <date>2026-12-29</date>
+        <source>GlideSwitch.kicad_sch</source>
+        <comment number="1" value="Tests the VGA pass-through before it goes on the card"/>
+        <comment number="2" value="Design only: never built, no board layout yet"/>
+        <comment number="3" value=""/>
+        <comment number="4" value=""/>
+        <comment number="5" value=""/>
+        <comment number="6" value=""/>
+        <comment number="7" value=""/>
+        <comment number="8" value=""/>
+        <comment number="9" value=""/>
+      </title_block>
+    </sheet>
+  </design>
+  <components>
+    <comp ref="C1">
+      <value>10uF</value>
+      <footprint>Capacitor_SMD:C_0805_2012Metric</footprint>
+      <fields>
+        <field name="LCSC">C15850</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C15850"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>346c1145-d0ac-58b4-b8fd-eae5bf592d47</tstamps>
+    </comp>
+    <comp ref="C2">
+      <value>10uF</value>
+      <footprint>Capacitor_SMD:C_0805_2012Metric</footprint>
+      <fields>
+        <field name="LCSC">C15850</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C15850"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>c471f73f-50e0-52b9-9139-298f783ef3f0</tstamps>
+    </comp>
+    <comp ref="C40">
+      <value>10uF</value>
+      <footprint>Capacitor_SMD:C_0805_2012Metric</footprint>
+      <fields>
+        <field name="LCSC">C15850</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C15850"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>bd8172ce-f5de-5a6b-a9e8-6a3433c122fa</tstamps>
+    </comp>
+    <comp ref="C41">
+      <value>10uF</value>
+      <footprint>Capacitor_SMD:C_0805_2012Metric</footprint>
+      <fields>
+        <field name="LCSC">C15850</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C15850"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>4f17c6d7-3362-5ac1-9cc3-c50f290ff052</tstamps>
+    </comp>
+    <comp ref="C42">
+      <value>10uF</value>
+      <footprint>Capacitor_SMD:C_0805_2012Metric</footprint>
+      <fields>
+        <field name="LCSC">C15850</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C15850"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>c84a138a-28bc-5ff1-bdf5-191a7333c13e</tstamps>
+    </comp>
+    <comp ref="C43">
+      <value>10uF</value>
+      <footprint>Capacitor_SMD:C_0805_2012Metric</footprint>
+      <fields>
+        <field name="LCSC">C15850</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C15850"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>b10dd119-2350-5b55-982e-5e5a9b02722b</tstamps>
+    </comp>
+    <comp ref="C44">
+      <value>10uF</value>
+      <footprint>Capacitor_SMD:C_0805_2012Metric</footprint>
+      <fields>
+        <field name="LCSC">C15850</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C15850"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>52dd2e6d-a83f-50f1-9b1c-ef8b117b15ec</tstamps>
+    </comp>
+    <comp ref="C45">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>6b525b45-45f4-5f3b-b037-5e1de4e56095</tstamps>
+    </comp>
+    <comp ref="C46">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>2ab3d4d0-0882-5a2d-9870-3b6bbd5191c5</tstamps>
+    </comp>
+    <comp ref="C47">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>3da7a23f-21a3-5533-b02f-b55bdf38cb30</tstamps>
+    </comp>
+    <comp ref="C48">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>24846be1-936c-588e-86aa-e630f3212bd4</tstamps>
+    </comp>
+    <comp ref="C49">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>09d5a7f8-5102-596c-ad18-835991f5063d</tstamps>
+    </comp>
+    <comp ref="C50">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>fc72c4c5-1ab4-5cac-bcd9-c6d5ab93ae53</tstamps>
+    </comp>
+    <comp ref="C51">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>e8fb2077-3017-563b-b68a-d6b48f363a3d</tstamps>
+    </comp>
+    <comp ref="C52">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>dcdc9fb6-09a0-51dc-bbe4-c6cab886e40e</tstamps>
+    </comp>
+    <comp ref="C53">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>85d9831f-bb8f-530c-96cf-7c276707d9f4</tstamps>
+    </comp>
+    <comp ref="C54">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>9bceabe1-d60c-5923-b69a-e91730f97909</tstamps>
+    </comp>
+    <comp ref="C55">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>40d41f8c-8805-5c28-ba31-811321cd13a3</tstamps>
+    </comp>
+    <comp ref="C56">
+      <value>100nF</value>
+      <footprint>Capacitor_SMD:C_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C1525</field>
+      </fields>
+      <libsource lib="Device" part="C" description="Unpolarized capacitor"/>
+      <property name="LCSC" value="C1525"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="dnp"/>
+      <property name="ki_description" value="Unpolarized capacitor"/>
+      <property name="ki_keywords" value="cap capacitor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>5d6f6652-8999-5c30-b740-9b80b815f164</tstamps>
+    </comp>
+    <comp ref="J1">
+      <value>5 V in</value>
+      <footprint>Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical</footprint>
+      <libsource lib="Connector_Generic" part="Conn_01x02" description="Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)"/>
+      <property name="ki_keywords" value="connector"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>353c26c0-2713-584f-96b8-eaeb0a4fbb72</tstamps>
+    </comp>
+    <comp ref="J2">
+      <value>Control</value>
+      <footprint>Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical</footprint>
+      <libsource lib="Connector_Generic" part="Conn_02x05_Odd_Even" description="Generic connector, double row, 02x05, odd/even pin numbering scheme (row 1 odd numbers, row 2 even numbers), script generated (kicad-library-utils/schlib/autogen/connector/)"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Generic connector, double row, 02x05, odd/even pin numbering scheme (row 1 odd numbers, row 2 even numbers), script generated (kicad-library-utils/schlib/autogen/connector/)"/>
+      <property name="ki_keywords" value="connector"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>f146dc10-f8d6-5553-bb89-3bf6a769ae36</tstamps>
+    </comp>
+    <comp ref="J6">
+      <value>HDMI</value>
+      <footprint>Connector_HDMI:HDMI_A_Molex_208658-1001_Horizontal</footprint>
+      <libsource lib="Connector" part="HDMI_A_1.4" description="HDMI 1.4+ type A connector"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="HDMI 1.4+ type A connector"/>
+      <property name="ki_keywords" value="hdmi conn"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>6e9a9011-161c-53f4-b4dc-7b06511236e0</tstamps>
+    </comp>
+    <comp ref="J7">
+      <value>VGA in</value>
+      <footprint>Connector_Dsub:DSUB-15-HD_Female_Horizontal_P2.29x1.98mm_EdgePinOffset3.03mm_Housed_MountingHolesOffset4.94mm</footprint>
+      <fields>
+        <field name="LCSC">C711364</field>
+      </fields>
+      <libsource lib="Connector" part="DE15_Receptacle_HighDensity_MountingHoles" description="15-pin female receptacle socket D-SUB connector, High density (3 columns), Triple Row, Generic, VGA-connector, Mounting Hole"/>
+      <property name="LCSC" value="C711364"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="15-pin female receptacle socket D-SUB connector, High density (3 columns), Triple Row, Generic, VGA-connector, Mounting Hole"/>
+      <property name="ki_keywords" value="connector receptacle de15 female D-SUB VGA"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>c28c0531-7a36-5d0d-9e95-bfbc206a7cbb</tstamps>
+    </comp>
+    <comp ref="J8">
+      <value>VGA out</value>
+      <footprint>Connector_Dsub:DSUB-15-HD_Female_Horizontal_P2.29x1.98mm_EdgePinOffset3.03mm_Housed_MountingHolesOffset4.94mm</footprint>
+      <fields>
+        <field name="LCSC">C711364</field>
+      </fields>
+      <libsource lib="Connector" part="DE15_Receptacle_HighDensity_MountingHoles" description="15-pin female receptacle socket D-SUB connector, High density (3 columns), Triple Row, Generic, VGA-connector, Mounting Hole"/>
+      <property name="LCSC" value="C711364"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="15-pin female receptacle socket D-SUB connector, High density (3 columns), Triple Row, Generic, VGA-connector, Mounting Hole"/>
+      <property name="ki_keywords" value="connector receptacle de15 female D-SUB VGA"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>2978a2e5-5f2d-5993-9604-2a1fd623cab1</tstamps>
+    </comp>
+    <comp ref="JP5">
+      <value>invert H</value>
+      <footprint>Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm</footprint>
+      <libsource lib="Jumper" part="SolderJumper_2_Open" description="Solder Jumper, 2-pole, open"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="exclude_from_bom"/>
+      <property name="ki_description" value="Solder Jumper, 2-pole, open"/>
+      <property name="ki_keywords" value="solder jumper SPST"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>2a57dad0-aa5c-58de-bb95-fa9eada51b01</tstamps>
+    </comp>
+    <comp ref="JP6">
+      <value>invert V</value>
+      <footprint>Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm</footprint>
+      <libsource lib="Jumper" part="SolderJumper_2_Open" description="Solder Jumper, 2-pole, open"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="exclude_from_bom"/>
+      <property name="ki_description" value="Solder Jumper, 2-pole, open"/>
+      <property name="ki_keywords" value="solder jumper SPST"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>24f54f94-ab29-56b2-8812-3674e5f1cae2</tstamps>
+    </comp>
+    <comp ref="JP7">
+      <value>ID data</value>
+      <footprint>Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm</footprint>
+      <libsource lib="Jumper" part="SolderJumper_2_Open" description="Solder Jumper, 2-pole, open"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="exclude_from_bom"/>
+      <property name="ki_description" value="Solder Jumper, 2-pole, open"/>
+      <property name="ki_keywords" value="solder jumper SPST"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>6366ca9d-bf2b-5886-acb0-5292cbe444f7</tstamps>
+    </comp>
+    <comp ref="JP8">
+      <value>ID clock</value>
+      <footprint>Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm</footprint>
+      <libsource lib="Jumper" part="SolderJumper_2_Open" description="Solder Jumper, 2-pole, open"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="exclude_from_bom"/>
+      <property name="ki_description" value="Solder Jumper, 2-pole, open"/>
+      <property name="ki_keywords" value="solder jumper SPST"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>bfcdb4ad-bfd4-5579-98f2-32b401f1c231</tstamps>
+    </comp>
+    <comp ref="JP9">
+      <value>ext. MCU</value>
+      <footprint>Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm</footprint>
+      <libsource lib="Jumper" part="SolderJumper_2_Open" description="Solder Jumper, 2-pole, open"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="exclude_from_bom"/>
+      <property name="ki_description" value="Solder Jumper, 2-pole, open"/>
+      <property name="ki_keywords" value="solder jumper SPST"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>44d22b15-7754-5d1f-b4cf-a1331553cde0</tstamps>
+    </comp>
+    <comp ref="L2">
+      <value>10uH</value>
+      <footprint>Inductor_SMD:L_Sunlord_SWPA4030S</footprint>
+      <fields>
+        <field name="LCSC">C38117</field>
+      </fields>
+      <libsource lib="Device" part="L" description="Inductor"/>
+      <property name="LCSC" value="C38117"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Inductor"/>
+      <property name="ki_keywords" value="inductor choke coil reactor magnetic"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>6409b6bc-8cce-5135-a7f7-287aa21183b4</tstamps>
+    </comp>
+    <comp ref="R40">
+      <value>10k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25744</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25744"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>0620cb43-2a47-5519-b362-96cdf42a19bd</tstamps>
+    </comp>
+    <comp ref="R41">
+      <value>560</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25126</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25126"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>8cc18ed6-7d16-55d5-bae5-149ab20f521c</tstamps>
+    </comp>
+    <comp ref="R42">
+      <value>75</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25133</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25133"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>b656c44e-c64f-576a-863c-0ddb65377da4</tstamps>
+    </comp>
+    <comp ref="R43">
+      <value>75</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25133</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25133"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>ad87a96d-c447-53b8-8651-11d3157ee4a4</tstamps>
+    </comp>
+    <comp ref="R44">
+      <value>75</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25133</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25133"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>c03f9730-9673-5646-a6e3-46048976f1f8</tstamps>
+    </comp>
+    <comp ref="R45">
+      <value>10k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25744</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25744"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>72ace95e-383f-53a1-9c6a-260c96c2ce8a</tstamps>
+    </comp>
+    <comp ref="R46">
+      <value>4.7k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25900</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25900"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>e0e7c072-4f4b-549a-8c9e-f127b3172bce</tstamps>
+    </comp>
+    <comp ref="R47">
+      <value>4.7k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25900</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25900"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>d85d34f0-505b-55c4-bd5f-205ea065c0df</tstamps>
+    </comp>
+    <comp ref="R48">
+      <value>4.7k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25900</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25900"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>540316a7-68c4-55d3-8f8c-2450c720c0af</tstamps>
+    </comp>
+    <comp ref="R49">
+      <value>4.7k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25900</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25900"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>f383bc4e-dc41-5c30-95ff-78e2bbe9c41f</tstamps>
+    </comp>
+    <comp ref="R50">
+      <value>4.7k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25900</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25900"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>6274d6ae-ceef-5d42-af7c-39b3be7f1fbc</tstamps>
+    </comp>
+    <comp ref="R51">
+      <value>10k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25744</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25744"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>b0bd9b9d-3ec2-5459-898b-ff1f28ea194d</tstamps>
+    </comp>
+    <comp ref="R52">
+      <value>10k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25744</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25744"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>ccf298ca-9d79-5fea-9d82-c68ab194b112</tstamps>
+    </comp>
+    <comp ref="R53">
+      <value>33</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25105</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25105"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>201dbf5f-8e21-5934-81ce-885f2e344e81</tstamps>
+    </comp>
+    <comp ref="R54">
+      <value>33</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25105</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25105"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>85fbd475-c9d4-5abb-b538-6ee2fb04bd97</tstamps>
+    </comp>
+    <comp ref="R55">
+      <value>100</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25076</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25076"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>f82cecd0-c13d-535b-9691-9ee355adf490</tstamps>
+    </comp>
+    <comp ref="R56">
+      <value>100</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25076</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25076"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>675a9687-8fed-5e9a-81f8-aca4547d20b3</tstamps>
+    </comp>
+    <comp ref="R57">
+      <value>10k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25744</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25744"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>fa6cbf10-c394-5d8d-ad2e-e2ca433e73f9</tstamps>
+    </comp>
+    <comp ref="R58">
+      <value>10k</value>
+      <footprint>Resistor_SMD:R_0402_1005Metric</footprint>
+      <fields>
+        <field name="LCSC">C25744</field>
+      </fields>
+      <libsource lib="Device" part="R" description="Resistor"/>
+      <property name="LCSC" value="C25744"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Resistor"/>
+      <property name="ki_keywords" value="R res resistor"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>42143b8c-2448-537d-957c-4c978707c3a1</tstamps>
+    </comp>
+    <comp ref="U6">
+      <value>AMS1117-3.3</value>
+      <footprint>Package_TO_SOT_SMD:SOT-223-3_TabPin2</footprint>
+      <fields>
+        <field name="LCSC">C6186</field>
+      </fields>
+      <libsource lib="Regulator_Linear" part="AMS1117-3.3" description="1A Low Dropout regulator, positive, 3.3V fixed output, SOT-223"/>
+      <property name="LCSC" value="C6186"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="1A Low Dropout regulator, positive, 3.3V fixed output, SOT-223"/>
+      <property name="ki_keywords" value="linear regulator ldo fixed positive"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>7a28854a-a953-5efd-bc93-2f47e3d027e4</tstamps>
+    </comp>
+    <comp ref="U7">
+      <value>MS9292</value>
+      <footprint>Package_DFN_QFN:QFN-48-1EP_6x6mm_P0.4mm_EP4.2x4.2mm_ThermalVias</footprint>
+      <fields>
+        <field name="LCSC">C2874140</field>
+      </fields>
+      <libsource lib="GlideVGA" part="MS9292" description=""/>
+      <property name="LCSC" value="C2874140"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>0b80e8b4-d786-50ec-874a-dc3eb1fd8552</tstamps>
+    </comp>
+    <comp ref="U8">
+      <value>TS5V330C</value>
+      <footprint>Package_SO:SOIC-16_3.9x9.9mm_P1.27mm</footprint>
+      <fields>
+        <field name="LCSC">C2652482</field>
+      </fields>
+      <libsource lib="74xx" part="74CBTLV3257" description="Quad 1:2 FET Multiplexer/Demultiplexer, Low-Voltage"/>
+      <property name="LCSC" value="C2652482"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Quad 1:2 FET Multiplexer/Demultiplexer, Low-Voltage"/>
+      <property name="ki_keywords" value="mux demux low-voltage"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>dc820893-fdf4-5ef4-89c1-b8375359322e e8c12057-eaf9-5123-84d7-864240312be6 5aca849c-1fe2-56f0-8f45-068706a39aff e8f13df6-dd7c-596a-a5e6-1c921dc09bef 32261458-3e3e-55b7-9aa4-96d11fb210e4</tstamps>
+    </comp>
+    <comp ref="U9">
+      <value>74HCT157</value>
+      <footprint>Package_SO:SOIC-16_3.9x9.9mm_P1.27mm</footprint>
+      <fields>
+        <field name="LCSC">C5969</field>
+      </fields>
+      <libsource lib="74xx" part="74LS157" description="Quad 2 to 1 line Multiplexer"/>
+      <property name="LCSC" value="C5969"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Quad 2 to 1 line Multiplexer"/>
+      <property name="ki_keywords" value="TTL MUX MUX2"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>4c43c735-0954-544b-b18f-60d4cecb8934</tstamps>
+    </comp>
+    <comp ref="U10">
+      <value>74HCT86</value>
+      <footprint>Package_SO:SOIC-14_3.9x8.7mm_P1.27mm</footprint>
+      <fields>
+        <field name="LCSC">C6005</field>
+      </fields>
+      <libsource lib="74xx" part="74HC86" description="Quad 2-input XOR"/>
+      <property name="LCSC" value="C6005"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="ki_description" value="Quad 2-input XOR"/>
+      <property name="ki_keywords" value="TTL XOR2"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>ef127f19-5fd1-5311-87c6-dd95e2be4e8e f70988dc-59f2-5996-913e-974cf509d479 2d6fb4e9-6d3a-56f5-bb5b-77830e773141 d5ce1a75-66c7-55f2-8e63-5e456eb31332 0a9fc983-38ef-51ff-b471-a66aa47dcece</tstamps>
+    </comp>
+    <comp ref="U11">
+      <value>24C02 (not fitted)</value>
+      <footprint>Package_SO:SOIC-8_3.9x4.9mm_P1.27mm</footprint>
+      <libsource lib="Memory_EEPROM" part="24LC02" description="I2C Serial EEPROM, 2Kb, DIP-8/SOIC-8/TSSOP-8/DFN-8"/>
+      <property name="Sheetname" value=""/>
+      <property name="Sheetfile" value="GlideSwitch.kicad_sch"/>
+      <property name="exclude_from_bom"/>
+      <property name="dnp"/>
+      <property name="ki_description" value="I2C Serial EEPROM, 2Kb, DIP-8/SOIC-8/TSSOP-8/DFN-8"/>
+      <property name="ki_keywords" value="I2C Serial EEPROM"/>
+      <sheetpath names="/" tstamps="/"/>
+      <tstamps>e40ffc10-28bc-59fa-a531-f13fc1bc5cc5</tstamps>
+    </comp>
+  </components>
+  <libparts>
+    <libpart lib="74xx" part="74CBTLV3257">
+      <description>Quad 1:2 FET Multiplexer/Demultiplexer, Low-Voltage</description>
+      <docs>http://www.ti.com/lit/ds/symlink/sn74cbtlv3257.pdf</docs>
+      <footprints>
+        <fp>SSOP*3.9x4.9mm*P0.635mm*</fp>
+        <fp>TSSOP*4.4x5mm*P0.65mm*</fp>
+        <fp>TVSOP*4.4x3.6mm*P0.4mm*</fp>
+        <fp>SOIC*3.9x9.9mm*P1.27mm*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">U</field>
+        <field name="Value">74CBTLV3257</field>
+        <field name="Datasheet">http://www.ti.com/lit/ds/symlink/sn74cbtlv3257.pdf</field>
+      </fields>
+      <pins>
+        <pin num="1" name="S" type="input"/>
+        <pin num="2" name="" type="passive"/>
+        <pin num="3" name="" type="passive"/>
+        <pin num="4" name="" type="passive"/>
+        <pin num="5" name="" type="passive"/>
+        <pin num="6" name="" type="passive"/>
+        <pin num="7" name="" type="passive"/>
+        <pin num="8" name="GND" type="power_in"/>
+        <pin num="9" name="" type="passive"/>
+        <pin num="10" name="" type="passive"/>
+        <pin num="11" name="" type="passive"/>
+        <pin num="12" name="" type="passive"/>
+        <pin num="13" name="" type="passive"/>
+        <pin num="14" name="" type="passive"/>
+        <pin num="15" name="~{OE}" type="input"/>
+        <pin num="16" name="VCC" type="power_in"/>
+      </pins>
+    </libpart>
+    <libpart lib="74xx" part="74HC86">
+      <description>Quad 2-input XOR</description>
+      <docs>http://www.ti.com/lit/gpn/sn74HC86</docs>
+      <footprints>
+        <fp>DIP*W7.62mm*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">U</field>
+        <field name="Value">74HC86</field>
+        <field name="Datasheet">http://www.ti.com/lit/gpn/sn74HC86</field>
+      </fields>
+      <pins>
+        <pin num="1" name="" type="input"/>
+        <pin num="2" name="" type="input"/>
+        <pin num="3" name="" type="output"/>
+        <pin num="4" name="" type="input"/>
+        <pin num="5" name="" type="input"/>
+        <pin num="6" name="" type="output"/>
+        <pin num="7" name="GND" type="power_in"/>
+        <pin num="8" name="" type="output"/>
+        <pin num="9" name="" type="input"/>
+        <pin num="10" name="" type="input"/>
+        <pin num="11" name="" type="output"/>
+        <pin num="12" name="" type="input"/>
+        <pin num="13" name="" type="input"/>
+        <pin num="14" name="VCC" type="power_in"/>
+      </pins>
+    </libpart>
+    <libpart lib="74xx" part="74LS157">
+      <description>Quad 2 to 1 line Multiplexer</description>
+      <docs>http://www.ti.com/lit/gpn/sn74LS157</docs>
+      <footprints>
+        <fp>DIP?16*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">U</field>
+        <field name="Value">74LS157</field>
+        <field name="Datasheet">http://www.ti.com/lit/gpn/sn74LS157</field>
+      </fields>
+      <pins>
+        <pin num="1" name="S" type="input"/>
+        <pin num="2" name="I0a" type="input"/>
+        <pin num="3" name="I1a" type="input"/>
+        <pin num="4" name="Za" type="output"/>
+        <pin num="5" name="I0b" type="input"/>
+        <pin num="6" name="I1b" type="input"/>
+        <pin num="7" name="Zb" type="output"/>
+        <pin num="8" name="GND" type="power_in"/>
+        <pin num="9" name="Zc" type="output"/>
+        <pin num="10" name="I1c" type="input"/>
+        <pin num="11" name="I0c" type="input"/>
+        <pin num="12" name="Zd" type="output"/>
+        <pin num="13" name="I1d" type="input"/>
+        <pin num="14" name="I0d" type="input"/>
+        <pin num="15" name="E" type="input"/>
+        <pin num="16" name="VCC" type="power_in"/>
+      </pins>
+    </libpart>
+    <libpart lib="Connector" part="DE15_Receptacle_HighDensity_MountingHoles">
+      <description>15-pin female receptacle socket D-SUB connector, High density (3 columns), Triple Row, Generic, VGA-connector, Mounting Hole</description>
+      <docs> ~</docs>
+      <footprints>
+        <fp>DSUB*Female*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">J</field>
+        <field name="Value">DE15_Receptacle_HighDensity_MountingHoles</field>
+        <field name="Datasheet"> ~</field>
+      </fields>
+      <pins>
+        <pin num="0" name="" type="passive"/>
+        <pin num="1" name="" type="passive"/>
+        <pin num="2" name="" type="passive"/>
+        <pin num="3" name="" type="passive"/>
+        <pin num="4" name="" type="passive"/>
+        <pin num="5" name="" type="passive"/>
+        <pin num="6" name="" type="passive"/>
+        <pin num="7" name="" type="passive"/>
+        <pin num="8" name="" type="passive"/>
+        <pin num="9" name="" type="passive"/>
+        <pin num="10" name="" type="passive"/>
+        <pin num="11" name="" type="passive"/>
+        <pin num="12" name="" type="passive"/>
+        <pin num="13" name="" type="passive"/>
+        <pin num="14" name="" type="passive"/>
+        <pin num="15" name="" type="passive"/>
+      </pins>
+    </libpart>
+    <libpart lib="Connector" part="HDMI_A_1.4">
+      <description>HDMI 1.4+ type A connector</description>
+      <docs>https://en.wikipedia.org/wiki/HDMI</docs>
+      <footprints>
+        <fp>HDMI*A*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">J</field>
+        <field name="Value">HDMI_A_1.4</field>
+        <field name="Datasheet">https://en.wikipedia.org/wiki/HDMI</field>
+      </fields>
+      <pins>
+        <pin num="1" name="D2+" type="passive"/>
+        <pin num="2" name="D2S" type="power_in"/>
+        <pin num="3" name="D2-" type="passive"/>
+        <pin num="4" name="D1+" type="passive"/>
+        <pin num="5" name="D1S" type="power_in"/>
+        <pin num="6" name="D1-" type="passive"/>
+        <pin num="7" name="D0+" type="passive"/>
+        <pin num="8" name="D0S" type="power_in"/>
+        <pin num="9" name="D0-" type="passive"/>
+        <pin num="10" name="CK+" type="passive"/>
+        <pin num="11" name="CKS" type="power_in"/>
+        <pin num="12" name="CK-" type="passive"/>
+        <pin num="13" name="CEC" type="bidirectional"/>
+        <pin num="14" name="UTILITY/HEAC+" type="passive"/>
+        <pin num="15" name="SCL" type="passive"/>
+        <pin num="16" name="SDA" type="bidirectional"/>
+        <pin num="17" name="GND" type="power_in"/>
+        <pin num="18" name="+5V" type="power_in"/>
+        <pin num="19" name="HPD/HEAC-" type="passive"/>
+        <pin num="SH" name="SH" type="passive"/>
+      </pins>
+    </libpart>
+    <libpart lib="Connector_Generic" part="Conn_01x02">
+      <description>Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)</description>
+      <docs>~</docs>
+      <footprints>
+        <fp>Connector*:*_1x??_*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">J</field>
+        <field name="Value">Conn_01x02</field>
+        <field name="Datasheet">~</field>
+      </fields>
+      <pins>
+        <pin num="1" name="Pin_1" type="passive"/>
+        <pin num="2" name="Pin_2" type="passive"/>
+      </pins>
+    </libpart>
+    <libpart lib="Connector_Generic" part="Conn_02x05_Odd_Even">
+      <description>Generic connector, double row, 02x05, odd/even pin numbering scheme (row 1 odd numbers, row 2 even numbers), script generated (kicad-library-utils/schlib/autogen/connector/)</description>
+      <docs>~</docs>
+      <footprints>
+        <fp>Connector*:*_2x??_*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">J</field>
+        <field name="Value">Conn_02x05_Odd_Even</field>
+        <field name="Datasheet">~</field>
+      </fields>
+      <pins>
+        <pin num="1" name="Pin_1" type="passive"/>
+        <pin num="2" name="Pin_2" type="passive"/>
+        <pin num="3" name="Pin_3" type="passive"/>
+        <pin num="4" name="Pin_4" type="passive"/>
+        <pin num="5" name="Pin_5" type="passive"/>
+        <pin num="6" name="Pin_6" type="passive"/>
+        <pin num="7" name="Pin_7" type="passive"/>
+        <pin num="8" name="Pin_8" type="passive"/>
+        <pin num="9" name="Pin_9" type="passive"/>
+        <pin num="10" name="Pin_10" type="passive"/>
+      </pins>
+    </libpart>
+    <libpart lib="Device" part="C">
+      <description>Unpolarized capacitor</description>
+      <docs>~</docs>
+      <footprints>
+        <fp>C_*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">C</field>
+        <field name="Value">C</field>
+        <field name="Datasheet">~</field>
+      </fields>
+      <pins>
+        <pin num="1" name="" type="passive"/>
+        <pin num="2" name="" type="passive"/>
+      </pins>
+    </libpart>
+    <libpart lib="Device" part="L">
+      <description>Inductor</description>
+      <docs>~</docs>
+      <footprints>
+        <fp>Choke_*</fp>
+        <fp>*Coil*</fp>
+        <fp>Inductor_*</fp>
+        <fp>L_*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">L</field>
+        <field name="Value">L</field>
+        <field name="Datasheet">~</field>
+      </fields>
+      <pins>
+        <pin num="1" name="1" type="passive"/>
+        <pin num="2" name="2" type="passive"/>
+      </pins>
+    </libpart>
+    <libpart lib="Device" part="R">
+      <description>Resistor</description>
+      <docs>~</docs>
+      <footprints>
+        <fp>R_*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">R</field>
+        <field name="Value">R</field>
+        <field name="Datasheet">~</field>
+      </fields>
+      <pins>
+        <pin num="1" name="" type="passive"/>
+        <pin num="2" name="" type="passive"/>
+      </pins>
+    </libpart>
+    <libpart lib="GlideVGA" part="MS9292">
+      <fields>
+        <field name="Reference">U</field>
+        <field name="Value">MS9292</field>
+      </fields>
+      <pins>
+        <pin num="1" name="HDRXCN" type="passive"/>
+        <pin num="2" name="HDRXCP" type="passive"/>
+        <pin num="3" name="AVDD12" type="power_in"/>
+        <pin num="4" name="HDRX0N" type="passive"/>
+        <pin num="5" name="HDRX0P" type="passive"/>
+        <pin num="6" name="AVDD33" type="power_in"/>
+        <pin num="7" name="HDRX1N" type="passive"/>
+        <pin num="8" name="HDRX1P" type="passive"/>
+        <pin num="9" name="AVDD12" type="power_in"/>
+        <pin num="10" name="HDRX2N" type="passive"/>
+        <pin num="11" name="HDRX2P" type="passive"/>
+        <pin num="12" name="MCUSEL" type="input"/>
+        <pin num="13" name="SDA" type="bidirectional"/>
+        <pin num="14" name="SCL" type="passive"/>
+        <pin num="15" name="RSTN" type="input"/>
+        <pin num="16" name="DVDD33" type="power_in"/>
+        <pin num="17" name="VSS" type="power_in"/>
+        <pin num="18" name="AROUT" type="output"/>
+        <pin num="19" name="VREFL" type="power_in"/>
+        <pin num="20" name="VREFH" type="power_in"/>
+        <pin num="21" name="ALOUT" type="output"/>
+        <pin num="22" name="SPDIFOUT" type="output"/>
+        <pin num="23" name="HSOUT" type="output"/>
+        <pin num="24" name="VSOUT" type="output"/>
+        <pin num="25" name="VMID" type="passive"/>
+        <pin num="26" name="NC" type="passive"/>
+        <pin num="27" name="NC" type="passive"/>
+        <pin num="28" name="NC" type="passive"/>
+        <pin num="29" name="DACREF" type="passive"/>
+        <pin num="30" name="VSS" type="power_in"/>
+        <pin num="31" name="BOUT" type="output"/>
+        <pin num="32" name="GOUT" type="output"/>
+        <pin num="33" name="ROUT" type="output"/>
+        <pin num="34" name="AVDD33" type="power_in"/>
+        <pin num="35" name="VGADDCSDA" type="bidirectional"/>
+        <pin num="36" name="VGADDCSCL" type="passive"/>
+        <pin num="37" name="DVDD12" type="power_in"/>
+        <pin num="38" name="VSS" type="power_in"/>
+        <pin num="39" name="VSS" type="power_in"/>
+        <pin num="40" name="FB" type="passive"/>
+        <pin num="41" name="V12OUT" type="passive"/>
+        <pin num="42" name="V33IN" type="power_in"/>
+        <pin num="43" name="HDRXHPD" type="output"/>
+        <pin num="44" name="HDRXDET" type="passive"/>
+        <pin num="45" name="RXDDCSDA" type="bidirectional"/>
+        <pin num="46" name="RXDDCSCL" type="passive"/>
+        <pin num="47" name="AVDD33" type="power_in"/>
+        <pin num="48" name="REXT" type="passive"/>
+        <pin num="49" name="EP" type="power_in"/>
+      </pins>
+    </libpart>
+    <libpart lib="Jumper" part="SolderJumper_2_Open">
+      <description>Solder Jumper, 2-pole, open</description>
+      <docs>~</docs>
+      <footprints>
+        <fp>SolderJumper*Open*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">JP</field>
+        <field name="Value">SolderJumper_2_Open</field>
+        <field name="Datasheet">~</field>
+      </fields>
+      <pins>
+        <pin num="1" name="A" type="passive"/>
+        <pin num="2" name="B" type="passive"/>
+      </pins>
+    </libpart>
+    <libpart lib="Memory_EEPROM" part="24LC02">
+      <description>I2C Serial EEPROM, 2Kb, DIP-8/SOIC-8/TSSOP-8/DFN-8</description>
+      <docs>http://ww1.microchip.com/downloads/en/DeviceDoc/21709c.pdf</docs>
+      <footprints>
+        <fp>DIP*W7.62mm*</fp>
+        <fp>SOIC*3.9x4.9mm*</fp>
+        <fp>TSSOP*4.4x3mm*P0.65mm*</fp>
+        <fp>DFN*3x2mm*P0.5mm*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">U</field>
+        <field name="Value">24LC02</field>
+        <field name="Datasheet">http://ww1.microchip.com/downloads/en/DeviceDoc/21709c.pdf</field>
+      </fields>
+      <pins>
+        <pin num="1" name="A0" type="input"/>
+        <pin num="2" name="A1" type="input"/>
+        <pin num="3" name="A2" type="input"/>
+        <pin num="4" name="GND" type="power_in"/>
+        <pin num="5" name="SDA" type="bidirectional"/>
+        <pin num="6" name="SCL" type="input"/>
+        <pin num="7" name="WP" type="input"/>
+        <pin num="8" name="VCC" type="power_in"/>
+      </pins>
+    </libpart>
+    <libpart lib="Regulator_Linear" part="AMS1117-3.3">
+      <description>1A Low Dropout regulator, positive, 3.3V fixed output, SOT-223</description>
+      <docs>http://www.advanced-monolithic.com/pdf/ds1117.pdf</docs>
+      <footprints>
+        <fp>SOT?223*TabPin2*</fp>
+      </footprints>
+      <fields>
+        <field name="Reference">U</field>
+        <field name="Value">AMS1117-3.3</field>
+        <field name="Footprint">Package_TO_SOT_SMD:SOT-223-3_TabPin2</field>
+        <field name="Datasheet">http://www.advanced-monolithic.com/pdf/ds1117.pdf</field>
+      </fields>
+      <pins>
+        <pin num="1" name="GND" type="power_in"/>
+        <pin num="2" name="VO" type="power_out"/>
+        <pin num="3" name="VI" type="power_in"/>
+      </pins>
+    </libpart>
+  </libparts>
+  <libraries>
+    <library logical="74xx">
+      <uri>/usr/share/kicad/symbols//74xx.kicad_sym</uri>
+    </library>
+    <library logical="Connector">
+      <uri>/usr/share/kicad/symbols//Connector.kicad_sym</uri>
+    </library>
+    <library logical="Connector_Generic">
+      <uri>/usr/share/kicad/symbols//Connector_Generic.kicad_sym</uri>
+    </library>
+    <library logical="Device">
+      <uri>/usr/share/kicad/symbols//Device.kicad_sym</uri>
+    </library>
+    <library logical="Jumper">
+      <uri>/usr/share/kicad/symbols//Jumper.kicad_sym</uri>
+    </library>
+    <library logical="Memory_EEPROM">
+      <uri>/usr/share/kicad/symbols//Memory_EEPROM.kicad_sym</uri>
+    </library>
+    <library logical="Regulator_Linear">
+      <uri>/usr/share/kicad/symbols//Regulator_Linear.kicad_sym</uri>
+    </library>
+  </libraries>
+  <nets>
+    <net code="1" name="+3V3">
+      <node ref="C2" pin="1" pintype="passive"/>
+      <node ref="C41" pin="1" pintype="passive"/>
+      <node ref="C42" pin="1" pintype="passive"/>
+      <node ref="C45" pin="1" pintype="passive"/>
+      <node ref="C46" pin="1" pintype="passive"/>
+      <node ref="C47" pin="1" pintype="passive"/>
+      <node ref="C48" pin="1" pintype="passive"/>
+      <node ref="C49" pin="1" pintype="passive"/>
+      <node ref="C56" pin="1" pintype="passive"/>
+      <node ref="J2" pin="6" pinfunction="Pin_6" pintype="passive"/>
+      <node ref="R45" pin="1" pintype="passive"/>
+      <node ref="R47" pin="1" pintype="passive"/>
+      <node ref="R48" pin="1" pintype="passive"/>
+      <node ref="R49" pin="1" pintype="passive"/>
+      <node ref="R50" pin="1" pintype="passive"/>
+      <node ref="U11" pin="8" pinfunction="VCC" pintype="power_in"/>
+      <node ref="U6" pin="2" pinfunction="VO" pintype="power_out"/>
+      <node ref="U7" pin="16" pinfunction="DVDD33" pintype="power_in"/>
+      <node ref="U7" pin="20" pinfunction="VREFH" pintype="power_in"/>
+      <node ref="U7" pin="34" pinfunction="AVDD33" pintype="power_in"/>
+      <node ref="U7" pin="42" pinfunction="V33IN" pintype="power_in"/>
+      <node ref="U7" pin="47" pinfunction="AVDD33" pintype="power_in"/>
+      <node ref="U7" pin="6" pinfunction="AVDD33" pintype="power_in"/>
+    </net>
+    <net code="2" name="+5V">
+      <node ref="C1" pin="1" pintype="passive"/>
+      <node ref="C53" pin="1" pintype="passive"/>
+      <node ref="C54" pin="1" pintype="passive"/>
+      <node ref="C55" pin="1" pintype="passive"/>
+      <node ref="J1" pin="1" pinfunction="Pin_1" pintype="passive"/>
+      <node ref="J2" pin="1" pinfunction="Pin_1" pintype="passive"/>
+      <node ref="JP5" pin="2" pinfunction="B" pintype="passive"/>
+      <node ref="JP6" pin="2" pinfunction="B" pintype="passive"/>
+      <node ref="U10" pin="14" pinfunction="VCC" pintype="power_in"/>
+      <node ref="U6" pin="3" pinfunction="VI" pintype="power_in"/>
+      <node ref="U8" pin="16" pinfunction="VCC" pintype="power_in"/>
+      <node ref="U9" pin="16" pinfunction="VCC" pintype="power_in"/>
+    </net>
+    <net code="3" name="/+1V2">
+      <node ref="C43" pin="1" pintype="passive"/>
+      <node ref="C50" pin="1" pintype="passive"/>
+      <node ref="C51" pin="1" pintype="passive"/>
+      <node ref="C52" pin="1" pintype="passive"/>
+      <node ref="L2" pin="2" pinfunction="2" pintype="passive"/>
+      <node ref="U7" pin="3" pinfunction="AVDD12" pintype="power_in"/>
+      <node ref="U7" pin="37" pinfunction="DVDD12" pintype="power_in"/>
+      <node ref="U7" pin="40" pinfunction="FB" pintype="passive"/>
+      <node ref="U7" pin="9" pinfunction="AVDD12" pintype="power_in"/>
+    </net>
+    <net code="4" name="/CONV_B">
+      <node ref="R44" pin="1" pintype="passive"/>
+      <node ref="U7" pin="31" pinfunction="BOUT" pintype="output"/>
+      <node ref="U8" pin="10" pintype="passive"/>
+    </net>
+    <net code="5" name="/CONV_DACREF">
+      <node ref="R41" pin="1" pintype="passive"/>
+      <node ref="U7" pin="29" pinfunction="DACREF" pintype="passive"/>
+    </net>
+    <net code="6" name="/CONV_DDC_SCL">
+      <node ref="JP8" pin="1" pinfunction="A" pintype="passive"/>
+      <node ref="R50" pin="2" pintype="passive"/>
+      <node ref="U7" pin="36" pinfunction="VGADDCSCL" pintype="passive"/>
+    </net>
+    <net code="7" name="/CONV_DDC_SDA">
+      <node ref="JP7" pin="1" pinfunction="A" pintype="passive"/>
+      <node ref="R49" pin="2" pintype="passive"/>
+      <node ref="U7" pin="35" pinfunction="VGADDCSDA" pintype="bidirectional"/>
+    </net>
+    <net code="8" name="/CONV_G">
+      <node ref="R43" pin="1" pintype="passive"/>
+      <node ref="U7" pin="32" pinfunction="GOUT" pintype="output"/>
+      <node ref="U8" pin="6" pintype="passive"/>
+    </net>
+    <net code="9" name="/CONV_HS">
+      <node ref="U10" pin="1" pintype="input"/>
+      <node ref="U7" pin="23" pinfunction="HSOUT" pintype="output"/>
+    </net>
+    <net code="10" name="/CONV_HS_P">
+      <node ref="U10" pin="3" pintype="output"/>
+      <node ref="U9" pin="3" pinfunction="I1a" pintype="input"/>
+    </net>
+    <net code="11" name="/CONV_LX">
+      <node ref="L2" pin="1" pinfunction="1" pintype="passive"/>
+      <node ref="U7" pin="41" pinfunction="V12OUT" pintype="passive"/>
+    </net>
+    <net code="12" name="/CONV_MCUSEL">
+      <node ref="JP9" pin="1" pinfunction="A" pintype="passive"/>
+      <node ref="U7" pin="12" pinfunction="MCUSEL" pintype="input"/>
+    </net>
+    <net code="13" name="/CONV_R">
+      <node ref="R42" pin="1" pintype="passive"/>
+      <node ref="U7" pin="33" pinfunction="ROUT" pintype="output"/>
+      <node ref="U8" pin="3" pintype="passive"/>
+    </net>
+    <net code="14" name="/CONV_REXT">
+      <node ref="R40" pin="1" pintype="passive"/>
+      <node ref="U7" pin="48" pinfunction="REXT" pintype="passive"/>
+    </net>
+    <net code="15" name="/CONV_RST#">
+      <node ref="J2" pin="5" pinfunction="Pin_5" pintype="passive"/>
+      <node ref="R45" pin="2" pintype="passive"/>
+      <node ref="U7" pin="15" pinfunction="RSTN" pintype="input"/>
+    </net>
+    <net code="16" name="/CONV_SCL">
+      <node ref="J2" pin="8" pinfunction="Pin_8" pintype="passive"/>
+      <node ref="R48" pin="2" pintype="passive"/>
+      <node ref="U11" pin="6" pinfunction="SCL" pintype="input"/>
+      <node ref="U7" pin="14" pinfunction="SCL" pintype="passive"/>
+    </net>
+    <net code="17" name="/CONV_SDA">
+      <node ref="J2" pin="7" pinfunction="Pin_7" pintype="passive"/>
+      <node ref="R47" pin="2" pintype="passive"/>
+      <node ref="U11" pin="5" pinfunction="SDA" pintype="bidirectional"/>
+      <node ref="U7" pin="13" pinfunction="SDA" pintype="bidirectional"/>
+    </net>
+    <net code="18" name="/CONV_VMID">
+      <node ref="C44" pin="1" pintype="passive"/>
+      <node ref="U7" pin="25" pinfunction="VMID" pintype="passive"/>
+    </net>
+    <net code="19" name="/CONV_VS">
+      <node ref="J2" pin="4" pinfunction="Pin_4" pintype="passive"/>
+      <node ref="U10" pin="4" pintype="input"/>
+      <node ref="U7" pin="24" pinfunction="VSOUT" pintype="output"/>
+    </net>
+    <net code="20" name="/CONV_VS_P">
+      <node ref="U10" pin="6" pintype="output"/>
+      <node ref="U9" pin="6" pinfunction="I1b" pintype="input"/>
+    </net>
+    <net code="21" name="/HD0+">
+      <node ref="J6" pin="7" pinfunction="D0+" pintype="passive"/>
+      <node ref="U7" pin="5" pinfunction="HDRX0P" pintype="passive"/>
+    </net>
+    <net code="22" name="/HD0-">
+      <node ref="J6" pin="9" pinfunction="D0-" pintype="passive"/>
+      <node ref="U7" pin="4" pinfunction="HDRX0N" pintype="passive"/>
+    </net>
+    <net code="23" name="/HD1+">
+      <node ref="J6" pin="4" pinfunction="D1+" pintype="passive"/>
+      <node ref="U7" pin="8" pinfunction="HDRX1P" pintype="passive"/>
+    </net>
+    <net code="24" name="/HD1-">
+      <node ref="J6" pin="6" pinfunction="D1-" pintype="passive"/>
+      <node ref="U7" pin="7" pinfunction="HDRX1N" pintype="passive"/>
+    </net>
+    <net code="25" name="/HD2+">
+      <node ref="J6" pin="1" pinfunction="D2+" pintype="passive"/>
+      <node ref="U7" pin="11" pinfunction="HDRX2P" pintype="passive"/>
+    </net>
+    <net code="26" name="/HD2-">
+      <node ref="J6" pin="3" pinfunction="D2-" pintype="passive"/>
+      <node ref="U7" pin="10" pinfunction="HDRX2N" pintype="passive"/>
+    </net>
+    <net code="27" name="/HDC+">
+      <node ref="J6" pin="10" pinfunction="CK+" pintype="passive"/>
+      <node ref="U7" pin="2" pinfunction="HDRXCP" pintype="passive"/>
+    </net>
+    <net code="28" name="/HDC-">
+      <node ref="J6" pin="12" pinfunction="CK-" pintype="passive"/>
+      <node ref="U7" pin="1" pinfunction="HDRXCN" pintype="passive"/>
+    </net>
+    <net code="29" name="/HD_5V">
+      <node ref="C40" pin="1" pintype="passive"/>
+      <node ref="J6" pin="18" pinfunction="+5V" pintype="power_in"/>
+      <node ref="U7" pin="44" pinfunction="HDRXDET" pintype="passive"/>
+    </net>
+    <net code="30" name="/HD_HPD">
+      <node ref="J6" pin="19" pinfunction="HPD/HEAC-" pintype="passive"/>
+      <node ref="U7" pin="43" pinfunction="HDRXHPD" pintype="output"/>
+    </net>
+    <net code="31" name="/HD_SCL">
+      <node ref="J6" pin="15" pinfunction="SCL" pintype="passive"/>
+      <node ref="U7" pin="46" pinfunction="RXDDCSCL" pintype="passive"/>
+    </net>
+    <net code="32" name="/HD_SDA">
+      <node ref="J6" pin="16" pinfunction="SDA" pintype="bidirectional"/>
+      <node ref="U7" pin="45" pinfunction="RXDDCSDA" pintype="bidirectional"/>
+    </net>
+    <net code="33" name="/MON_ID0">
+      <node ref="J7" pin="11" pintype="passive"/>
+      <node ref="J8" pin="11" pintype="passive"/>
+    </net>
+    <net code="34" name="/MON_ID2">
+      <node ref="J7" pin="4" pintype="passive"/>
+      <node ref="J8" pin="4" pintype="passive"/>
+    </net>
+    <net code="35" name="/MON_SCL">
+      <node ref="J7" pin="15" pintype="passive"/>
+      <node ref="J8" pin="15" pintype="passive"/>
+      <node ref="JP8" pin="2" pinfunction="B" pintype="passive"/>
+      <node ref="R56" pin="1" pintype="passive"/>
+    </net>
+    <net code="36" name="/MON_SCL_T">
+      <node ref="J2" pin="10" pinfunction="Pin_10" pintype="passive"/>
+      <node ref="R56" pin="2" pintype="passive"/>
+    </net>
+    <net code="37" name="/MON_SDA">
+      <node ref="J7" pin="12" pintype="passive"/>
+      <node ref="J8" pin="12" pintype="passive"/>
+      <node ref="JP7" pin="2" pinfunction="B" pintype="passive"/>
+      <node ref="R55" pin="1" pintype="passive"/>
+    </net>
+    <net code="38" name="/MON_SDA_T">
+      <node ref="J2" pin="9" pinfunction="Pin_9" pintype="passive"/>
+      <node ref="R55" pin="2" pintype="passive"/>
+    </net>
+    <net code="39" name="/MUX_HS">
+      <node ref="R53" pin="1" pintype="passive"/>
+      <node ref="U9" pin="4" pinfunction="Za" pintype="output"/>
+    </net>
+    <net code="40" name="/MUX_VS">
+      <node ref="R54" pin="1" pintype="passive"/>
+      <node ref="U9" pin="7" pinfunction="Zb" pintype="output"/>
+    </net>
+    <net code="41" name="/OUT_B">
+      <node ref="J8" pin="3" pintype="passive"/>
+      <node ref="U8" pin="9" pintype="passive"/>
+    </net>
+    <net code="42" name="/OUT_G">
+      <node ref="J8" pin="2" pintype="passive"/>
+      <node ref="U8" pin="7" pintype="passive"/>
+    </net>
+    <net code="43" name="/OUT_HS">
+      <node ref="J8" pin="13" pintype="passive"/>
+      <node ref="R53" pin="2" pintype="passive"/>
+    </net>
+    <net code="44" name="/OUT_R">
+      <node ref="J8" pin="1" pintype="passive"/>
+      <node ref="U8" pin="4" pintype="passive"/>
+    </net>
+    <net code="45" name="/OUT_VS">
+      <node ref="J8" pin="14" pintype="passive"/>
+      <node ref="R54" pin="2" pintype="passive"/>
+    </net>
+    <net code="46" name="/PC_B">
+      <node ref="J7" pin="3" pintype="passive"/>
+      <node ref="U8" pin="11" pintype="passive"/>
+    </net>
+    <net code="47" name="/PC_G">
+      <node ref="J7" pin="2" pintype="passive"/>
+      <node ref="U8" pin="5" pintype="passive"/>
+    </net>
+    <net code="48" name="/PC_HS">
+      <node ref="J7" pin="13" pintype="passive"/>
+      <node ref="R51" pin="1" pintype="passive"/>
+      <node ref="U9" pin="2" pinfunction="I0a" pintype="input"/>
+    </net>
+    <net code="49" name="/PC_R">
+      <node ref="J7" pin="1" pintype="passive"/>
+      <node ref="U8" pin="2" pintype="passive"/>
+    </net>
+    <net code="50" name="/PC_VS">
+      <node ref="J7" pin="14" pintype="passive"/>
+      <node ref="R52" pin="1" pintype="passive"/>
+      <node ref="U9" pin="5" pinfunction="I0b" pintype="input"/>
+    </net>
+    <net code="51" name="/POL_HS">
+      <node ref="JP5" pin="1" pinfunction="A" pintype="passive"/>
+      <node ref="R57" pin="1" pintype="passive"/>
+      <node ref="U10" pin="2" pintype="input"/>
+    </net>
+    <net code="52" name="/POL_VS">
+      <node ref="JP6" pin="1" pinfunction="A" pintype="passive"/>
+      <node ref="R58" pin="1" pintype="passive"/>
+      <node ref="U10" pin="5" pintype="input"/>
+    </net>
+    <net code="53" name="/VGA_5V">
+      <node ref="J7" pin="9" pintype="passive"/>
+      <node ref="J8" pin="9" pintype="passive"/>
+    </net>
+    <net code="54" name="/VGA_SEL">
+      <node ref="J2" pin="3" pinfunction="Pin_3" pintype="passive"/>
+      <node ref="R46" pin="1" pintype="passive"/>
+      <node ref="U8" pin="1" pinfunction="S" pintype="input"/>
+      <node ref="U9" pin="1" pinfunction="S" pintype="input"/>
+    </net>
+    <net code="55" name="GND">
+      <node ref="C1" pin="2" pintype="passive"/>
+      <node ref="C2" pin="2" pintype="passive"/>
+      <node ref="C40" pin="2" pintype="passive"/>
+      <node ref="C41" pin="2" pintype="passive"/>
+      <node ref="C42" pin="2" pintype="passive"/>
+      <node ref="C43" pin="2" pintype="passive"/>
+      <node ref="C44" pin="2" pintype="passive"/>
+      <node ref="C45" pin="2" pintype="passive"/>
+      <node ref="C46" pin="2" pintype="passive"/>
+      <node ref="C47" pin="2" pintype="passive"/>
+      <node ref="C48" pin="2" pintype="passive"/>
+      <node ref="C49" pin="2" pintype="passive"/>
+      <node ref="C50" pin="2" pintype="passive"/>
+      <node ref="C51" pin="2" pintype="passive"/>
+      <node ref="C52" pin="2" pintype="passive"/>
+      <node ref="C53" pin="2" pintype="passive"/>
+      <node ref="C54" pin="2" pintype="passive"/>
+      <node ref="C55" pin="2" pintype="passive"/>
+      <node ref="C56" pin="2" pintype="passive"/>
+      <node ref="J1" pin="2" pinfunction="Pin_2" pintype="passive"/>
+      <node ref="J2" pin="2" pinfunction="Pin_2" pintype="passive"/>
+      <node ref="J6" pin="11" pinfunction="CKS" pintype="power_in"/>
+      <node ref="J6" pin="17" pinfunction="GND" pintype="power_in"/>
+      <node ref="J6" pin="2" pinfunction="D2S" pintype="power_in"/>
+      <node ref="J6" pin="5" pinfunction="D1S" pintype="power_in"/>
+      <node ref="J6" pin="8" pinfunction="D0S" pintype="power_in"/>
+      <node ref="J6" pin="SH" pinfunction="SH" pintype="passive"/>
+      <node ref="J7" pin="0" pintype="passive"/>
+      <node ref="J7" pin="10" pintype="passive"/>
+      <node ref="J7" pin="5" pintype="passive"/>
+      <node ref="J7" pin="6" pintype="passive"/>
+      <node ref="J7" pin="7" pintype="passive"/>
+      <node ref="J7" pin="8" pintype="passive"/>
+      <node ref="J8" pin="0" pintype="passive"/>
+      <node ref="J8" pin="10" pintype="passive"/>
+      <node ref="J8" pin="5" pintype="passive"/>
+      <node ref="J8" pin="6" pintype="passive"/>
+      <node ref="J8" pin="7" pintype="passive"/>
+      <node ref="J8" pin="8" pintype="passive"/>
+      <node ref="JP9" pin="2" pinfunction="B" pintype="passive"/>
+      <node ref="R40" pin="2" pintype="passive"/>
+      <node ref="R41" pin="2" pintype="passive"/>
+      <node ref="R42" pin="2" pintype="passive"/>
+      <node ref="R43" pin="2" pintype="passive"/>
+      <node ref="R44" pin="2" pintype="passive"/>
+      <node ref="R46" pin="2" pintype="passive"/>
+      <node ref="R51" pin="2" pintype="passive"/>
+      <node ref="R52" pin="2" pintype="passive"/>
+      <node ref="R57" pin="2" pintype="passive"/>
+      <node ref="R58" pin="2" pintype="passive"/>
+      <node ref="U10" pin="10" pintype="input"/>
+      <node ref="U10" pin="12" pintype="input"/>
+      <node ref="U10" pin="13" pintype="input"/>
+      <node ref="U10" pin="7" pinfunction="GND" pintype="power_in"/>
+      <node ref="U10" pin="9" pintype="input"/>
+      <node ref="U11" pin="1" pinfunction="A0" pintype="input"/>
+      <node ref="U11" pin="2" pinfunction="A1" pintype="input"/>
+      <node ref="U11" pin="3" pinfunction="A2" pintype="input"/>
+      <node ref="U11" pin="4" pinfunction="GND" pintype="power_in"/>
+      <node ref="U11" pin="7" pinfunction="WP" pintype="input"/>
+      <node ref="U6" pin="1" pinfunction="GND" pintype="power_in"/>
+      <node ref="U7" pin="17" pinfunction="VSS" pintype="power_in"/>
+      <node ref="U7" pin="19" pinfunction="VREFL" pintype="power_in"/>
+      <node ref="U7" pin="30" pinfunction="VSS" pintype="power_in"/>
+      <node ref="U7" pin="38" pinfunction="VSS" pintype="power_in"/>
+      <node ref="U7" pin="39" pinfunction="VSS" pintype="power_in"/>
+      <node ref="U7" pin="49" pinfunction="EP" pintype="power_in"/>
+      <node ref="U8" pin="12" pintype="passive"/>
+      <node ref="U8" pin="13" pintype="passive"/>
+      <node ref="U8" pin="14" pintype="passive"/>
+      <node ref="U8" pin="15" pinfunction="~{OE}" pintype="input"/>
+      <node ref="U8" pin="8" pinfunction="GND" pintype="power_in"/>
+      <node ref="U9" pin="10" pinfunction="I1c" pintype="input"/>
+      <node ref="U9" pin="11" pinfunction="I0c" pintype="input"/>
+      <node ref="U9" pin="13" pinfunction="I1d" pintype="input"/>
+      <node ref="U9" pin="14" pinfunction="I0d" pintype="input"/>
+      <node ref="U9" pin="15" pinfunction="E" pintype="input"/>
+      <node ref="U9" pin="8" pinfunction="GND" pintype="power_in"/>
+    </net>
+    <net code="56" name="unconnected-(J6-CEC-Pad13)">
+      <node ref="J6" pin="13" pinfunction="CEC" pintype="bidirectional+no_connect"/>
+    </net>
+    <net code="57" name="unconnected-(J6-UTILITY{slash}HEAC+-Pad14)">
+      <node ref="J6" pin="14" pinfunction="UTILITY/HEAC+" pintype="passive+no_connect"/>
+    </net>
+    <net code="58" name="unconnected-(U7-ALOUT-Pad21)">
+      <node ref="U7" pin="21" pinfunction="ALOUT" pintype="output+no_connect"/>
+    </net>
+    <net code="59" name="unconnected-(U7-AROUT-Pad18)">
+      <node ref="U7" pin="18" pinfunction="AROUT" pintype="output+no_connect"/>
+    </net>
+    <net code="60" name="unconnected-(U7-NC-Pad26)">
+      <node ref="U7" pin="26" pinfunction="NC" pintype="passive+no_connect"/>
+    </net>
+    <net code="61" name="unconnected-(U7-NC-Pad27)">
+      <node ref="U7" pin="27" pinfunction="NC" pintype="passive+no_connect"/>
+    </net>
+    <net code="62" name="unconnected-(U7-NC-Pad28)">
+      <node ref="U7" pin="28" pinfunction="NC" pintype="passive+no_connect"/>
+    </net>
+    <net code="63" name="unconnected-(U7-SPDIFOUT-Pad22)">
+      <node ref="U7" pin="22" pinfunction="SPDIFOUT" pintype="output+no_connect"/>
+    </net>
+    <net code="64" name="unconnected-(U9-Zc-Pad9)">
+      <node ref="U9" pin="9" pinfunction="Zc" pintype="output+no_connect"/>
+    </net>
+    <net code="65" name="unconnected-(U9-Zd-Pad12)">
+      <node ref="U9" pin="12" pinfunction="Zd" pintype="output+no_connect"/>
+    </net>
+    <net code="66" name="unconnected-(U10-Pad8)">
+      <node ref="U10" pin="8" pintype="output+no_connect"/>
+    </net>
+    <net code="67" name="unconnected-(U10-Pad11)">
+      <node ref="U10" pin="11" pintype="output+no_connect"/>
+    </net>
+  </nets>
+</export>

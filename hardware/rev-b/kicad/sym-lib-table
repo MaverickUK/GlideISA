@@ -1,0 +1,4 @@
+(sym_lib_table
+  (lib (name "RP")(type "KiCad")(uri "${KIPRJMOD}/RP.kicad_sym")(options "")(descr "RP2354B"))
+  (lib (name "GlideVGA")(type "KiCad")(uri "${KIPRJMOD}/GlideVGA.kicad_sym")(options "")(descr "MS9292"))
+)
