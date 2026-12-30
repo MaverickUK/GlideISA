@@ -7,13 +7,13 @@ Last updated 30 December 2026.
 | Board | Rev A | Electrical rules ([run after ordering, no faults](../hardware/checks/README.md)), design rules, every pad against the schematic, ISA and Pi pinouts against separate tables | Never built |
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | [Pi cover](../hardware/pi-cover/README.md) | 1 | Fit against models of the Pi and the rev B card | Never printed or fitted. How warm the Pi gets under it |
-| Firmware | 0.3 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
+| Firmware | 0.3.1 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it | A real Pico 2. `bb48r_link` has run on a real [BB48R](#the-link-on-real-wires); the self-test on no real chip |
-| Pi renderer | 0.13 | 91,086 pixel checks on a software GPU, the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the same checks, and Quake recordings | HDMI and the real card on any Pi |
-| DOS driver | 0.16 | 258,818 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
-| Windows driver | 0.16 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
+| Pi renderer | 0.14 | 91,086 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings | HDMI and the real card on any Pi |
+| DOS driver | 0.17 | 258,824 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Windows driver | 0.17 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
-| Settings programs | 0.1 | 110,012 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98 | Any real PC, real graphics card or real Windows |
+| Settings programs | 0.1 | 130,019 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98. The start-up animation's choice was saved right by both; the rest of `run_win.sh` was not repeated for it | Any real PC, real graphics card or real Windows |
 | Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 72,028 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome. All of it [on a Pi Zero W](#first-run-on-a-real-pi-a-zero-w), the page over Wi-Fi; the effects on a Zero 2 W too | Wi-Fi while reading a real card. No game but Quake |
 
 ## Open questions, most important first
@@ -289,7 +289,8 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 - Raspberry Pi OS's Mesa brings LLVM, 117 MB that this GPU does not need, and loading part of it took over 2 s. Ours is 14 to 16 MB and as fast in Quake.
 - 90 seconds of it with the BB48R sending: 17 of 17 pictures right at 6.8 MB/s. **The first long trial restarted after 60 s**: the firmware's watchdog was on and nothing fed it. Now `glide-init` does. That it restarts a frozen quick start has not been tried.
 - **Ten real power cuts**, by pulling the Pi's plug, six while it ran and four while it started: it came back afterwards, and drew 9 of 9 pictures right after the last one. The SD card was unharmed: neither file system needed a repair, and of 61,183 system files only `config.txt` differed, which was edited to bring the normal system back.
-  Not shown: pictures after each single cut. The BB48R did not notice that the Pi had lost power, because READY still read as high, so it began no new test until it was restarted. Perhaps the pull-down fault of early RP2350 chips (E9); not confirmed. On the card, the Pi and that chip lose power together.
+  Not shown: pictures after each single cut. The BB48R did not notice that the Pi had lost power, because READY still read as high, so it began no new test until it was restarted. **Found and fixed in firmware 0.3.1:** early RP2350 chips read an undriven pin as high, whatever their pull-down does (erratum E9).
+  Shown on the BB48R by freezing `glide_pi` and letting go of its pins: READY stayed high for 6 s with the old program, and fell at once with the new one, which then began a new test by itself. The Pico 2 programs have not been run since.
 - Before that it ran for 40 minutes as the start for good: 451 of 451 pictures right, 6.8 MB/s.
 - If the Pi restarts in the middle of a game, the game must be started again: the PC driver looks for the Pi only when a game opens the card.
 - Our kernel is Raspberry Pi's 6.18.65 with only this Pi's drivers, all built in: 5.1 MB, not 8.2. Most of the gain is the tracing left out, which took 1.36 s. It has no network and no USB, and the normal system keeps its own kernel.
@@ -298,7 +299,25 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 - There is no network, so the way in is the SD card in any PC: delete the last lines of `config.txt` for the normal system.
 - Not tried: the 64-bit system, HDMI with a monitor, the real card.
 
-**Found on the way:** `test_render` can fail 8 of its 91,086 checks, with either Mesa. After motion blur, depth of field or the T-buffer, the first picture of the next session has about 2,000 pixels that are nearly all one shade out. Not visible, not yet fixed.
+**Found on the way:** `test_render` can fail 8 of its 91,086 checks on the Pi, with either Mesa: the first picture of a session has pixels that are nearly all one shade out. Not visible. **It comes from below our code**: Mesa, Linux or the GPU.
+- `test_render` showed it now and then, on about 2,000 pixels. With the demo scene, the T-buffer and bloom, some 20 values one shade out come in every run.
+- The same program, sending the GPU the same recorded commands, gave one version of a picture in one run and the other in the next. It has never been seen on a software GPU.
+- So there is nothing to repair here. If `test_render` fails just those 8 checks on a Pi, run it again.
+
+## The start-up animation
+30 December 2026. [What it does and how to turn it off](../settings/README.md#the-start-up-animation). The logo is the board's own, as a solid with bevels: bump mapped, reflecting a made-up room, mirrored in a circuit board, with bloom and four samples a pixel.
+
+![The logo over a circuit board, with a glint crossing it](startup-animation.jpg)
+
+| On the Pi Zero 2 W | |
+|---|---|
+| Speed, drawn off-screen | 50 frames a second |
+| Asked for by the BB48R over the real wires | The first picture came 3.3 s later: 3 for the animation, 0.3 to get ready. Then 6.7 MB/s, and 4 of 4 pictures right |
+
+- The game's pictures are the same with it as without, in six picture settings: 102 checks, on a software GPU and on the Pi's, with frames of the animation drawn between the pieces of the game's own data.
+- The driver gives up on a card that does nothing for about 4 seconds or more, so the animation must not get longer.
+- **The Windows driver 0.17 has only been compiled.** Its tests need Wine on a real x86 processor: on the Mac's emulated one the driver's port instructions stop it, 0.16 as well. The file it shares with the DOS driver, which sends the command, is tested there.
+- Not tried: a monitor, a real card, a real game with the animation on.
 
 ## Ideas for next
 - **Overclocking the Pi (processor, GPU, memory) from the DOS and Windows settings programs.** The rule: a bad setting must never leave a card that does not start.
@@ -312,11 +331,6 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
   - On hold until [starting is quicker](#starting-quickly-and-losing-power-safely): each power-on would need two starts.
   - To find out: what it gains in Quake and in link speed, and the heat and current in a closed PC (all 5 V comes through one ISA contact). Keep away from settings that mark the Pi for good (`force_turbo` with extra voltage).
   - It needs a new command in the stream, so driver, `glide_pi` and settings programs change together.
-- **A start-up animation, as 3dfx's cards had: the Glide ISA logo spinning when a game switches the card on.** Drawn live by the Pi in 3D, with the effects on: bump mapping, reflections, bloom, 4 samples.
-  - The driver sends one small command, and the Pi has the logo and does the rest. So it costs the bus nothing, and looks the same on a slow PC.
-  - A choice in the DOS and Windows settings programs: on, off, and perhaps only the first time after the PC starts. Short, about 3 seconds, and the game's first picture ends it.
-  - Take care with games that open the card more than once, change resolution or check the time while it plays. A driver without the command, or an older `glide_pi`, must simply show nothing.
-  - Our own logo and design, not a copy of 3dfx's. The new command changes the stream, so driver, `glide_pi` and settings programs change together.
 - Detail textures (3dfx's test 21, and some games' close-up walls).
 - Glide 3 (`glide3x.dll`) for Windows, for later games such as Diablo II.
 - Custom Quake: the Pi holds the maps and textures, the PC sends only positions. A few KB a frame.

@@ -13,6 +13,7 @@
 #include "../tools/demo.h"
 #include "../src/glide_stream.h"
 #include "gpio.h"
+#include "intro.h"
 #include "lab.h"
 #include "link.h"
 #include "output.h"
@@ -21,13 +22,21 @@
 
 static volatile bool stop;
 static bool screen, card; static int web_port; static double pace;
-static FILE *record;
+static FILE *record; static int out_w, out_h;
 static void on_signal(int s) { (void)s; stop = true; }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 
 static const char *every;
 static bool save_ppm(const char *path);
+static double steady = 1; static double steady_time(void) { return steady; }      // for saving the animation: 60 frames are a second, however long they take
+static void save_output(void) {                        // the start-up animation is not the game's picture, so read what goes to the display
+    static uint8_t px[1024 * 1024 * 4]; static unsigned n; char name[300]; if (out_w * out_h > 1024 * 1024) return;
+    glReadPixels(0, 0, out_w, out_h, GL_RGBA, GL_UNSIGNED_BYTE, px); snprintf(name, sizeof name, "%sintro%04u.ppm", every, ++n); FILE *f = fopen(name, "wb"); if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", out_w, out_h); for (int y = out_h; y--;) for (int x = 0; x < out_w; x++) fwrite(px + (y * out_w + x) * 4, 1, 3, f);
+    fclose(f);
+}
 static void present(int vsyncs, bool counted) {
+    if (every && !counted && intro_on()) { save_output(); steady += 1 / 60.0; }
     if (every && counted) { char n[300]; snprintf(n, sizeof n, "%s%04u.ppm", every, rstats.swaps); save_ppm(n); }
     if (screen) kms_present(vsyncs);
     if (counted && card) link_sync();
@@ -165,6 +174,7 @@ static void usage(void) {
          "         --loop            with --play: start again at the end\n"
          "         --follow          with --play: wait for more at the end of the file\n"
          "         --answers FILE    with --play: write what goes back to the PC to a file\n"
+         "         --intro           the start-up animation\n"
          "         --bench           measure the GPU, nothing shown\n"
          "         --looks           measure what each picture setting costs, nothing shown\n"
          "         --link-speed      measure how fast the pins can be read, no card needed\n"
@@ -185,7 +195,7 @@ static void usage(void) {
 }
 
 int main(int argc, char **argv) {
-    enum { CARD, DEMO, PLAY, BENCH, LOOKS } mode = CARD;
+    enum { CARD, DEMO, PLAY, BENCH, LOOKS, INTRO } mode = CARD;
     const char *file = NULL, *shot = NULL; int want_w = 0, want_h = 0, w = 640, h = 480; unsigned frames = 0, fbo = 0;
     bool offscreen = false, stats = false, follow = false, loop = false, link_pins = false;
     for (int i = 1; i < argc; i++) {
@@ -194,6 +204,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--demo")) mode = DEMO;
         else if (!strcmp(a, "--bench")) mode = BENCH;
         else if (!strcmp(a, "--looks")) mode = LOOKS;
+        else if (!strcmp(a, "--intro")) mode = INTRO;
         else if (v && !strcmp(a, "--lab")) { if (!set_lab(v)) { fprintf(stderr, "not understood: %s\n", v); return 2; } i++; }
         else if (v && !strcmp(a, "--set")) { if (!set_look(v)) { fprintf(stderr, "not understood: %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--link-speed")) {
@@ -226,11 +237,18 @@ int main(int argc, char **argv) {
     if (!screen && want_w) { w = want_w; h = want_h; }
     if (!render_init(w, h, fbo, present)) { fprintf(stderr, "the renderer did not start\n"); kms_close(); return 1; }
 
+    out_w = w; out_h = h;
     if (web_port && !web_start(web_port)) return 1;
     int rc = 0; pthread_t th;
     if (mode == BENCH) bench();
     else if (mode == LOOKS) bench_looks();
-    else if (mode == DEMO) {
+    else if (mode == INTRO) {
+        if (every) intro_time = steady_time;
+        double t0 = now(), from = intro_time();
+        for (intro_command(1); !stop && intro_on() && intro_time() - from < 2.6 && (!frames || intro_shown() < frames);) intro_tick();
+        if (!stop) intro_command(0);
+        glFinish(); printf("%u frames in %.2f s\n", intro_shown(), now() - t0);
+    } else if (mode == DEMO) {
         gs_t g = { 0 }; demo_setup(&g);
         for (int f = 0; !stop && (!frames || rstats.swaps < frames); f++) {
             demo_frame(&g, f);
@@ -262,12 +280,12 @@ int main(int argc, char **argv) {
         }
     } else if (!gpio_open()) rc = 1;
     else {
-        card = true; render_answer = link_answer;
+        card = true; render_answer = link_answer; render_intro = intro_command;
         if (!link_pins && smi_open()) link_smi = 0;
         fprintf(stderr, "card link: %s\n", link_smi < 0 ? "reading the pins one at a time" : "SMI");
         if (pthread_create(&th, NULL, link_thread, NULL)) { perror("thread"); gpio_close(); kms_close(); return 1; }
         for (unsigned quiet = 0; !stop && (!frames || rstats.swaps < frames);) {
-            uint32_t n; bool reset; const uint32_t *d = link_peek(&n, &reset);
+            uint32_t n; bool reset; intro_tick(); const uint32_t *d = link_peek(&n, &reset);
             if (!d) { if (++quiet == 50) render_pause(); usleep(quiet > 10000 ? 1000 : 100); if (stats) report(); continue; }
             quiet = 0;
             if (reset) render_reset();

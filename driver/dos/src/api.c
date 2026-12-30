@@ -53,6 +53,7 @@ FxBool GAPI grSstWinOpen(u32 hwnd, u32 res, u32 refresh, int color_format, int o
     p = cmd_begin(GS_HELLO, 0, 3);
     p[0] = GS_MAGIC; p[1] = GS_VERSION; p[2] = (u32)drv.w | (u32)drv.h << 16;
     if (settings.look) *cmd_begin(GS_LOOK, 0, 1) = settings.look;
+    if (settings.intro) *cmd_begin(GS_INTRO, 0, 1) = settings.intro;
 
     { u32 *q = (u32 *)&drv.s; for (i = 0; i < (int)(sizeof drv.s / 4); i++) q[i] = 0; }
     drv.s.color_format = color_format;

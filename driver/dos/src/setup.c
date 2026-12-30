@@ -3,7 +3,7 @@
 #include "regs.h"
 #include "ports.h"
 
-settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1, 0 };
+settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1, 0, 1 };
 static int base;
 
 u32  hw_in(int reg) { return inw_(base + reg); }
@@ -67,6 +67,7 @@ static void read_settings(void) {
     if ((p = value(t, "READBACK")) != 0) settings.readback = (int)number(p, 10);
     if (settings.rush) settings.tmus = 1;
     settings.look = read_look(t);
+    settings.intro = choice(t, "INTRO", "OFF ON FIRST", 1); if (settings.intro > 2) settings.intro = 1;
     if ((p = value(t, "GAMMA")) != 0) {
         settings.gamma = (float)number(p, 10);
         while (*p >= '0' && *p <= '9') p++;

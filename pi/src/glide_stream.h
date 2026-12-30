@@ -82,6 +82,10 @@
 #define GS_LOOK_GET_(d, shift, bits) ((unsigned)((d) >> (shift)) & ((1u << (bits)) - 1u))
 #define GS_LOOK_PUT(v, field) GS_LOOK_PUT_(v, field)
 #define GS_LOOK_GET(d, field) GS_LOOK_GET_(d, field)
+/* INTRO: play the start-up animation, from the player's settings. One dword: 1 = whenever a game opens the card,
+ * 2 = only the first time since the Pi started. Sent straight after HELLO and LOOK. The Pi has all it needs for it.
+ * It is over by the game's first picture, which waits for it, about 3 seconds (renderer 0.14 and later; earlier ones skip it). */
+#define GS_INTRO    0x14
 /* GAMMA: float. */
 #define GS_GAMMA    0x0B
 /* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the

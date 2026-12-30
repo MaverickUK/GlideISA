@@ -150,7 +150,7 @@ The board, the JLCPCB order files and the printed bracket are in [`hardware`](ha
 
 ## Where to start
 - **Waiting for the card?** [docs/before-the-card.md](docs/before-the-card.md): checks and the settings programs for the old PC, and a first run for the Pi
-- **Changing the picture?** [settings](settings/README.md): antialiasing, a real Voodoo's 16-bit look and more, from DOS or Windows
+- **Changing the picture?** [settings](settings/README.md): antialiasing, a real Voodoo's 16-bit look and more, from DOS or Windows. Also the [start-up animation](settings/README.md#the-start-up-animation)
 - **Built a card?** [docs/bring-up.md](docs/bring-up.md), in order.
 - **What has been run on it?** [docs/compatibility.md](docs/compatibility.md): DOS and Windows, compared with a software Voodoo
 - **Which games?** [docs/games.md](docs/games.md)

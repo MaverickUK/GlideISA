@@ -10,7 +10,8 @@ static const choice_t onoff[] = { { "Off", "0" }, { "On", "1" } }, offon[] = { {
     gamma_[] = { { "Game's choice", "0" }, { "1.0", "1.0" }, { "1.1", "1.1" }, { "1.2", "1.2" }, { "1.3", "1.3" }, { "1.4", "1.4" }, { "1.5", "1.5" }, { "1.6", "1.6" }, { "1.7", "1.7" }, { "1.8", "1.8" }, { "1.9", "1.9" }, { "2.0", "2.0" } },
     stats[] = { { "Nothing", "0" }, { "Frame rate", "1" }, { "Everything", "2" } }, port[] = { { "Find it", "0" }, { "300", "300" }, { "320", "320" }, { "340", "340" }, { "240", "240" } },
     board[] = { { "Voodoo Graphics", "SST1" }, { "Voodoo Rush", "RUSH" } }, tmus[] = { { "2, as Voodoo 2", "2" }, { "1, as Voodoo 1", "1" } },
-    wait_[] = { { "20 seconds", "20" }, { "10 seconds", "10" }, { "30 seconds", "30" }, { "60 seconds", "60" } };
+    wait_[] = { { "20 seconds", "20" }, { "10 seconds", "10" }, { "30 seconds", "30" }, { "60 seconds", "60" } },
+    intro[] = { { "For every game", "ON" }, { "For the first game only", "FIRST" }, { "Off", "OFF" } };
 #define C(x) (int)(sizeof x / sizeof *x), x
 /* The first choice is the default, and is not written to the file. */
 const option_t options[KEYS] = {
@@ -24,7 +25,8 @@ const option_t options[KEYS] = {
     { "Texture units", "TMUS", C(tmus), "Choose 1 only for a game that misbehaves with two. A Voodoo Rush always has one." },
     { "Wait for the Pi", "WAIT", C(wait_), "How long a game waits for the Pi to start up." },
     { "Read picture back", "READBACK", C(offon), "Turn off for a game that keeps reading the screen and becomes slow. Those reads are then black." },
-    { "Speed log", "LOG", C(onoff), "Writes speed figures to GLIDEISA.LOG when the game closes. Errors are always written." } };
+    { "Speed log", "LOG", C(onoff), "Writes speed figures to GLIDEISA.LOG when the game closes. Errors are always written." },
+    { "Start-up animation", "INTRO", C(intro), "The Glide ISA logo, drawn by the Pi when a game starts. The game's first picture waits for it, about 3 seconds. \"First game\" means once each time the PC is switched on." } };
 
 const char *const preset_names[PRESETS + 1] = { "Standard", "Authentic", "Enhanced", "Maximum", "Custom" };
 const char *const card_names[CARDS + 1] = { "This card", "Voodoo Graphics, 1996", "Matrox Mystique, 1996", "Voodoo 3, 1999", "RIVA TNT2 in 32-bit, 1999", "Voodoo 5 5500, 2000", "GeForce3, 2001", "Custom" };
@@ -90,6 +92,7 @@ static int choice_of(int k, const char *v) {            /* -1 = none of them */
     if (k == K_AA || k == K_FILTER || k == K_STYLE) if (*v >= '0' && *v < '0' + o->n && !(v[1] >= '0' && v[1] <= '9')) return *v - '0';
     if (k == K_OUT) { if (word_is(v, "OFF")) return 0; if (word_is(v, "VOODOO1")) return 1; if (word_is(v, "VOODOO3")) return 2; }
     if (k == K_STATS) { if (word_is(v, "OFF")) return 0; if (word_is(v, "FPS")) return 1; if (word_is(v, "ALL")) return 2; }
+    if (k == K_INTRO) { if (word_is(v, "1")) return 0; if (word_is(v, "2")) return 1; if (word_is(v, "0")) return 2; }
     if (k == K_BOARD) return up(*v) == 'R';
     return -1;
 }

@@ -1,4 +1,4 @@
-# glide_pi 0.13: the Pi renderer for the Glide card
+# glide_pi 0.14: the Pi renderer for the Glide card
 
 Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU (OpenGL ES 2, no desktop needed).
 **Tested on a PC with a software GPU and a model of the card, and [on a bare Pi Zero 2 W](../docs/status.md#first-run-on-the-cards-own-pi-a-zero-2-w). Not yet on HDMI or with a real card.**
@@ -15,6 +15,7 @@ Use Raspberry Pi OS Lite, 64-bit. Power the Pi from its own USB supply, **never 
     ./glide_pi --looks                # the cost of each picture setting
     sudo ./glide_pi --link-speed      # how fast the card's pins can be read
     ./glide_pi --demo --stats         # test scene on HDMI, Ctrl-C to stop
+    ./glide_pi --intro                # the start-up animation
 
 Run these at the Pi or over SSH. `--demo` needs the display to itself, so stop any desktop first (`sudo systemctl stop lightdm`).
 If it says permission denied, add yourself to the groups with `sudo usermod -aG video,render,gpio $USER` and log in again.
@@ -44,6 +45,7 @@ If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was 
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.14: the [start-up animation](../settings/README.md#the-start-up-animation) (`GS_INTRO`, `src/intro.c`). The logo comes from the board's artwork: `python3 tools/logo3d.py > src/logo3d.h` after a change to it.
 Since 0.13: reads the card with the Pi's SMI hardware, [6.8 MB/s on wires](../docs/status.md#smi-the-pis-hardware-reads-the-pins) against about 4.
 New in 0.13: what a first run on a real Pi showed. The experiments work on its GPU, several picture settings are faster, `ENLARGE` works in the background, and cut-outs are right with `AA=MSAA`. Quake is about half as fast again on a Zero W, and `glide_pi` rests while no game runs. With nothing set the picture is the same as before.
 New in 0.12: [picture settings](../settings/README.md#the-picture-settings) (`GS_LOOK`). With none set the picture is the same as before.

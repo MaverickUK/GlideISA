@@ -246,7 +246,7 @@ static void t_stream(void) {
     for (int n = 0; n < 6; n++) { srand((unsigned)n); render_reset(); for (size_t i = 0; i < s.n; ) { size_t k = 1 + (size_t)(rand() % (n ? 400 : 2)); if (k > s.n - i) k = s.n - i; uint32_t *c = malloc(k * 4); memcpy(c, s.d + i, k * 4); render_feed(c, k); free(c); i += k; } render_read_front(px, &pw, &ph); ok(crc() == a, "the picture differs"); }
     what = "reset part-way through a command"; render_feed(s.d, s.n / 2 + 3); render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); ok(crc() == a, "the picture differs");
     what = "damaged streams"; uint32_t bad = rstats.bad; for (int n = 0; n < 300; n++) { srand((unsigned)n + 100); gs_t c = { 0 }; gs_hello(&c, 640, 480); size_t len = 20000, at = (size_t)rand() % (s.n - len); uint32_t *d = gs_room(&c, len); memcpy(d, s.d + at, len * 4); for (int k = 0; k < 40; k++) d[(size_t)rand() % len] ^= 1u << (rand() % 32);
-        for (int k = 0; k < 60; k++) { size_t q = (size_t)rand() % (len - 40); d[q] = (uint32_t)GS_HDR(rand() % 19, rand() & 255, rand() % 40); } render_reset(); render_feed(c.d, c.n); free(c.d); } ok(rstats.bad > bad, "some commands should be refused"); while (glGetError()) { }
+        for (int k = 0; k < 60; k++) { size_t q = (size_t)rand() % (len - 40); d[q] = (uint32_t)GS_HDR(rand() % 20 == 19 ? GS_INTRO : rand() % 19, rand() & 255, rand() % 40); } render_reset(); render_feed(c.d, c.n); free(c.d); } ok(rstats.bad > bad, "some commands should be refused"); while (glGetError()) { }
     render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); what = "after damaged streams"; ok(crc() == a, "the picture differs"); free(s.d);
 }
 

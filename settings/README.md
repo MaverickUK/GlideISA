@@ -46,6 +46,13 @@ The other settings are in the [DOS driver's list](../driver/dos/README.md).
 
 **What they cost has been measured on a Pi Zero 2 W**, the card's own: [the figures](../docs/status.md#first-run-on-the-cards-own-pi-a-zero-2-w). All but the T-buffer fit in 60 frames a second when tried one at a time on a simple scene, and `AA=MSAA` gets its four samples. `./glide_pi --looks` measures it again.
 
+## The start-up animation
+When a game switches the card on, the Glide ISA logo spins in over a circuit board, as 3dfx's cards had theirs. `INTRO=OFF` turns it off, and `INTRO=FIRST` shows it only for the first game since the PC was switched on.
+- The PC sends 8 bytes, and the Pi draws the rest. The game goes on loading meanwhile.
+- The game's first picture waits until it is over: about 3 seconds, counted from when the card was opened. A game that takes longer to load finds it still there, and it then fades out in 0.3 seconds.
+- A game that opens the card again within 15 seconds, for another resolution say, does not get it twice.
+- It needs driver 0.17 and `glide_pi` 0.14. With an older one there is no animation and no wait.
+
 ## How it works
 | File | Job |
 |---|---|

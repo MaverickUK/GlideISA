@@ -2,7 +2,7 @@
 #ifndef MODEL_H
 #define MODEL_H
 enum { K_AUTH, K_AA, K_SCALE, K_FILTER, K_SHARP, K_COLOR, K_DITHER, K_OUT, K_BLUR, K_DOF, K_BLOOM, K_VIB, K_STYLE, K_GAMMA, K_STATS,
-       K_PORT, K_BOARD, K_TMUS, K_WAIT, K_READBACK, K_LOG, KEYS };
+       K_PORT, K_BOARD, K_TMUS, K_WAIT, K_READBACK, K_LOG, K_INTRO, KEYS };
 #define K_LOOK_END K_GAMMA                       /* the ones before it make up a preset */
 typedef struct { short v[KEYS]; } set_t;         /* each is the number of a choice, from 0 */
 typedef struct { const char *shown, *saved; } choice_t;

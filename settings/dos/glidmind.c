@@ -22,10 +22,10 @@ static set_t nogame; static char ini[90], message[80];
 #define CUR (game < 0 ? &nogame : &games[game]->now)
 
 enum { X_PRESET = 100, X_CARD, X_END = -1 };
-static const struct { const char *name; int rows[8]; int story[8]; } pages[7] = {
+static const struct { const char *name; int rows[9]; int story[8]; } pages[7] = {
     { "Game", { X_END }, { X_END } }, { "3D quality", { X_PRESET, K_AA, K_SCALE, K_FILTER, K_SHARP, X_END }, { T_PRESET, T_AA, T_SCALE, T_FILTER, T_SHARP, X_END } },
     { "Colour", { K_AUTH, K_COLOR, K_DITHER, K_OUT, X_END }, { T_AUTH, T_COLOR, T_DITHER, T_OUT, T_NVIDIA, X_END } }, { "Voodoo 5 effects", { K_BLUR, K_DOF, X_END }, { T_BLUR, T_DOF, T_TBUF, T_V5, X_END } },
-    { "Other cards", { X_CARD, K_VIB, K_BLOOM, K_STYLE, X_END }, { T_LOOK, T_VIB, T_BLOOM, T_STYLE, X_END } }, { "Screen and card", { K_GAMMA, K_STATS, K_PORT, K_BOARD, K_TMUS, K_WAIT, K_READBACK, X_END }, { T_GAMMA, T_STATS, X_END } }, { "About", { X_END }, { X_END } } };
+    { "Other cards", { X_CARD, K_VIB, K_BLOOM, K_STYLE, X_END }, { T_LOOK, T_VIB, T_BLOOM, T_STYLE, X_END } }, { "Screen and card", { K_GAMMA, K_STATS, K_PORT, K_BOARD, K_TMUS, K_INTRO, K_WAIT, K_READBACK, X_END }, { T_GAMMA, T_STATS, X_END } }, { "About", { X_END }, { X_END } } };
 static int have_mouse, page, sel, zoom, story = -1, full, plain, top;                /* top: the first game shown in the list */
 #define LIST 12
 
@@ -97,12 +97,13 @@ static const char *row_value(int k, int *lock) {
     set_seen(s, &e); return options[k].c[e.v[k]].shown;
 }
 static int nrows(void) { int n = 0; while (pages[page].rows[n] != X_END) n++; return n; }
+#define ROW (page == 5 ? 22 : 26)                    /* eight rows there, with their help below */
 static void draw_row(int i) {
-    int k = pages[page].rows[i], y = 56 + i * 26, lock, on = i == sel, bg = on ? C_GOLD : C_BG, fg; const char *v = row_value(k, &lock);
+    int k = pages[page].rows[i], h = ROW, y = 56 + i * h, up = h / 2 - 5, lock, on = i == sel, bg = on ? C_GOLD : C_BG, fg; const char *v = row_value(k, &lock);
     fg = on ? C_BG : lock ? C_DIM : C_CREAM;
-    fill(184, y, 432, 8, bg); text(&font_plain, 184, y + 8, 10, LEFT, "", fg, bg); text(&font_plain, 194, y + 8, 200, LEFT, row_name(k), fg, bg);
-    text(&font_plain, 394, y + 8, 12, LEFT, on && !lock ? "<" : "", fg, bg); text(&font_bold, 406, y + 8, 186, CENTRE, v, fg, bg); text(&font_plain, 592, y + 8, 24, LEFT, on && !lock ? ">" : "", fg, bg);
-    fill(184, y + 8 + font_plain.height, 432, 17 - font_plain.height, bg); fill(184, y + 25, 432, 1, C_LINE);
+    fill(184, y, 432, up, bg); y += up; text(&font_plain, 184, y, 10, LEFT, "", fg, bg); text(&font_plain, 194, y, 200, LEFT, row_name(k), fg, bg);
+    text(&font_plain, 394, y, 12, LEFT, on && !lock ? "<" : "", fg, bg); text(&font_bold, 406, y, 186, CENTRE, v, fg, bg); text(&font_plain, 592, y, 24, LEFT, on && !lock ? ">" : "", fg, bg);
+    fill(184, y + font_plain.height, 432, h - 1 - up - font_plain.height, bg); fill(184, y - up + h - 1, 432, 1, C_LINE);
 }
 static void rows(void) { int i, n = nrows(); for (i = 0; i < n; i++) draw_row(i); }
 static int topic(void) { return pages[page].story[0] == X_END ? -1 : page == 5 ? (sel < 2 ? pages[page].story[sel] : -1) : pages[page].story[sel]; }
@@ -155,7 +156,7 @@ static void about(void) {
     y = wrapped(&font_plain, 184, 56, 432, 15, "Glide ISA is a 3D card for PCs with only ISA slots. It speaks Glide, the language of the 3dfx Voodoo, and a Raspberry Pi draws the picture. This program sets how. It does not need the card.", C_CREAM, C_BG) + 10;
     for (i = 0; i < 4; i++, y += 16) {
         text(&font_plain, 184, y, 120, LEFT, c[i], C_SOFT, C_BG);
-        if (i == 0) strcpy(s, "GlideMinder " VERSION); if (i == 1) strcpy(s, "0.16 and later, with glide_pi 0.12"); if (i == 2) sprintf(s, "640 x 480, %ld colours%s", video_bits == 4 ? 16L : video_bits == 8 ? 256L : video_bits < 24 ? (video_bits == 15 ? 32768L : 65536L) : 16777216L, video_bits < 24 ? ". The preview shows more on a better card" : ""); if (i == 3) strcpy(s, have_mouse ? "Yes" : "None found");
+        if (i == 0) strcpy(s, "GlideMinder " VERSION); if (i == 1) strcpy(s, "0.17 and later, with glide_pi 0.14"); if (i == 2) sprintf(s, "640 x 480, %ld colours%s", video_bits == 4 ? 16L : video_bits == 8 ? 256L : video_bits < 24 ? (video_bits == 15 ? 32768L : 65536L) : 16777216L, video_bits < 24 ? ". The preview shows more on a better card" : ""); if (i == 3) strcpy(s, have_mouse ? "Yes" : "None found");
         text(&font_plain, 304, y, 312, LEFT, s, C_CREAM, C_BG);
     }
     y += 10; n = cfg_lines(CUR, l, KEYS); text(&font_bold, 184, y, 432, LEFT, game < 0 ? "GLIDEISA.CFG would hold" : join(games[game]->dir, "GLIDEISA.CFG"), C_GOLD, C_BG); y += 16;
@@ -304,7 +305,7 @@ static int click(void) {
     if (in(0, 81, 160, 196)) return press('1' + (mouse_y - 81) / 28);
     if (in(184, 446, 432, 34)) return press(mouse_x < 326 ? 0 : mouse_x < 408 ? F5 : mouse_x < 480 ? F9 : mouse_x < 552 ? F10 : F3);
     if (has_picture() && in(184, 392, 224, 24)) return press(mouse_x < 296 ? 'z' : F1);
-    if (page && in(184, 56, 432, 26 * nrows())) { i = (mouse_y - 56) / 26; if (i != sel) pick(i); else step(mouse_x >= 394 && mouse_x < 440 ? -1 : 1); return 0; }
+    if (page && in(184, 56, 432, ROW * nrows())) { i = (mouse_y - 56) / ROW; if (i != sel) pick(i); else step(mouse_x >= 394 && mouse_x < 440 ? -1 : 1); return 0; }
     if (!page && in(184, 74, 440, 22 * LIST)) { i = top + (mouse_y - 74) / 22; if (i < ngames) { if (i == sel) choose(); else pick(i); } return 0; }
     if (!page && in(184, 392, 200, 18)) return press(F2);
     if (!page && in(184, 410, 200, 18)) return press(F4);

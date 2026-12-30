@@ -1,6 +1,6 @@
-# DOS Glide driver 0.16
+# DOS Glide driver 0.17
 
-`GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.11 or later, or 0.12 for the picture settings; to read the picture back, firmware 0.3.
+`GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.11 or later, 0.12 for the picture settings, or 0.14 for the start-up animation; to read the picture back, firmware 0.3.
 **Not yet run with a real card.** The Grand Theft Auto 3dfx demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
 
 ## Using it
@@ -16,6 +16,7 @@
 | `TMUS=1` | Say there is one texture unit, like a Voodoo 1. Normally two, like a Voodoo 2. For games that misbehave with two |
 | `WAIT=20` | Seconds to wait for the Pi to start |
 | `READBACK=0` | Never read the picture back: reads are black. For a game that does it all the time and becomes slow |
+| `INTRO=OFF` or `FIRST` | No [start-up animation](../../settings/README.md#the-start-up-animation), or only for the first game since the PC was switched on. Normally for every game |
 | `LOG=1` | Write speed figures to `GLIDEISA.LOG` when the game closes. Errors are always written |
 
 ## How it works
@@ -39,6 +40,7 @@ Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) fo
 
 `tests/dosbox/run_demo.sh` runs a real 3dfx program under DOS/4GW, in DOSBox with a [virtual card](../../tools/dosbox/README.md).
 
+New in 0.17: asks the Pi for its start-up animation. An older `glide_pi` shows nothing, and nothing waits.
 New in 0.16: [picture settings](../../settings/README.md#the-picture-settings), sent to the Pi when a game starts. With none chosen, nothing changes.
 New in 0.15: takes 20 to 55% less processor time for each triangle ([figures](../../docs/status.md#what-it-costs-the-processor)). The picture is the same.
 New in 0.14: copies between the two pictures inside the Pi, for `ddraw.dll`.

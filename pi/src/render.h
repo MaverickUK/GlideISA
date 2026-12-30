@@ -20,6 +20,11 @@ uint32_t render_look(void);                                  // the settings in 
 void render_change(uint32_t look, bool forced, bool lab_too);
 typedef void (*answer_fn)(const uint32_t *p, uint32_t dwords); // where the answer to GS_READ goes. NULL: nowhere
 extern answer_fn render_answer;
+// The start-up animation: called with GS_INTRO's value, with 0 just before any picture is shown, and with -1 when a game opens the card.
+typedef void (*intro_fn)(int what);
+extern intro_fn render_intro;
+void render_put(unsigned tex, int w, int h);                   // shows a picture that is not the game's, and puts the renderer's things back
+unsigned render_age(void);                                     // another number if the GL context, and all in it, was made again
 unsigned render_out_fbo(void);                                 // changes if a setting needed another GL context
 void render_pause(void);                                       // the stream has gone quiet: show what was drawn to the front buffer
 bool render_read_front(uint8_t *rgba, int *w, int *h);         // last finished frame, top row first

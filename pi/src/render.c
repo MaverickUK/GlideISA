@@ -721,9 +721,14 @@ static void take_steps(int i) {
 }
 static bool show_middle;                       // the made-up frame, not the real one
 static bool finished;                          // the last frame went through post_frame()
+intro_fn render_intro;
+static void middle_4_3(int *x, int *y, int *w, int *h) {                 // whatever the display
+    if (out_w * 3 > out_h * 4) { *w = out_h * 4 / 3; *h = out_h; } else { *w = out_w; *h = out_w * 3 / 4; }
+    *x = (out_w - *w) / 2; *y = (out_h - *h) / 2;
+}
 static void show(int vsyncs, bool counted) {
-    int w = out_w, h = out_h, f = back ^ 1;    // 4:3 in the middle, whatever the display
-    if (w * 3 > h * 4) w = h * 4 / 3; else h = w * 3 / 4;
+    int x, y, w, h, f = back ^ 1; middle_4_3(&x, &y, &w, &h);
+    if (render_intro) render_intro(0);
     resolve(f);
     // Drawn at twice the size and nothing else to do: straight to the display, which gets every pixel it has room for.
     bool whole = big > 1 && !post_wanted(look & ~GS_LOOK_PUT(1, GS_LOOK_DOUBLE));
@@ -733,7 +738,7 @@ static void show(int vsyncs, bool counted) {
     glViewport(0, 0, out_w, out_h);
     glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1);
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
-    int x = (out_w - w) / 2, y = (out_h - h) / 2, own = whole ? big : 1;
+    int own = whole ? big : 1;
     glViewport(x, y, w, h);
     quad(tex, -1, -1, 1, 1, 1, 0, w != scr_w * own || h != scr_h * own, gamma_, false, 0);
     if (LOOK(GS_LOOK_STATS) && counted) {
@@ -750,6 +755,16 @@ static void show(int vsyncs, bool counted) {
     bind_draw(back ^ to_front);
     set_view(0);
 }
+
+void render_put(unsigned tex, int tw, int th) {
+    int x, y, w, h; middle_4_3(&x, &y, &w, &h);
+    glBindFramebuffer(GL_FRAMEBUFFER, out_fbo); glViewport(0, 0, out_w, out_h); glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1);
+    glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
+    glViewport(x, y, w, h); quad(tex, -1, -1, 1, 1, 0, 1, w != tw || h != th, 1, false, 0);
+    if (present_cb) present_cb(1, false);
+    if (scr_w) { bind_draw(back ^ to_front); set_view(0); }
+}
+unsigned render_age(void) { return gl_age; }
 
 // Depths written directly, such as a cockpit's outline. Rows of equal values become rectangles, drawn one value at a time.
 typedef struct { uint16_t x0, x1, y0, y1; uint32_t v; } run_t;
@@ -1042,7 +1057,7 @@ static void hello(int w, int h) {
     reg[GS_R_CLIPMAX] = (uint32_t)w | (uint32_t)h << 16;
     reg[GS_R_CONSTCOLOR] = 0xffffffff; reg[GS_R_LFB] = 255u << 16; reg[GS_R_MISC] = 1 << 4;
     reg[GS_R_TEXFORMAT] = reg[GS_R_TEXFORMAT1] = 0xa | 3 << 16;
-    gamma_ = 1; nbatch = 0;
+    gamma_ = 1; nbatch = 0; finished = false;
     // Texture memory stays: POD loads its textures, then opens the display again.
     for (int i = 0; i < TEXTURES; i++) if (texs[i].used) tex_free(&texs[i]);
     game_look = render_default_look; if (!forced) look = game_look;
@@ -1104,7 +1119,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
             fprintf(stderr, "HELLO not understood: magic %08x, version %u, %dx%d\n", p[0], p[1], w, h);
             rstats.bad++; session = false; return;
         }
-        hello(w, h);
+        hello(w, h); if (render_intro) render_intro(-1);
         break; }
     case GS_SWAP:
         flush();
@@ -1130,6 +1145,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
         game_look = p[0];
         if (!forced && p[0] != look) { flush(); look = p[0]; set_size(scr_w, scr_h); }
         break;
+    case GS_INTRO: if (!len || !p[0] || p[0] > 2) rstats.bad++; else if (render_intro) render_intro((int)p[0]); break;
     case GS_CLEAR: clear_buf(p[0], p[1]); front_drawn |= to_front; break;
     case GS_STATE:
         if (flags + len > GS_REGS) { rstats.bad++; return; }

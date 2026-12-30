@@ -458,6 +458,12 @@ static void t_look(void) {
     grBufferClear(0x505050, 0, 0); grab(); want(9, 9, 0x525152, 1); settings.look = 0; grSstWinClose();
     what = "and are gone without them"; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grBufferClear(0x505050, 0, 0); grab(); want(9, 9, 0x505050, 0); grSstWinClose();
 }
+static int seen[8], nseen; static void intro(int w) { if (nseen < 8) seen[nseen++] = w; }
+static void t_intro(void) {
+    what = "the start-up animation is asked for"; render_intro = intro; settings.look = GS_LOOK_PUT(1, GS_LOOK_AA); settings.intro = 2; nseen = 0; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grSstIdle(); ok(nseen == 2 && seen[0] == -1 && seen[1] == 2, "once, after the opening");
+    grBufferClear(0x505050, 0, 0); ok(nseen == 2, "a drawing does not end it"); grBufferSwap(1); grSstIdle(); ok(nseen == 3 && seen[2] == 0, "the first picture does"); grSstWinClose();
+    what = "switched off"; settings.look = 0; settings.intro = 0; nseen = 0; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grSstIdle(); ok(nseen == 1 && seen[0] == -1, "not asked for"); grSstWinClose(); settings.intro = 1; render_intro = NULL;
+}
 static void t_flow(void) {
     host.speed = 40; open_("a slow Pi", 7, 0); GrTexInfo i = { 0, 0, 3, 10, tex };
     for (int k = 0; k < 24; k++) grTexDownloadMipMap(0, (u32)k * 131072, 3, &i);       // 3 MB through a 256 KB buffer
@@ -479,7 +485,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_flow();
+    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_intro(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;
