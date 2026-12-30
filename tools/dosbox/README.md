@@ -16,11 +16,15 @@ The game runs in DOSBox, a real Pi draws it, and the pictures come back over the
 
        [Service]
        ExecStart=
-       ExecStart=/usr/local/bin/glide_pi --card --view 7300
+       ExecStart=/usr/local/bin/glide_pi --card --view 7300 --web 8080
 
    Anyone on your network can then see the game, so take it out again when you are done.
 
 `PI=name` gives the Pi's address if it is not `glidezero.local`. **Without a BB48R**, `./play.sh quake --direct` sends everything over the network. That needs SSH to the Pi, and games that read the picture back do not work.
+`./play.sh gta --tour` shows every picture setting of the Pi in turn once the 3D has started, 6 seconds each (`EACH=10` for 10). The names appear in the terminal and in the overlay on the Pi's monitor; DOSBox's window does not show the overlay.
+Or change them yourself from a phone: `http://glidezero.local:8080`.
+GTA gives some effects nothing to work with: depth of field, bump mapping, detail textures and sharper textures change nothing there. Quake shows them all.
+
 **GTA without sound?** The demo comes with an empty `DIG.INI`. Put this in it, in `gta\gtados`:
 
     DEVICE    Creative Labs Sound Blaster 16 or AWE32

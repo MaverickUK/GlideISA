@@ -6,6 +6,7 @@
 #include <string.h>
 #include "../src/lab.h"
 #include "../src/output.h"
+#include "../src/post.h"
 #include "../src/render.h"
 #include "../tools/demo.h"
 #define W 64
@@ -319,6 +320,11 @@ static void t_effects(void) {
         g.n = 0; gs_hello(&g, W, H); look((uint32_t)GS_LOOK_PUT(f, GS_LOOK_FILTER)); gs_mem(&g, GS_TEXMEM, 0x10000, t, 64 * 64 * 2); gs_state(&g, GS_R_TEXADDR, 0x10000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 2, 2, 3)); gs_state(&g, GS_R_TEXMODE, f == 1 ? 3 : 0); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0));
         rect(0, 0, W, H, ~0u, 1, 0, 9.3f, 7.1f); grab(); int mid = 0; for (int i = 0; i < W * H; i++) mid += px[i * 4] > 40 && px[i * 4] < 215; ok(f < 2 ? !mid : mid > 500, f < 2 ? "blended, but should be sharp" : "sharp, but should be blended"); }
     begin("statistics"); static uint8_t o[320 * 120 * 4]; look((uint32_t)GS_LOOK_PUT(2, GS_LOOK_STATS)); gs_clear(&g, 0xff0000ff, 0xffff); grab(); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); { glBindFramebuffer(GL_FRAMEBUFFER, render_out_fbo()); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); int green = 0, black = 0; for (int i = 0; i < 320 * 120; i++) { green += o[i * 4 + 1] == 255 && o[i * 4] == 0x55; black += !o[i * 4] && !o[i * 4 + 2]; } ok(green > 60 && black > 3000, "no figures in the corner"); } want(9, 9, 0x0000ff, 0);
+    { char on[20][25]; what = "list of effects"; lab_t was = lab; memset(&lab, 0, sizeof lab); ok(post_effects(0, on) == 0, "something listed with all off");
+        uint32_t l = GS_LOOK_PUT(2, GS_LOOK_AA) | GS_LOOK_PUT(3, GS_LOOK_DOF); lab.bump = 2; lab.ao = 3; int n = post_effects(l, on);
+        ok(n == 3 && !strcmp(on[0], "4X MULTISAMPLE") && !strcmp(on[1], "DEPTH OF FIELD HIGH") && !strcmp(on[2], "BUMP MAPPING MEDIUM"), "the wrong three");      // no ambient occlusion with multisampling
+        lab.detail = lab.ao = lab.bump = 2; lab.between = 1; lab.enlarge = 4; ok(post_effects((0xffffffffu & ~GS_LOOK_PUT(7, GS_LOOK_AA) & ~GS_LOOK_PUT(7, GS_LOOK_STYLE) & ~GS_LOOK_PUT(3, GS_LOOK_OUT)) | GS_LOOK_PUT(1, GS_LOOK_AA) | GS_LOOK_PUT(4, GS_LOOK_STYLE) | GS_LOOK_PUT(2, GS_LOOK_OUT), on) == 16, "not all sixteen");
+        for (int i = 0; i < 16; i++) ok(strlen(on[i]) <= 24 && strspn(on[i], "0123456789ABCDEFGHIKLMNOPRSTUWVXY./%- ") == strlen(on[i]), "a letter without a picture, or too long"); lab = was; }
 }
 static void t_16bit(void) {                              // every value, against whole-number sums
     begin("16-bit colours"); look((uint32_t)GS_LOOK_PUT(1, GS_LOOK_16BIT));

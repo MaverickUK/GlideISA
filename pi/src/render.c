@@ -742,9 +742,9 @@ static void show(int vsyncs, bool counted) {
     glViewport(x, y, w, h);
     quad(tex, -1, -1, 1, 1, 1, 0, w != scr_w * own || h != scr_h * own, gamma_, false, 0);
     if (LOOK(GS_LOOK_STATS) && counted) {
-        int sw, sh, k = h / 240 ? h / 240 : 1; GLuint t = post_stats((int)LOOK(GS_LOOK_STATS), rstats.tris - rstats.culled, rstats.dwords, &sw, &sh);
+        int sw, sh, k = h / 240 ? h / 240 : 1; GLuint t = post_stats((int)LOOK(GS_LOOK_STATS), look, rstats.tris - rstats.culled, rstats.dwords, &sw, &sh);
         glViewport(x + 8 * k, y + h - (8 + sh) * k, sw * k, sh * k);
-        vert_t q[4]; float u = (float)sw / 150, v = (float)sh / 43;
+        vert_t q[4]; float u = (float)sw / POST_STATS_W, v = (float)sh / POST_STATS_H;
         for (int i = 0; i < 4; i++) q[i] = (vert_t){ .x = i & 1 ? 1 : -1, .y = i & 2 ? 1 : -1, .s = i & 1 ? u : 0, .t = i & 2 ? 0 : v, .oow = 1, .fogw = 1 };
         glUseProgram(blit_prog); glUniform3f(blit_gamma, 1, -1, 1); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, t);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);

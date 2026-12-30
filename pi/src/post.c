@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "post.h"
+#include "lab.h"
 #include <GLES2/gl2.h>
 #include <stdio.h>
 #include <string.h>
@@ -169,14 +170,16 @@ unsigned post_frame(uint32_t l, unsigned src, int w, int h, bool four) {
 }
 
 // ---------------------------------------------------------------- figures
-static const char letters[] = "0123456789ABCDEFGHIKLMNOPRSTUW./% ";
+static const char letters[] = "0123456789ABCDEFGHIKLMNOPRSTUW./% VXY-";
 static const uint8_t glyph[][7] = {                      // 5 x 7, highest bit left
     {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},{31,2,4,2,1,17,14},{2,6,10,18,31,2,2},{31,16,30,1,1,17,14},{6,8,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},{14,17,17,15,1,2,12},
     {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{14,17,16,16,16,17,14},{28,18,17,17,17,18,28},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},{14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
     {17,18,20,24,20,18,17},{16,16,16,16,16,16,31},{17,27,21,21,17,17,17},{17,25,21,19,17,17,17},{14,17,17,17,17,17,14},{30,17,17,30,16,16,16},{30,17,17,30,20,18,17},{15,16,16,14,1,1,30},{31,4,4,4,4,4,4},{17,17,17,17,17,17,14},{17,17,17,21,21,27,17},
-    {0,0,0,0,0,12,12},{1,1,2,4,8,16,16},{24,25,2,4,8,19,3},{0,0,0,0,0,0,0} };
+    {0,0,0,0,0,12,12},{1,1,2,4,8,16,16},{24,25,2,4,8,19,3},{0,0,0,0,0,0,0},
+    {17,17,17,17,17,10,4},{17,17,10,4,10,17,17},{17,17,10,4,4,4,4},{0,0,0,14,0,0,0} };
 #define COLS 24
-#define ROWS 4
+#define ROWS 20                                          // four of figures, then what is switched on, one a line
+_Static_assert(COLS * 6 + 6 == POST_STATS_W && ROWS * 10 + 3 == POST_STATS_H, "the size in post.h");
 static uint32_t pic[(ROWS * 10 + 3) * (COLS * 6 + 6)];
 static void text(int row, const char *s) {
     int stride = COLS * 6 + 6;
@@ -187,8 +190,28 @@ static void text(int row, const char *s) {
 }
 static double clock_s(clockid_t c) { struct timespec t; clock_gettime(c, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
 const char *post_note = "";
-unsigned post_stats(int level, uint32_t tris, uint64_t dwords, int *w, int *h) {
-    static double t0, cpu0; static uint32_t frames, tris0; static uint64_t d0;
+// What is switched on, as the settings have it. That a game leaves nothing for an effect to work with does not show here.
+int post_effects(uint32_t l, char out[][COLS + 1]) {
+    static const char *aa[] = { 0, "FXAA", "4X MULTISAMPLE", "T-BUFFER" }, *filter[] = { 0, "FILTER PIXELS", "FILTER BILINEAR", "FILTER TRILINEAR" }, *from[] = { 0, "VOODOO 1/2 FILTER", "VOODOO 3 FILTER" },
+        *style[] = { 0, "BLACK AND WHITE", "GREEN MONITOR", "AMBER MONITOR", "CEL SHADING" }, *how[] = { 0, "LOW", "MEDIUM", "HIGH" };
+    unsigned a = GS_LOOK_GET(l, GS_LOOK_AA), f = GS_LOOK_GET(l, GS_LOOK_FILTER), o = GS_LOOK_GET(l, GS_LOOK_OUT), st = GS_LOOK_GET(l, GS_LOOK_STYLE), sharp = GS_LOOK_GET(l, GS_LOOK_SHARP); int n = 0;
+    #define LINE(...) snprintf(out[n++], COLS + 1, __VA_ARGS__)
+    if (a && a < 4) LINE("%s", aa[a]);
+    if (GS_LOOK_GET(l, GS_LOOK_DOUBLE) && a != 3) LINE("2X RESOLUTION");
+    if (f) LINE("%s", filter[f]);
+    if (sharp) LINE("SHARP TEXTURES %u", sharp);
+    if (GS_LOOK_GET(l, GS_LOOK_16BIT)) { LINE(GS_LOOK_GET(l, GS_LOOK_DITHER) ? "16 BIT DITHERED" : "16 BIT"); if (o && o < 3) LINE("%s", from[o]); }
+    if (st && st < 5) LINE("%s", style[st]);
+    const struct { const char *name; unsigned v; } levels[] = { { "VIBRANCE", GS_LOOK_GET(l, GS_LOOK_VIB) }, { "DEPTH OF FIELD", GS_LOOK_GET(l, GS_LOOK_DOF) }, { "BLOOM", GS_LOOK_GET(l, GS_LOOK_BLOOM) }, { "MOTION BLUR", GS_LOOK_GET(l, GS_LOOK_BLUR) },
+        { "BUMP MAPPING", (unsigned)lab.bump }, { "DETAIL TEXTURES", (unsigned)lab.detail }, { "AMBIENT OCCLUSION", a > 1 ? 0 : (unsigned)lab.ao } };        // the last not with these two: set_size()
+    for (unsigned i = 0; i < sizeof levels / sizeof *levels; i++) if (levels[i].v) LINE("%s %s", levels[i].name, how[levels[i].v & 3]);
+    if (lab.between == 1) LINE("FRAME GENERATION");
+    if (lab.enlarge) LINE("TEXTURES ENLARGED %dX", lab.enlarge);
+    #undef LINE
+    return n;
+}
+unsigned post_stats(int level, uint32_t l, uint32_t tris, uint64_t dwords, int *w, int *h) {
+    static double t0, cpu0; static uint32_t frames, tris0; static uint64_t d0; static int rows;
     double t = clock_s(CLOCK_MONOTONIC); frames++;
     if (!stats_tex || t - t0 >= 0.5) {
         char s[4][40]; double dt = t - t0, cpu = clock_s(CLOCK_THREAD_CPUTIME_ID), kb = (double)(dwords - d0) / 256; int temp = 0;
@@ -202,6 +225,7 @@ unsigned post_stats(int level, uint32_t tris, uint64_t dwords, int *w, int *h) {
         if (temp) snprintf(s[3], sizeof s[3], "CPU %.0f%%  %d C  %s", first ? 0 : (cpu - cpu0) * 100 / dt, temp / 1000, post_note); else snprintf(s[3], sizeof s[3], "CPU %.0f%%", first ? 0 : (cpu - cpu0) * 100 / dt);
         for (unsigned i = 0; i < sizeof pic / sizeof *pic; i++) pic[i] = 0xff000000;
         for (int i = 0; i < (level > 1 ? 4 : 1); i++) text(i, s[i]);
+        char on[ROWS][COLS + 1]; int n = level > 1 ? post_effects(l, on) : 0; rows = 4 + n; for (int i = 0; i < n; i++) text(4 + i, on[i]);
         t0 = t; cpu0 = cpu; frames = 0; tris0 = tris; d0 = dwords;
         glActiveTexture(GL_TEXTURE0);
         if (!stats_tex) glGenTextures(1, &stats_tex);
@@ -210,6 +234,6 @@ unsigned post_stats(int level, uint32_t tris, uint64_t dwords, int *w, int *h) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, COLS * 6 + 6, ROWS * 10 + 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, pic);
     }
-    *w = level > 1 ? COLS * 6 + 6 : 48; *h = level > 1 ? ROWS * 10 + 3 : 13;
+    *w = level > 1 ? COLS * 6 + 6 : 48; *h = level > 1 ? rows * 10 + 3 : 13;
     return stats_tex;
 }

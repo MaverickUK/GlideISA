@@ -54,6 +54,7 @@ static void *usb_reader(void *) {
 	static Bit32u b[65536], h;
 	while (rd(&h, 4) && rd(b, (h & 0xffff) * 4)) {
 		Bit32u n = h & 0xffff;
+		if (!((h >> 24 == 1 && n == 3) || (h >> 24 == 2 && n <= 256))) LOG_MSG("GLIDEISA: a damaged message from the BB48R: %08x", (unsigned)h);
 		pthread_mutex_lock(&usb_lock); bool ours = (h >> 16 & 255) == (start_no & 255);      /* else from before a reset */
 		if (h >> 24 == 1 && n == 3) { live_ready = b[0]; if (ours) { live_swaps = b[1]; live_taken = b[2]; } }
 		if (h >> 24 == 2 && ours) for (Bit32u i = 0; i < n; i++) live_back[back_put++ % RING] = b[i];
@@ -114,7 +115,8 @@ static void live_tick(void) {      /* every emulated millisecond. A line now and
 	static Bit32u ms, swaps, taken; static time_t t0; if (++ms % 1000) return;
 	time_t t = time(0); if (!t0) t0 = t; if (t - t0 < 10) return;
 	Bit32u s = live_swaps, k = live_taken; if (s < swaps || k < taken) swaps = taken = 0;
-	if (k != taken) LOG_MSG("GLIDEISA: %.1f frames/s, %.2f MB/s, %u frames, view %d", (double)(s - swaps) / (t - t0), (k - taken) * 4e-6 / (t - t0), (unsigned)s, (int)glideisa_view);
+	if (k != taken) LOG_MSG("GLIDEISA: %.1f frames/s, %.2f MB/s, %u frames, view %d, %u words waiting here, %u on the way", (double)(s - swaps) / (t - t0), (k - taken) * 4e-6 / (t - t0), (unsigned)s, (int)glideisa_view, (unsigned)(put_at - sent_at), (unsigned)(sent_at - k));
+	else if (made != k) LOG_MSG("GLIDEISA: nothing moves. Given %u words, %u waiting here, the Pi had %u, %u frames, ready %u", (unsigned)made, (unsigned)(put_at - sent_at), (unsigned)k, (unsigned)s, (unsigned)live_ready);
 	swaps = s; taken = k; t0 = t;
 }
 static void view_tick(void) {
@@ -196,9 +198,23 @@ static Bitu read_port(Bitu port, Bitu len) {
 	}
 	return 0xffff;
 }
+#ifdef __APPLE__
+#include <objc/message.h>
+#include <objc/runtime.h>
+/* macOS slows a program down while its window is not in use, to 3 frames a second here. This says that the work is urgent. */
+static void stay_awake(void) {
+	id info = ((id (*)(Class, SEL))objc_msgSend)(objc_getClass("NSProcessInfo"), sel_registerName("processInfo"));
+	id why = ((id (*)(Class, SEL, const char *))objc_msgSend)(objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), "A game is running");
+	id kept = ((id (*)(id, SEL, unsigned long long, id))objc_msgSend)(info, sel_registerName("beginActivityWithOptions:reason:"), 0xff00000000ull | 0x00ffffffull, why);
+	((id (*)(id, SEL))objc_msgSend)(kept, sel_registerName("retain"));
+}
+#else
+static void stay_awake(void) { }
+#endif
 void GLIDEISA_Init(Section *) {
 	const char *path = getenv("GLIDEISA_STREAM"), *b = getenv("GLIDEISA_PORT"), *u = getenv("GLIDEISA_USB"), *v = getenv("GLIDEISA_VIEW");
 	if (b) base = (Bit32u)strtoul(b, 0, 16);
+	if (u || v) stay_awake();
 	if (u) { if (!usb_open(u)) return; path = u; }
 	if (!path) return;
 	if (u) TIMER_AddTickHandler(live_tick);
