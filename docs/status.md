@@ -6,6 +6,7 @@ Last updated 30 December 2026.
 |---|---|---|---|
 | Board | Rev A | Electrical rules ([run after ordering, no faults](../hardware/checks/README.md)), design rules, every pad against the schematic, ISA and Pi pinouts against separate tables | Never built |
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
+| [Pi cover](../hardware/pi-cover/README.md) | 1 | Fit against models of the Pi and the rev B card | Never printed or fitted. How warm the Pi gets under it |
 | Firmware | 0.3 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it | A real Pico 2. `bb48r_link` has run on a real [BB48R](#the-link-on-real-wires); the self-test on no real chip |
 | Pi renderer | 0.13 | 91,086 pixel checks on a software GPU, the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the same checks, and Quake recordings | HDMI and the real card on any Pi |
@@ -272,13 +273,39 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 - `grAlphaControlsITRGBLighting`, detail textures, smoothed edges and split even/odd mipmaps are accepted but do nothing.
 - All 5 V comes through one ISA contact (B3). B29 and D16 are spare: add a wire if the Pi reports low voltage.
 
+## Starting quickly, and losing power safely
+30 December 2026, on the Zero 2 W. Now in [`setup.sh --fast`](../pi/README.md#the-quick-start). Tried only as a one-time trial start (`--try-fast`), not yet as the start for good. It runs the same kernel and `glide_pi` with nothing else: no systemd, no network, one short script as the first program, and the SD card opened read-only.
+
+| | Linux starting to `glide_pi` ready |
+|---|---|
+| Raspberry Pi OS Lite, as `setup.sh --card` leaves it | 18.2 s |
+| Only `glide_pi`, no initramfs | 6.6 s |
+| And without the USB driver | 5.7 s |
+| And with our own Mesa 26.2.8, for this GPU only | **3.3 s** |
+
+- The firmware takes 3.4 s before that, so the card is ready about 6.7 s after a reset. Raspberry Pi OS as it is: 4.6 s, and about 23 s in all.
+- **Nothing was written to the SD card** while it ran (the kernel's own count: 0). So there is nothing for a power cut to damage. Not yet tried by really cutting the power.
+- Raspberry Pi OS's Mesa brings LLVM, 117 MB that this GPU does not need, and loading part of it took over 2 s. Ours is 14 to 16 MB and as fast in Quake.
+- 90 seconds of it with the BB48R sending: 17 of 17 pictures right at 6.8 MB/s. **The first long trial restarted after 60 s**: the firmware's watchdog was on and nothing fed it. Now `glide-init` does. That it restarts a frozen quick start has not been tried.
+- If the Pi restarts in the middle of a game, the game must be started again: the PC driver looks for the Pi only when a game opens the card.
+- 1.35 s more goes on the kernel's tracing (`init_kprobe_trace`). Switching that one step off only moves the wait: it needs our own kernel, with the screen driver built in.
+- The screen driver did not start when both `i2c_bcm2835` and `snd_soc_hdmi_codec` were left out.
+- There is no network, so the way in is the SD card in any PC: delete the last lines of `config.txt` for the normal system.
+- Not tried: the 64-bit system, HDMI with a monitor, the real card.
+
+**Found on the way:** `test_render` can fail 8 of its 91,086 checks, with either Mesa. After motion blur, depth of field or the T-buffer, the first picture of the next session has about 2,000 pixels that are nearly all one shade out. Not visible, not yet fixed.
+
 ## Ideas for next
 - **Overclocking the Pi (processor, GPU, memory) from the DOS and Windows settings programs.** The rule: a bad setting must never leave a card that does not start.
   - A few tested steps to choose from, not free numbers. One setting for the card, not one for each game.
-  - The normal `config.txt` always keeps the safe speeds. The Pi's firmware can try another file for one start only (`tryboot.txt`), so a hang followed by power off and on should be back at the safe speeds. To check on a Zero 2 W first.
+  - The normal `config.txt` always keeps the safe speeds. The Pi's firmware can try another file for one start only (`tryboot.txt`), so a hang followed by power off and on should be back at the safe speeds.
+    **Tried on a Zero 2 W on 30 December 2026, at normal speeds only.** `reboot "0 tryboot"` used the file once, and the next restart was normal again. Both files set the same speeds; the trial one named another `cmdline.txt`, to tell them apart.
+    A trial start frozen on purpose came back by itself on the normal file, through the Pi's watchdog: 55 s after Linux froze, and 90 s after the restart command for a start that stuck before the system was up. The second needs `kernel_watchdog_timeout=40` in `tryboot.txt` and `watchdog.open_timeout=40` in its command line.
+    Not tried: power off and on after a hang, a hang in the Pi's own firmware before Linux, and any real overclock.
   - After a trial start, `glide_pi` runs a short test: a picture with a known result, memory, temperature, low voltage. Only a pass counts. If it fails, or never reports back, the setting is turned off and the settings program says why.
   - A way out that needs no working picture: "safe speeds" in the settings programs and a switch for the driver.
-  - To find out: how much longer the second start takes, what it gains in Quake and in link speed, and the heat and current in a closed PC (all 5 V comes through one ISA contact). Keep away from settings that mark the Pi for good (`force_turbo` with extra voltage).
+  - On hold until [starting is quicker](#starting-quickly-and-losing-power-safely): each power-on would need two starts.
+  - To find out: what it gains in Quake and in link speed, and the heat and current in a closed PC (all 5 V comes through one ISA contact). Keep away from settings that mark the Pi for good (`force_turbo` with extra voltage).
   - It needs a new command in the stream, so driver, `glide_pi` and settings programs change together.
 - **A start-up animation, as 3dfx's cards had: the Glide ISA logo spinning when a game switches the card on.** Drawn live by the Pi in 3D, with the effects on: bump mapping, reflections, bloom, 4 samples.
   - The driver sends one small command, and the Pi has the logo and does the rest. So it costs the bus nothing, and looks the same on a slow PC.

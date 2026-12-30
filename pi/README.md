@@ -32,6 +32,15 @@ What to look for:
    `quiet isolcpus=3 video=HDMI-A-1:640x480@60D`. The last part forces the HDMI mode, so that boot does not wait for the monitor.
 3. `sudo make install && sudo systemctl enable glide_pi`
 
+### The quick start
+`./install/setup.sh --fast`, after `--card`: the card is ready about 7 s after power on, not 23, and nothing is written to the SD card. Only `glide_pi` runs, so there is **no network and no login**.
+1. On a PC or Mac with Docker, once: `./install/mesa.sh` makes a small Mesa. Copy `glide-mesa-armhf.tar.gz` to `pi/install` on the Pi. Without it the start takes about 2.4 s longer.
+2. `./install/setup.sh --try-fast`, then `sudo reboot "0 tryboot"`: one quick start of 90 seconds. The normal system then comes back by itself, with a report in `/boot/firmware/glide_try.log`.
+3. `./install/setup.sh --fast` makes it the start for good.
+
+To get back in, for example to update `glide_pi`: put the SD card in any PC and delete the last lines of `config.txt`, from "glide_pi quick start" on. `setup.sh --fast` turns it on again.
+If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was measured](../docs/status.md#starting-quickly-and-losing-power-safely).
+
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 

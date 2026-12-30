@@ -1,11 +1,29 @@
 #!/bin/bash
 # setup.sh           on a bare Pi: installs what glide_pi needs, builds it and tests the build
 # setup.sh --card    also gets the Pi ready to live on the card: starts glide_pi with the Pi, frees the data pins, fixes the HDMI mode
+# setup.sh --fast    after --card: the quick start. Only glide_pi runs: no network, no login, nothing written to the SD card
+# setup.sh --try-fast   the same for one start of 90 seconds, then the normal system comes back with a report in glide_try.log
+# setup.sh --normal  ends the quick start. Without a way in: delete the "quick start" lines at the end of config.txt in any PC
 # setup.sh --undo    puts the start-up files back as they were and stops glide_pi from starting
 set -e; cd "$(dirname "$0")/.."; BOOT=${BOOT:-/boot/firmware}; SUDO=${SUDO-sudo}; want=$1
 say() { printf '\n== %s\n' "$1"; }
-[ -z "$want" ] || [ "$want" = --card ] || [ "$want" = --undo ] || { sed -n 2,4p "$0" | cut -c3-; exit 2; }
+case $want in ''|--card|--fast|--try-fast|--normal|--undo) ;; *) sed -n 2,7p "$0" | cut -c3-; exit 2;; esac
+mark='# glide_pi quick start: delete from here to the end for the normal system'
+no_fast() { $SUDO sed -i "/^$mark/,\$d" "$BOOT/config.txt"; $SUDO rm -f "$BOOT/cmdline_fast.txt" "$BOOT/tryboot.txt"; }
+if [ "$want" = --normal ]; then no_fast; echo "Done. The next start is the normal system."; exit 0; fi
+if [ "$want" = --fast ] || [ "$want" = --try-fast ]; then
+    grep -q '^# glide_pi$' "$BOOT/config.txt" || { echo "Run setup.sh --card first"; exit 1; }
+    no_fast; DEST=${DEST:-}; $SUDO install -D -m 755 install/glide-init "$DEST/usr/local/sbin/glide-init"
+    mesa=install/glide-mesa-$(dpkg --print-architecture).tar.gz
+    if [ -f "$mesa" ]; then $SUDO rm -rf "$DEST/opt/glide"; $SUDO mkdir -p "$DEST/opt"; $SUDO tar xzf "$mesa" -C "$DEST/opt"
+    elif [ ! -e "$DEST/opt/glide/lib/libEGL.so.1" ]; then echo "No $mesa: using the system's Mesa, about 2.4 s slower to start. install/mesa.sh makes it."; fi
+    trial=; to=config.txt; [ "$want" = --try-fast ] && { trial=' glide.trial=90'; to=tryboot.txt; $SUDO cp "$BOOT/config.txt" "$BOOT/$to"; }
+    tr ' ' '\n' < "$BOOT/cmdline.txt" | grep -v -E '^(init=.*|rw|ro|rootwait|)$' | tr '\n' ' ' | sed "s|\$|ro rootwait panic=5 initcall_blacklist=dwc_otg_driver_init init=/usr/local/sbin/glide-init$trial\n|" | $SUDO tee "$BOOT/cmdline_fast.txt" >/dev/null
+    printf '%s\n' "$mark" '[all]' cmdline=cmdline_fast.txt auto_initramfs=0 camera_auto_detect=0 display_auto_detect=0 initial_turbo=60 kernel_watchdog_timeout=60 | $SUDO tee -a "$BOOT/$to" >/dev/null
+    sync; if [ -n "$trial" ]; then echo 'Ready. Start it with: sudo reboot "0 tryboot"'; else echo "Ready. From the next start only glide_pi runs."; fi; exit 0
+fi
 if [ "$want" = --undo ]; then
+    no_fast
     for f in config.txt cmdline.txt; do [ -f "$BOOT/$f.before-glide" ] && $SUDO mv "$BOOT/$f.before-glide" "$BOOT/$f" && echo "$f put back"; done
     $SUDO systemctl disable glide_pi; echo "Done. Restart the Pi."; exit 0
 fi
@@ -14,7 +32,7 @@ case $model in *"Zero 2"*) ;; *) echo "The card is made for a Zero 2 W. Going on
 say "Packages"; $SUDO apt-get update -q; $SUDO apt-get install -y -q build-essential pkg-config libegl-dev libgles-dev libgbm-dev libdrm-dev libgles2 libegl1 libgl1-mesa-dri
 say "Building"; make glide_pi; $SUDO usermod -aG video,render,gpio "$(id -un)" || true
 if [ "$want" != --card ]; then say "Ready"; echo "Next: log out and in again, then ./install/first_run.sh"; exit 0; fi
-say "Start-up files"
+say "Start-up files"; no_fast
 for f in config.txt cmdline.txt; do [ -f "$BOOT/$f" ] || { echo "$BOOT/$f is missing"; exit 1; }; [ -f "$BOOT/$f.before-glide" ] || $SUDO cp "$BOOT/$f" "$BOOT/$f.before-glide"; done
 $SUDO sed -i -E '/^(dtparam=spi=on|enable_uart=.*|disable_splash=.*|boot_delay=.*)$/d; /^# glide_pi$/d' "$BOOT/config.txt"
 printf '[all]\n# glide_pi\nenable_uart=0\ndisable_splash=1\nboot_delay=0\n' | $SUDO tee -a "$BOOT/config.txt" >/dev/null

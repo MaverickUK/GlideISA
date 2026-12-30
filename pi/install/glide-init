@@ -1,0 +1,24 @@
+#!/bin/sh
+# The first and only program of the quick start (setup.sh --fast): runs glide_pi with nothing else.
+# The SD card is opened read-only and nothing is written to it, so the power can go at any moment.
+# glide.trial=90 on the kernel's command line (setup.sh --try-fast): after 90 s, leave a report on the boot partition and restart.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/tmp XDG_CACHE_HOME=/tmp
+mount -t proc proc /proc; mount -t sysfs sys /sys; [ -c /dev/null ] || mount -t devtmpfs dev /dev
+mount -t tmpfs tmp /tmp; mount -t tmpfs run /run
+say() { echo "glide-init: $1" > /dev/kmsg; }
+for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g"; done
+# The firmware starts the watchdog (kernel_watchdog_timeout): it must be fed, or the Pi restarts after 60 s. It also restarts a frozen one.
+( exec 3> /dev/watchdog; while :; do echo >&3; sleep 10; done ) &
+trial=$(sed -n 's/.*glide\.trial=\([0-9]*\).*/\1/p' /proc/cmdline)
+if [ -n "$trial" ]; then (
+    sleep "$trial"; cat /sys/block/mmcblk0/stat > /tmp/stat
+    mount -t vfat /dev/mmcblk0p1 /boot/firmware && { dmesg; echo "== SD card, field 5 is writes"; cat /tmp/stat; } > /boot/firmware/glide_try.log
+    umount /boot/firmware; sync; kill "$(pidof glide_pi)"; sleep 0.4     # so that READY goes low: it would stay high through a restart
+    echo 1 > /proc/sys/kernel/sysrq; echo b > /proc/sysrq-trigger
+) & fi
+# the last two: without them the screen driver does not start
+modprobe -a vc4 raspberrypi_gpiomem i2c_bcm2835 snd_soc_hdmi_codec 2> /dev/kmsg
+n=0; while [ ! -e /dev/dri/card0 ] || [ ! -e /dev/gpiomem ]; do sleep 0.02; n=$((n + 1)); [ $n -gt 500 ] && break; done
+say "devices ready"
+[ -e /opt/glide/lib/libEGL.so.1 ] && export LD_LIBRARY_PATH=/opt/glide/lib
+while :; do nice -n -10 /usr/local/bin/glide_pi --card > /dev/kmsg 2>&1; say "glide_pi ended ($?)"; sleep 1; done

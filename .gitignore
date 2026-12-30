@@ -12,3 +12,4 @@ pi/scenes/
 pi/glide_report.txt
 pi/src/web_page.h
 pi/tests/test_lab
+pi/install/glide-mesa-*.tar.gz
