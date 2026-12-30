@@ -19,7 +19,7 @@ static uint8_t light[256]; static int w, h; static bool full, watched; static pt
 void view_frame(void) {
     pthread_mutex_lock(&lock); bool wanted = watched && !full; pthread_mutex_unlock(&lock);
     if (!wanted || !render_read_front(px, &w, &h)) return;      // the other thread leaves px alone until full
-    static float was; if (was != render_gamma()) { was = render_gamma(); for (int i = 0; i < 256; i++) light[i] = (uint8_t)(powf((float)i / 255, was) * 255 + 0.5f); }      // as bright as on the monitor
+    render_light(light);
     pthread_mutex_lock(&lock); full = true; pthread_cond_signal(&came); pthread_mutex_unlock(&lock);
 }
 static bool send_all(int s, const void *b, size_t n) { for (const char *p = b; n;) { ssize_t k = send(s, p, n, MSG_NOSIGNAL); if (k <= 0) return false; p += k; n -= (size_t)k; } return true; }

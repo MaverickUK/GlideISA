@@ -10,7 +10,7 @@ The game runs in DOSBox, a real Pi draws it, and the pictures come back over the
     ./build_mac.sh                  # once, a few minutes
     ./play.sh quake
 
-1. Put each game in its own folder in `build/games`, with our `GLIDE2X.OVL` from [`prebuilt/`](../../prebuilt) in it. `play.sh` starts `QUAKE` (`qglide.exe`) and `GTA` (`gta\gtados\demofx.exe`) by itself. With any other folder's name it stops at the DOS prompt.
+1. Put each game in its own folder in `build/games`, with our `GLIDE2X.OVL` from [`prebuilt/`](../../prebuilt) in it. `play.sh` starts `QUAKE` (`qglide.exe`) `GTA` (`gta\gtados\demofx.exe`) and `TOMB` by itself. [`tomb.py`](tomb.py) makes that last one, two levels of Tomb Raider, from the free demos and a patch. With any other folder's name it stops at the DOS prompt.
 2. Connect an Olimex BB48R to the Pi with the [16 wires](../../firmware/bench/wiring-bb48r.svg), and load `bb48r_usb.uf2` on it ([how](../../firmware/bench/README.md#3-dos-games-through-the-wires)).
 3. On the Pi, let `glide_pi` show its pictures: `sudo systemctl edit glide_pi`, and add
 

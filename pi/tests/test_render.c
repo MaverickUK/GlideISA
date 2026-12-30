@@ -263,6 +263,7 @@ static void voodoo(const uint8_t *c, int x, int y, bool dither, int *o) {
     static const int m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }; int d = m[(y & 3) * 4 + (x & 3)];
     for (int i = 0; i < 3; i++) { int v = c[i]; o[i] = !dither ? v >> (i == 1 ? 2 : 3) : i == 1 ? ((v << 2) - (v >> 4) + (v >> 6) + d) >> 4 : ((v << 1) - (v >> 4) + (v >> 7) + d) >> 4; }
 }
+static void t_gamma(void) { uint8_t l[256]; begin("gamma"); gs_cmd(&g, GS_GAMMA, 0, 1); gs_w(&g, gs_f(1.5f)); gs_clear(&g, 0, 0xffff); grab(); render_light(l); ok(l[0] == 0 && l[255] == 255 && l[64] == 101, "pictures for the network are not as bright as on the monitor"); }
 static void t_colour(void) {
     begin("the plain ramp"); ramp(); grab(); memcpy(was, px, sizeof was);
     for (int dither = 0; dither < 2; dither++) for (int out = 0; out < 3; out++) {
@@ -387,6 +388,36 @@ static void t_night(void) {
     night("DEMOFX.EXE", true, false, false, A_BIKE); ok(AT(80, 126) > dark + 30, "a motorbike has no lamp"); ok(AT(80, 126) < lit, "a motorbike's one lamp is as bright as a car's two");
     ok(glGetError() == GL_NO_ERROR, "an error was raised"); night("DEMOFX.EXE", false, true, false, A_CAR); ok(!memcmp(day, px, sizeof day), "it does not get light again");
 }
+// Tomb Raider: a striped wall, Lara's shadow on the floor in front of it, turned a quarter to the left or not, and a line of text
+static void torch(const char *game, bool on, int bump, bool shadow, bool left, bool picture) {
+    static uint16_t t[64 * 64]; uint32_t name[4] = { 0 }; memcpy(name, game, strlen(game)); lab.torch = on; lab.bump = bump; what = "torch"; g.n = 0; gs_hello(&g, 256, 192);
+    gs_cmd(&g, GS_NAME, 0, 4); for (int i = 0; i < 4; i++) gs_w(&g, name[i]);
+    for (int i = 0; i < 64 * 64; i++) t[i] = i % 8 < 4 ? 0xa108 : 0xb18c;
+    gs_mem(&g, GS_TEXMEM, 0x2000, t, sizeof t); gs_state(&g, GS_R_TEXADDR, 0x2000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(11, 2, 2, 3)); gs_state(&g, GS_R_ALPHATEST, 7);
+    static const float eight[8][2] = { { -50, 100 }, { 50, 100 }, { 100, 50 }, { 100, -50 }, { 50, -100 }, { -50, -100 }, { -100, -50 }, { -100, 50 } };
+    for (int k = 0; k < 20; k++) {                      // it fades in
+        gs_clear(&g, 0, 0xffff); gs_state(&g, GS_R_BLEND, 0x0404); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 1, 0, 1, 0)); if (picture) rect(0, 0, 256, 192, ~0u, 1, 0, 256, 256);
+        gs_state(&g, GS_R_CONSTCOLOR, (uint32_t)k); rect(0, 0, 256, 192, 0xff808080, 1 / 3000.0f, 0, 256, 256);
+        if (shadow) { gs_state(&g, GS_R_BLEND, 0x0451); gs_state(&g, GS_R_COLORCOMBINE, 0); gs_cmd(&g, GS_TRIS, GS_V_OOW | GS_P_FAN, 16);
+            for (int i = 0; i < 8; i++) { float x = left ? -eight[i][1] : eight[i][0], z = 2000 + (left ? eight[i][0] : eight[i][1]), s = 256 * 381 / 640.0f / z; gs_w(&g, (uint32_t)GS_XY(128 + x * s, 96 + 500 * s)); gs_w(&g, gs_f(1 / z)); } }
+        gs_state(&g, GS_R_BLEND, 0x0404); gs_state(&g, GS_R_COLORCOMBINE, 1); rect(2, 2, 6, 6, 0xffc0c0c0, 1, 0, 0, 0); grab();
+    }
+    lab.torch = lab.bump = 0;
+}
+static int most(int x) { int m = 0; for (int i = x; i < x + 16; i++) if (AT(i, 96) > m) m = AT(i, 96); return m; }
+static void t_torch(void) {
+    static uint8_t plain[256 * 192 * 4], lit[256 * 192 * 4]; torch("TOMB.EXE", false, 0, true, false, false); memcpy(plain, px, sizeof plain); int was = most(120);
+    torch("QGLIDE.EXE", true, 0, true, false, false); ok(!memcmp(plain, px, sizeof plain), "a torch in another game");
+    torch("TOMB.EXE", true, 0, true, false, false); memcpy(lit, px, sizeof lit); ok(most(120) > was + 15, "no light in front of her"); ok(most(120) > most(4) + 15 && most(120) > most(236) + 15, "the light is not a beam"); ok(AT(3, 3) == 0xc0, "the text is lit");
+    torch("TOMB.EXE", true, 0, true, true, false); ok(most(4) > most(236) + 5 && most(236) < was, "the light does not turn with her");
+    torch("TOMB.EXE", true, 2, true, false, false); ok(memcmp(lit, px, sizeof lit), "no bumps in the torch's light"); ok(AT(3, 3) == 0xc0, "the text has bumps");
+    for (int i = 0; i < 2; i++) {                       // drawn in a larger picture, the light stays where it is
+        render_default_look = i ? (uint32_t)GS_LOOK_PUT(3, GS_LOOK_AA) : (uint32_t)GS_LOOK_PUT(1, GS_LOOK_DOUBLE); torch("TOMB.EXE", true, 0, true, false, false); int off = 0, s = pw / 256;
+        for (int y = 40; y < 152; y += 8) for (int x = 8; x < 248; x += 8) { int a = 0, b = 0; for (int k = 0; k < 8; k++) { a += AT((x + k) * s, y * s); b += lit[(y * 256 + x + k) * 4 + 1]; } off += abs(a - b) > 80; }
+        ok(!off, i ? "the light is elsewhere with the T-buffer" : "the light is elsewhere at 2x"); render_default_look = 0; }
+    torch("TOMB.EXE", true, 0, false, false, false); ok(!memcmp(plain, px, 40 * 256 * 4), "a torch without Lara"); torch("TOMB.EXE", true, 0, true, false, true); ok(!memcmp(plain, px, 40 * 256 * 4), "a torch in a menu");
+    ok(glGetError() == GL_NO_ERROR, "an error was raised");
+}
 static unsigned test_fbo;
 static void everything(unsigned fbo) {
     t_cover(); t_combine(); t_formats(); t_perspective();
@@ -397,7 +428,7 @@ int main(void) {
     unsigned fbo; setvbuf(stdout, NULL, _IONBF, 0);
     if (!offscreen_open(320, 120, &fbo) || !render_init(320, 120, fbo, NULL)) return 2;
     test_fbo = fbo;
-    everything(fbo); t_colour(); t_16bit(); t_effects(); t_edges(1, false, "FXAA"); t_edges(0, true, "2x"); t_edges(3, false, "T-buffer");
+    everything(fbo); t_gamma(); t_colour(); t_16bit(); t_effects(); t_edges(1, false, "FXAA"); t_edges(0, true, "2x"); t_edges(3, false, "T-buffer");
     what = "GL"; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
     t_stream(); rstats.bad = rstats.unknown = 0;
     // Everything again, with the picture drawn in each of the other ways. Shapes with whole-pixel edges must come out the same.
@@ -411,7 +442,7 @@ int main(void) {
         what = ways[i].name; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
         printf("  %s: %d checks, %d failed\n", ways[i].name, checks - c0, fails - f0);
     }
-    render_default_look = 0; output_force_samples = 0; t_lab(); t_night();
+    render_default_look = 0; output_force_samples = 0; t_lab(); t_night(); t_torch();
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);
     return fails != 0;
 }

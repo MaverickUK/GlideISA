@@ -20,6 +20,7 @@ The moving pictures below are short pieces of videos. Off is on the left of the 
 | `ENLARGE=2`, `4` | The game's textures, enlarged by the Pi | Works, in the background: a texture is sharpened a moment after it first appears |
 | `PACK=folder` | Better textures from the SD card | Works |
 | `NIGHT=1` | [Night in GTA](mods/README.md), with headlights | Works in the demo's first streets. No street lamps |
+| `TORCH=1` | [A torch for Lara](mods/README.md), in Tomb Raider | Works, also with `BUMP`. No shadows |
 | `DUMP=folder` | Saves the game's textures, to make a pack from | Works |
 
 "Cheapest" is by speed on the software GPU, which says little about the Pi: plain 118 frames a second, `DETAIL=2` 122, `AO=2` 86, `BUMP=2` 83, `BETWEEN=1` 42 (it draws the scene three times).
@@ -103,7 +104,7 @@ What it costs: the real frame waits, so everything is about half a frame later, 
 A small server inside `glide_pi` (`--web 80`). It shows what the game is showing, the frame rate, the bus and the Pi's temperature, and changes every picture setting while the game runs, between two frames.
 It runs on cores 0 to 2 at a low priority: core 3 reads the card. If the page is slow or gone, the game does not wait for it.
 It names the game, from the name of the program that started it (`GS_NAME`; the titles are in `pi/src/names.h`). An unknown program shows its file name.
-**Save screenshot** saves the picture as a PNG, at the size the Pi draws it. The effects are in it. The frame rate overlay is only on the monitor.
+**Screenshot** saves the picture as a PNG, at the size the Pi draws it. The effects are in it. The frame rate overlay is only on the monitor. While no game runs the page shows a test card.
 It can only change the picture, and refuses requests from other web sites, but anyone on the same network can use it.
 
 Not done: starting with the card, Wi-Fi set-up from a phone as Synth WiFi has, a name such as `glideisa.local`, and remembering settings for each game. The Pi has to be on the network first, which its own imager can set up.

@@ -97,6 +97,7 @@ Not run: NHL 98 (will not start without its installer), Ultimate Race Pro (its 3
 ### How Tomb Raider was run
 The patch is for the full game, and only the free demo's data was at hand. The demo keeps its palette before the cameras in the level files, the full game after the light map, so the two
 levels were converted. The logo picture and the films, which the demo lacks, were replaced with blank ones. The patch itself was not changed. The full game still has to be tried.
+[`tools/dosbox/tomb.py`](../tools/dosbox/tomb.py) does all of this.
 
 ## Will not run
 Demos tried: Carmageddon Splat Pack has Glide 2.11 built in. The Tomb Raider 3dfx demo has no separate Glide file either.

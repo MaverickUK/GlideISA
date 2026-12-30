@@ -19,7 +19,7 @@ uint32_t render_look(void);                                  // the settings in 
 // Other settings from the next frame on. forced: the game's own no longer count. lab_too: lab was changed as well.
 void render_change(uint32_t look, bool forced, bool lab_too);
 const char *render_name(void);                                  // the program that opened the card, as GS_NAME has it, or ""
-float render_gamma(void);                                      // what the display gets is the finished picture to the power of this
+void render_light(uint8_t to[256]);                       // the game's brightness: what each value of a colour becomes on the monitor
 typedef void (*answer_fn)(const uint32_t *p, uint32_t dwords); // where the answer to GS_READ goes. NULL: nowhere
 extern answer_fn render_answer;
 // The start-up animation: called with GS_INTRO's value, with 0 just before any picture is shown, and with -1 when a game opens the card.

@@ -29,7 +29,7 @@ static const item_t items[] = {
     { "VIBRANCE", "Colour", "Digital vibrance", "Off|Low|Medium|High", GS_LOOK_VIB, NULL }, { "STYLE", "Colour", "Picture style", "Normal|Mono|Green|Amber|Cel", GS_LOOK_STYLE, NULL },
     { "BLUR", "Effects", "Motion blur", "Off|Low|Medium|High", GS_LOOK_BLUR, NULL }, { "DOF", "Effects", "Depth of field", "Off|Low|Medium|High", GS_LOOK_DOF, NULL }, { "BLOOM", "Effects", "Bloom", "Off|Low|Medium|High", GS_LOOK_BLOOM, NULL }, { "STATS", "Effects", "Figures on the monitor", "Off|Frame rate|All", GS_LOOK_STATS, NULL },
     { "BUMP", "Experiments", "Bump mapping", "Off|Low|Medium|High", 0, 2, &lab.bump }, { "DETAIL", "Experiments", "Detail textures", "Off|Low|Medium|High", 0, 2, &lab.detail }, { "AO", "Experiments", "Ambient occlusion", "Off|Low|Medium|High", 0, 2, &lab.ao }, { "BETWEEN", "Experiments", "Frame generation", "Off|On", 0, 1, &lab.between },
-    { "NIGHT", "Experiments", "Night with headlights, in GTA", "Off|On", 0, 1, &lab.night } };
+    { "NIGHT", "Experiments", "Night with headlights, in GTA", "Off|On", 0, 1, &lab.night }, { "TORCH", "Experiments", "A torch for Lara, in Tomb Raider", "Off|On", 0, 1, &lab.torch } };
 #define ITEMS (sizeof items / sizeof *items)
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t taken = PTHREAD_COND_INITIALIZER;
@@ -73,14 +73,14 @@ void web_frame(void) {
     if (changed) {
         lab_t before = lab; uint32_t l = render_look();
         for (unsigned i = 0; i < ITEMS; i++) if (touched[i] && !back_to_game) { if (items[i].lab) *items[i].lab = wanted[i]; else l = (l & ~(((1u << items[i].bits) - 1) << items[i].shift)) | (uint32_t)wanted[i] << items[i].shift; }
-        if (back_to_game) { lab.bump = lab.ao = lab.detail = lab.between = lab.night = 0; }
+        if (back_to_game) { lab.bump = lab.ao = lab.detail = lab.between = lab.night = lab.torch = 0; }
         memset(touched, 0, sizeof touched); changed = false;
         render_change(l, !back_to_game, memcmp(&before, &lab, sizeof lab) != 0); back_to_game = false;
     }
     for (unsigned i = 0; i < ITEMS; i++) now_[i] = value(render_look(), i);
     web_title(render_name(), game, sizeof game);
     if (want_picture || want_full) {
-        static uint8_t light[256]; static float was; if (was != render_gamma()) { was = render_gamma(); for (int i = 0; i < 256; i++) light[i] = (uint8_t)(powf((float)i / 255, was) * 255 + 0.5f); }      // as bright as on the monitor
+        static uint8_t light[256]; render_light(light);
         static uint8_t px[1024 * 1024 * 4]; int w, h;
         if (render_read_front(px, &w, &h)) {
             if (want_picture) { bmp(shot, px, w, h, SW, SH, light); shot_no++; }

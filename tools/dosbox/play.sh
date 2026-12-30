@@ -1,12 +1,12 @@
 #!/bin/bash
 # play.sh [GAME] [--direct] [--tour]: a DOS game in DOSBox on this computer, drawn by the real Pi. README.md says how to build DOSBox and what goes where.
-#   GAME      a folder in build/games. quake and gta start by themselves, others stop at the DOS prompt
+#   GAME      a folder in build/games. quake, gta and tomb (tomb.py makes it) start by themselves, others stop at the DOS prompt
 #   --direct  the stream goes to the Pi over the network, not through the BB48R and the wires
 #   --tour    once the 3D has started, shows the Pi's picture settings one after the other, 6 seconds each
 cd "$(dirname "$0")/build" || exit 1; game=quake; direct=; tour=; PI=${PI:-glidezero.local}; PORT=${PORT:-7300}
 for a in "$@"; do case $a in --direct) direct=1;; --tour) tour=1;; -*) sed -n 2,5p ../play.sh | cut -c3-; exit 2;; *) game=$a;; esac; done
 up=$(echo "$game" | tr a-z A-Z); [ -d "games/$up" ] || { echo "There is no build/games/$up"; ls games; exit 1; }
-case $up in QUAKE) run=("cd quake" "qglide -mem 24 ${QUAKE:-}");; GTA) run=("cd gta\\gtados" "demofx");; *) run=("cd $up");; esac
+case $up in QUAKE) run=("cd quake" "qglide -mem 24 ${QUAKE:-}");; GTA) run=("cd gta\\gtados" "demofx");; TOMB) run=("mount d \"$PWD/games/TOMB\" -t cdrom" "cd tomb" "tomb");; *) run=("cd $up");; esac
 # not cycles=max: DOSBox takes waiting for the card for overload, and turns itself down for good
 printf '[sdl]\noutput=surface\nautolock=true\n[dosbox]\nmemsize=63\n[cpu]\ncore=dynamic\ncycles=%s\n' "${CYCLES:-fixed 200000}" > play.conf
 c=(-c "mount c \"$PWD/games\"" -c "c:"); for r in "${run[@]}"; do c+=(-c "$r"); done; export GLIDEISA_VIEW=$PI:$PORT

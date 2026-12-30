@@ -42,7 +42,7 @@ static sprite_t *sprite(const uint16_t *t, int size, float s, float v) {
     int x0 = size, x1 = -1, y0 = size, y1 = -1;    // the body: columns that are solid for more than half the length, so no mirrors and no open door
     for (int x = 0; x < p->w; x++) { int n = 0; for (int y = 0; y < p->h; y++) if (t[y * size + x] >> 15) { n++; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (n * 100 > p->h * 55) { if (x < x0) x0 = x; x1 = x; } }
     p->x0 = (float)x0; p->x1 = (float)x1 + 1; p->y0 = (float)y0; p->y1 = (float)y1 + 1;
-    int bw = x1 - x0 + 1, bh = y1 - y0 + 1; 
+    int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
     // Tried on all 1,034 sprites of the demo's STYLE001.G24. Long ones are buses, lorries, tanks and trains; a motorbike that leans has a wide picture but a narrow body.
     bool car = size == 128 ? bh >= 68 && bw >= 28 : bh >= 50 && bw >= 20 && bw <= 46; p->kind = car ? CAR : size == 64 && bh >= 34 && bh <= 46 && bw >= 5 && bw <= 16 ? BIKE : OTHER; return p;
 }

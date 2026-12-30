@@ -8,6 +8,7 @@
 #include "glide_stream.h"
 #include "lab.h"
 #include "night.h"
+#include "torch.h"
 #include "output.h"
 #include "post.h"
 
@@ -46,8 +47,8 @@ static inline float clampf(float v, float a, float b) { return v >= a ? (v <= b 
 // ---------------------------------------------------------------- shaders
 typedef struct {
     bool used, unit1; uint32_t key[5];
-    GLuint prog; GLint u_night, u_size, u_shift, u_const, u_fog, u_key, u_aref, u_bias, u_bias1, u_texel;
-    bool set; float now[22];                    // what the uniforms were last set to
+    GLuint prog; GLint u_night, u_torch, u_size, u_shift, u_const, u_fog, u_key, u_aref, u_bias, u_bias1, u_texel;
+    uint32_t torch_age; bool set; float now[22];                    // what the uniforms were last set to
 } shader_t;
 #define SHADERS 256
 static shader_t shaders[SHADERS];
@@ -68,6 +69,8 @@ static const char fs_blit[] =
     "void main() { vec4 c = texture2D(u_tex, v_uv); if (c.a < u_gamma.y) discard; gl_FragColor = vec4(pow(c.rgb, vec3(u_gamma.x)), u_gamma.z); }\n";
 
 static bool night_on(void);
+static bool torch_on(void);
+static torch_t torch_was;                      // what the shapes that are waiting are lit with
 static float night_kind;                       // see night_shape()
 // How fast a value changes from pixel to pixel (dFdx, fwidth). Mesa's driver for the Pi's GPU has it only in desktop OpenGL's own language,
 // so there the same shaders are compiled as that. DERIV tells them that it is there.
@@ -144,7 +147,7 @@ static int wall_unit(void) { return unit1_on() && !R(GS_R_TEXMODE, 4, 2) && R(GS
 static shader_t *get_shader(void) {
     uint32_t atest = R(GS_R_ALPHATEST, 0, 3), key[5] = {
         reg[GS_R_COLORCOMBINE] & 0x1fffff, reg[GS_R_ALPHACOMBINE] & 0x1fffff, reg[GS_R_TEXCOMBINE] & 0x1fffffff,
-        atest | (reg[GS_R_FOGMODE] & 0x3ff) << 4 | R(GS_R_CHROMA, 24, 1) << 16 | (uint32_t)cutout() << 17 | (uint32_t)lab.bump << 18 | (uint32_t)lab.detail << 20 | (uint32_t)(wall_unit() && (lab.bump || lab.detail)) << 22 | (uint32_t)night_on() << 23, unit1_on() ? 0x80000000u | (reg[GS_R_TEXCOMBINE1] & 0x1fffffff) : 0 };
+        atest | (reg[GS_R_FOGMODE] & 0x3ff) << 4 | R(GS_R_CHROMA, 24, 1) << 16 | (uint32_t)cutout() << 17 | (uint32_t)lab.bump << 18 | (uint32_t)lab.detail << 20 | (uint32_t)(wall_unit() && (lab.bump || lab.detail)) << 22 | (uint32_t)night_on() << 23 | (uint32_t)torch_on() << 24, unit1_on() ? 0x80000000u | (reg[GS_R_TEXCOMBINE1] & 0x1fffffff) : 0 };
     uint32_t h = (key[0] * 31 + key[1]) * 31 + key[2] * 17 + key[3] + key[4] * 101; h ^= h >> 13;
     shader_t *sh = NULL;
     for (int i = 0; i < SHADERS; i++) {
@@ -176,7 +179,7 @@ static shader_t *get_shader(void) {
     bool tex = strstr(crgb, "tc.") || strstr(ca, "tc.") || (chroma && strstr(other, "tc."));
     uint32_t fog = key[3] >> 4 & 0x3ff;
     // Only then in the source: every other shader stays letter for letter as it was, and in the driver's store of finished ones
-    int n = key[3] >> 23 & 1 ? snprintf(src, sizeof src, "uniform highp float u_night;\n") : 0;
+    int n = key[3] >> 23 & 1 ? snprintf(src, sizeof src, "uniform highp float u_night;\n") : key[3] >> 24 & 1 ? snprintf(src, sizeof src, TORCH_HEAD) : 0;
     n += snprintf(src + n, sizeof src - n,
         "precision highp float; varying vec4 v_col; varying highp vec3 v_tex; varying highp vec3 v_tex1;\n"
         "%s"
@@ -221,6 +224,11 @@ static shader_t *get_shader(void) {
         "  vx = dFdx(uv) / u_texel.xy; vy = dFdy(uv) / u_texel.xy; some *= clamp(1.6 - 0.8 * max(length(vx), length(vy)), 0.0, 1.0);      // far away the grain is finer than a pixel, and would only be noise\n"
         "  vec2 to = vx * s.x + vy * s.y; to *= u_texel.xy / max(length(to), 1e-9);\n"
         "  c.rgb *= clamp(1.0 + (dot(WV.rgb, Y) - dot(texture2D(WT, uv + to, WB).rgb, Y)) * some * %s, 0.3, 1.7);\n }\n#endif\n", bumpy[key[3] >> 18 & 3]);
+    if (key[3] >> 24 & 1) {
+        n += snprintf(src + n, sizeof src - n, "%s", TORCH_LIGHT);
+        if (tex && key[3] >> 18 & 3) n += snprintf(src + n, sizeof src - n, TORCH_BUMP, bumpy[key[3] >> 18 & 3]);
+        n += snprintf(src + n, sizeof src - n, TORCH_ADD, tex ? "tc.rgb" : "c.rgb");
+    }
     static const char *cmp[8] = { "false", "<", "==", "<=", ">", "!=", ">=", "true" };
     if (atest == 0) n += snprintf(src + n, sizeof src - n, " discard;\n");
     else if (key[3] >> 17 & 1) n += snprintf(src + n, sizeof src - n,
@@ -248,6 +256,7 @@ static shader_t *get_shader(void) {
     glUniform1i(glGetUniformLocation(sh->prog, "u_fogtab"), 1);
     glUniform1i(glGetUniformLocation(sh->prog, "u_tex1"), 2);
     sh->u_night = glGetUniformLocation(sh->prog, "u_night");
+    sh->u_torch = glGetUniformLocation(sh->prog, "u_torch"); sh->torch_age = torch_now.age - 1;
     sh->u_texel = glGetUniformLocation(sh->prog, "u_texel");
     sh->u_bias1 = glGetUniformLocation(sh->prog, "u_bias1");
     sh->u_size = glGetUniformLocation(sh->prog, "u_size"); sh->u_shift = glGetUniformLocation(sh->prog, "u_shift"); sh->u_const = glGetUniformLocation(sh->prog, "u_const");
@@ -508,7 +517,7 @@ static void pointers(const vert_t *v) {
 }
 
 static void draw_batch(void);
-static void night_note(const vert_t *v, int n);
+static void night_note(const vert_t *v, int n, uint32_t flags);
 static uint32_t made_size;                      // counts set_size() making new pictures
 static void attach_depth(void);
 static float depth_value(uint32_t v);
@@ -652,6 +661,11 @@ static void draw_batch(void) {
         if (all) set_view(i);
         if (all || known.misc != misc || memcmp(known.clip, &reg[GS_R_CLIPMIN], sizeof known.clip)) apply_clip();
         if (views > 1 || !sh->set) glUniform2f(sh->u_shift, (views > 1 ? turned[i][0] * 2.0f / scr_w : 0) - 1.0f, (views > 1 ? turned[i][1] * 2.0f / scr_h : 0) - 1.0f);
+        if (sh->u_torch >= 0 && (views > 1 || sh->torch_age != torch_now.age)) {       // its first line counts the game's pixels. A view may be a quarter of a larger picture, or have big x big pixels for each
+            float v[3][4], k = torch_now.v[0][0]; memcpy(v, torch_now.v, sizeof v); int bx = views > 1 ? i % 2 * scr_w : 0, by = views > 1 ? i / 2 * scr_h : 0;
+            if (views > 1) { v[0][1] -= (float)bx * k; v[0][2] -= (float)by * k; } else v[0][0] = k / (float)big;
+            glUniform4fv(sh->u_torch, 3, v[0]); sh->torch_age = torch_now.age;
+        }
         draw_view(mode);
     }
     if (samples) glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
@@ -899,7 +913,7 @@ static void draw(uint32_t flags, const uint32_t *p, uint32_t len, bool two) {
     if (len % size || (flags & 0xe0) > GS_P_POINTS) { rstats.bad++; return; }
     int n = (int)(len / size); const corner_t k = corner_now(flags, two, false);
     for (int i = 0; i < n; i++) p = corner(&k, p, &v[i]);
-    night_note(v, n);
+    night_note(v, n, flags);
     uint32_t shape = flags & 0xe0;
     GLenum mode = shape == GS_P_LINES ? GL_LINES : shape == GS_P_POINTS ? GL_POINTS : GL_TRIANGLES;
     if (mode != batch_mode) { flush(); batch_mode = mode; }
@@ -939,7 +953,12 @@ static uint32_t get_long(bytes_t *b, int code, uint32_t old) {
 // Night in GTA (lab.night): the picture's alpha, which the game does not use, holds how far away each pixel is.
 static char name_[GS_NAME_MAX + 1];
 static bool night_on(void) { return lab.night && views == 1 && !samples && !to_front && !making && night_game(name_); }
-static void night_note(const vert_t *v, int n) {
+// Tomb Raider's torch (lab.torch) is drawn by the game's own shaders, with torch.h's lines in them while it shines
+static bool torch_here(void) { return lab.torch && torch_game(name_); }
+static bool torch_on(void) { return lab.torch && torch_lit() && torch_game(name_); }
+static void torch_note(bool changed) { if (changed) { torch_t t = torch_now; torch_now = torch_was; flush(); torch_now = t; } torch_was = torch_now; }
+static void night_note(const vert_t *v, int n, uint32_t flags) {
+    if (torch_here()) torch_note(torch_shape(v, n, !(flags & (GS_V_COLOR | GS_V_ST16 | GS_V_STF)), (reg[GS_R_BLEND] & 0xffff) != 0x0404));
     if (!night_on()) return;
     uint32_t a = reg[GS_R_TEXADDR] & ~3u, f = reg[GS_R_TEXFORMAT]; int size = 256 >> (f >> 12 & 15); uint32_t len = (uint32_t)(size * size * 2); bool whole = (f & 15) == 0xb && (size == 64 || size == 128) && (f >> 16 & 7) == 3 && a + len <= GS_TEXMEM_TOTAL;
     uint32_t st = 0; if (whole) for (uint32_t p = a / PAGE; p <= (a + len - 1) / PAGE; p++) if (page_stamp[p] > st) st = page_stamp[p];
@@ -1003,7 +1022,7 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
         memcpy(out + nout, tri, sizeof tri);
         if ((nout += 3) == OUT) { add_tris(done, out, nout); nout = 0; }
     }
-    if (nseen) night_note(done + 1, nseen);
+    if (nseen) night_note(done + 1, nseen, f);
     if (nout) add_tris(done, out, nout);
     return corners == 0 || corners == 3;
 }
@@ -1023,7 +1042,7 @@ static void attach_depth(void) {
     if (has_stencil) glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
     if (depth_tex) { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth_tex, 0); if (has_stencil) glFramebufferTexture2D(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_TEXTURE_2D, depth_tex, 0); }
 }
-static uint32_t shape_now(void) { return (look & (GS_LOOK_PUT(7, GS_LOOK_AA) | GS_LOOK_PUT(1, GS_LOOK_DOUBLE))) | (uint32_t)(lab.ao > 0) << 31 | (uint32_t)(lab.bump || lab.detail) << 30 | (uint32_t)want_steps() << 29; }
+static uint32_t shape_now(void) { return (look & (GS_LOOK_PUT(7, GS_LOOK_AA) | GS_LOOK_PUT(1, GS_LOOK_DOUBLE))) | (uint32_t)(lab.ao > 0) << 31 | (uint32_t)(lab.bump || lab.detail || lab.torch) << 30 | (uint32_t)want_steps() << 29; }
 static uint32_t game_look; static bool forced;     // what the game's settings file asked for, and whether the web page has the last word
 static void new_context(unsigned f) {          // everything in the old one is gone
     out_fbo = f; for (int i = 0; i < TEXTURES; i++) texs[i].used = false;
@@ -1047,9 +1066,9 @@ static void set_size(int w, int h) {
             if (fresh) new_context(f);
             if (!samples) fprintf(stderr, "this GPU driver has no multisampling: drawn without\n");
         }
-        if ((lab.ao || lab.bump || lab.detail) && !strstr((const char *)glGetString(GL_EXTENSIONS), "GL_OES_standard_derivatives") && !output_desktop()) {
+        if ((lab.ao || lab.bump || lab.detail || lab.torch) && !strstr((const char *)glGetString(GL_EXTENSIONS), "GL_OES_standard_derivatives") && !output_desktop()) {
             unsigned f = out_fbo;
-            if (output_go_desktop(&f)) new_context(f); else fprintf(stderr, "this GPU driver cannot do bump mapping, detail textures or ambient occlusion\n");
+            if (output_go_desktop(&f)) new_context(f); else fprintf(stderr, "this GPU driver cannot do bump mapping, detail textures, the torch or ambient occlusion\n");
         }
         int bw = w * (views > 1 ? 2 : big), bh = h * (views > 1 ? 2 : big);
         const char *ext = (const char *)glGetString(GL_EXTENSIONS);
@@ -1138,7 +1157,11 @@ static void read_back(int front, int x, int y, int w, int h) {
 }
 
 const char *render_name(void) { return name_; }
-float render_gamma(void) { return gamma_; }
+// What show() does to each colour, for pictures that do not go to the monitor
+void render_light(uint8_t to[256]) {
+    static uint8_t light[256]; static float was; if (was != gamma_) { was = gamma_; for (int i = 0; i < 256; i++) light[i] = (uint8_t)(powf((float)i / 255, 1 / was) * 255 + 0.5f); }
+    memcpy(to, light, sizeof light);
+}
 static int want_len(uint32_t op) {
     switch (op) {
     case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: case GS_READ: return 2; case GS_PALAGAIN: return 1; case GS_COPY: return 3;
@@ -1159,11 +1182,12 @@ static void command(uint32_t hdr, const uint32_t *p) {
             fprintf(stderr, "HELLO not understood: magic %08x, version %u, %dx%d\n", p[0], p[1], w, h);
             rstats.bad++; session = false; return;
         }
-        name_[0] = 0; hello(w, h); if (render_speed) render_speed(-1); if (render_intro) render_intro(-1);
+        name_[0] = 0; torch_new(); torch_was = torch_now; hello(w, h); if (render_speed) render_speed(-1); if (render_intro) render_intro(-1);
         break; }
     case GS_SWAP:
         flush();
         if (night_on()) night_picture(back);
+        if (torch_here()) { torch_size(scr_w, scr_h); torch_frame(); torch_was = torch_now; }
         steps_tex = 0; if (want_steps()) { if (depth_tex) take_steps(back); else { bind_draw(back); depth_to_alpha(); } }
         if (lab.ao && !ao_done && deep >= 8) ao();
         ao_done = false; deep = 0;
@@ -1218,7 +1242,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, 64, 1, 0, GL_ALPHA, GL_UNSIGNED_BYTE, p);
         glActiveTexture(GL_TEXTURE0);
         break;
-    case GS_LFB: if (len < 3) rstats.bad++; else lfb_write(flags, p, len, false); break;
+    case GS_LFB: if (len < 3) rstats.bad++; else if (torch_here()) torch_note(torch_picture((int)(p[1] & 0xffff), (int)(p[1] >> 16))), lfb_write(flags, p, len, false); else lfb_write(flags, p, len, false); break;
     case GS_LFBAGAIN: if (len != 4) rstats.bad++; else lfb_write(flags, p, len, true); break;
     case GS_READ: read_back(flags & 1, p[0] & 0xffff, p[0] >> 16, p[1] & 0xffff, p[1] >> 16); break;
     case GS_COPY: {

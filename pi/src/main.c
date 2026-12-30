@@ -60,7 +60,7 @@ static bool set_lab(const char *t) {
         char *v = strchr(w, '='); if (!v) return false;
         *v++ = 0; int n = atoi(v);
         if (!strcasecmp(w, "ENLARGE") && (n == 0 || n == 2 || n == 4)) lab.enlarge = n; else if (!strcasecmp(w, "BUMP") && n >= 0 && n < 4) lab.bump = n; else if (!strcasecmp(w, "AO") && n >= 0 && n < 4) lab.ao = n; else if (!strcasecmp(w, "DETAIL") && n >= 0 && n < 4) lab.detail = n;
-        else if (!strcasecmp(w, "BETWEEN") && n >= 0 && n < 3) lab.between = n; else if (!strcasecmp(w, "NIGHT") && n >= 0 && n < 2) lab.night = n; else if (!strcasecmp(w, "PACK")) lab.pack = v; else if (!strcasecmp(w, "DUMP")) lab.dump = v; else return false;
+        else if (!strcasecmp(w, "BETWEEN") && n >= 0 && n < 3) lab.between = n; else if (!strcasecmp(w, "NIGHT") && n >= 0 && n < 2) lab.night = n; else if (!strcasecmp(w, "TORCH") && n >= 0 && n < 2) lab.torch = n; else if (!strcasecmp(w, "PACK")) lab.pack = v; else if (!strcasecmp(w, "DUMP")) lab.dump = v; else return false;
     }
     lab_middle = save_middle; return true;
 }

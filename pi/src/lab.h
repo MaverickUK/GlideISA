@@ -8,6 +8,7 @@ typedef struct {
     const char *pack, *dump;       // folders: better textures to use instead, and where to save the game's own
     int bump, ao, detail;          // 0 to 3
     int night;                     // 1 = GTA at night: see night.h
+    int torch;                     // 1 = a torch for Lara in Tomb Raider: see torch.h
     int between;                   // 1 = show a made-up frame before each real one. 2 = make frame n-1 out of n-2 and n, to compare with the real one
 } lab_t;
 extern lab_t lab;
