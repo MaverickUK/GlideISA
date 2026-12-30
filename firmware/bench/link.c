@@ -35,7 +35,7 @@ uint32_t __not_in_flash_func(bench_words)(void) {       // core 0, every turn of
 
 static bool lost(void) {                                // has the Pi stopped? It may drop READY for 12 ms when a block came damaged
     static bool was; static uint32_t since;
-    bool r = gpio_get(PIN_PI_READY); uint32_t now = time_us_32();
+    bool r = pi_is_ready; uint32_t now = time_us_32();
     if (was && !r) { since = now; dropped++; }
     was = r;
     return !r && now - since > 300000;
@@ -108,7 +108,7 @@ static void core1(void) {
     while (!running) tight_loop_contents();
     for (int session = 1;; session++) {
         uint32_t t = time_us_32();
-        while (lost() || !gpio_get(PIN_PI_READY)) if (time_us_32() - t > STUCK) {
+        while (lost() || !pi_is_ready) if (time_us_32() - t > STUCK) {
             t = time_us_32(); printf("Waiting for the Pi. Is glide_pi running on it, and READY (GP%d to the Pi's GPIO17) and ground connected?\n", BP_READY);
         }
         moved(BP_SOE); moved(BP_DACK);

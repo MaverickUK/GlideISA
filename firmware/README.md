@@ -1,4 +1,4 @@
-# Glide ISA card firmware 0.3
+# Glide ISA card firmware 0.3.1
 
 For the rev A card (RP2354B). **Not yet run on real hardware.**
 
@@ -55,6 +55,7 @@ Rules for the driver:
 
 If PI_READY drops part-way through a block, its data is sent again. Hold PI_READY low for at least 10 ms on start-up. The Pi does the same to have a damaged block sent again, before it raises DACK.
 
+Changed in 0.3.1: notices a Pi that has lost its power. Early RP2350 chips read an undriven pin as high (erratum E9), whatever their pull-down does.
 Changed in 0.3: the way back.
 Changed in 0.2: blocks have a header, so a pause in the middle of a command is safe, and each is sent by one DMA.
 

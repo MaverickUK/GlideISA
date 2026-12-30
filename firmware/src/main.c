@@ -156,10 +156,21 @@ static const stream_hal_t hal = { hal_send, hal_send_busy, hal_dreq, hal_dack, h
     hal_request, hal_turn, hal_turn_done, hal_turn_end, hal_feed, hal_feed_busy, hal_feed_stop };
 
 // ---------------------------------------------------------------- interrupts
+/* Early RP2350 chips (erratum E9) hold an undriven pin at about 2 V against their own pull-down while its input is on.
+   So READY stayed high after the Pi had lost its power. Its input is therefore on only while it is read, and only here. */
+static volatile bool pi_is_ready;
+static bool __not_in_flash_func(read_ready)(void) {
+    gpio_set_input_enabled(PIN_PI_READY, true);
+    busy_wait_at_least_cycles(12);
+    bool r = gpio_get(PIN_PI_READY);
+    gpio_set_input_enabled(PIN_PI_READY, false);
+    return pi_is_ready = r;
+}
+
 static void __not_in_flash_func(gpio_irq)(void) {
     if (gpio_get_irq_event_mask(PIN_PI_SYNC) & GPIO_IRQ_EDGE_RISE) {
         gpio_acknowledge_irq(PIN_PI_SYNC, GPIO_IRQ_EDGE_RISE);
-        if (gpio_get(PIN_PI_READY)) swaps++;
+        if (pi_is_ready) swaps++;
     }
 }
 
@@ -301,7 +312,7 @@ int main(void) {
         restore_interrupts(irq);
         if (ctl) control(ctl & 0xffff);
 
-        bool ready = gpio_get(PIN_PI_READY);
+        bool ready = read_ready();
         if (ready != was_ready) {
             stream_link_down(&stream);
             pi_drive(ready);
