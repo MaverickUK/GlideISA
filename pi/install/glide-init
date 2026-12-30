@@ -16,8 +16,8 @@ if [ -n "$trial" ]; then (
     umount /boot/firmware; sync; kill "$(pidof glide_pi)"; sleep 0.4     # so that READY goes low: it would stay high through a restart
     echo 1 > /proc/sys/kernel/sysrq; echo b > /proc/sysrq-trigger
 ) & fi
-# the last two: without them the screen driver does not start
-modprobe -a vc4 raspberrypi_gpiomem i2c_bcm2835 snd_soc_hdmi_codec 2> /dev/kmsg
+# The last two: without them the screen driver does not start. Our own kernel has them all built in, and no /proc/modules
+[ ! -e /proc/modules ] || modprobe -a vc4 raspberrypi_gpiomem i2c_bcm2835 snd_soc_hdmi_codec 2> /dev/kmsg
 n=0; while [ ! -e /dev/dri/card0 ] || [ ! -e /dev/gpiomem ]; do sleep 0.02; n=$((n + 1)); [ $n -gt 500 ] && break; done
 say "devices ready"
 [ -e /opt/glide/lib/libEGL.so.1 ] && export LD_LIBRARY_PATH=/opt/glide/lib

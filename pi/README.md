@@ -33,8 +33,8 @@ What to look for:
 3. `sudo make install && sudo systemctl enable glide_pi`
 
 ### The quick start
-`./install/setup.sh --fast`, after `--card`: the card is ready about 7 s after power on, not 23, and nothing is written to the SD card. Only `glide_pi` runs, so there is **no network and no login**.
-1. On a PC or Mac with Docker, once: `./install/mesa.sh` makes a small Mesa. Copy `glide-mesa-armhf.tar.gz` to `pi/install` on the Pi. Without it the start takes about 2.4 s longer.
+`./install/setup.sh --fast`, after `--card`: the card is ready 4.3 s after a reset, not 23, and nothing is written to the SD card. Only `glide_pi` runs, so there is **no network and no login**.
+1. On a PC or Mac with Docker, once: `./install/mesa.sh` makes a small Mesa, and `./install/kernel.sh` a small Linux kernel. Copy `glide-mesa-armhf.tar.gz` and `glide-kernel-armhf.img` to `pi/install` on the Pi. Without them the start takes about 2.4 s and 2 s longer. Both are for a 32-bit system, the kernel only for a Zero 2 W.
 2. `./install/setup.sh --try-fast`, then `sudo reboot "0 tryboot"`: one quick start of 90 seconds. The normal system then comes back by itself, with a report in `/boot/firmware/glide_try.log`.
 3. `./install/setup.sh --fast` makes it the start for good.
 

@@ -5,21 +5,28 @@
 # setup.sh --try-fast   the same for one start of 90 seconds, then the normal system comes back with a report in glide_try.log
 # setup.sh --normal  ends the quick start. Without a way in: delete the "quick start" lines at the end of config.txt in any PC
 # setup.sh --undo    puts the start-up files back as they were and stops glide_pi from starting
-set -e; cd "$(dirname "$0")/.."; BOOT=${BOOT:-/boot/firmware}; SUDO=${SUDO-sudo}; want=$1
+set -e; cd "$(dirname "$0")/.."; BOOT=${BOOT:-/boot/firmware}; SUDO=${SUDO-sudo}; KIT=${KIT:-install}; want=$1
 say() { printf '\n== %s\n' "$1"; }
 case $want in ''|--card|--fast|--try-fast|--normal|--undo) ;; *) sed -n 2,7p "$0" | cut -c3-; exit 2;; esac
 mark='# glide_pi quick start: delete from here to the end for the normal system'
-no_fast() { $SUDO sed -i "/^$mark/,\$d" "$BOOT/config.txt"; $SUDO rm -f "$BOOT/cmdline_fast.txt" "$BOOT/tryboot.txt"; }
+no_fast() { $SUDO sed -i "/^$mark/,\$d" "$BOOT/config.txt"; $SUDO rm -f "$BOOT/cmdline_fast.txt" "$BOOT/tryboot.txt" "$BOOT/glide-kernel.img"; }
 if [ "$want" = --normal ]; then no_fast; echo "Done. The next start is the normal system."; exit 0; fi
 if [ "$want" = --fast ] || [ "$want" = --try-fast ]; then
     grep -q '^# glide_pi$' "$BOOT/config.txt" || { echo "Run setup.sh --card first"; exit 1; }
     no_fast; DEST=${DEST:-}; $SUDO install -D -m 755 install/glide-init "$DEST/usr/local/sbin/glide-init"
-    mesa=install/glide-mesa-$(dpkg --print-architecture).tar.gz
+    mesa=$KIT/glide-mesa-$(dpkg --print-architecture).tar.gz
     if [ -f "$mesa" ]; then $SUDO rm -rf "$DEST/opt/glide"; $SUDO mkdir -p "$DEST/opt"; $SUDO tar xzf "$mesa" -C "$DEST/opt"
     elif [ ! -e "$DEST/opt/glide/lib/libEGL.so.1" ]; then echo "No $mesa: using the system's Mesa, about 2.4 s slower to start. install/mesa.sh makes it."; fi
+    # our own kernel and the small firmware: only tried on a Zero 2 W, the kernel with a 32-bit system
+    img=$KIT/glide-kernel-$(dpkg --print-architecture).img; zero2=
+    case $(tr -d '\0' < "${MODEL:-/proc/device-tree/model}" 2>/dev/null) in *"Zero 2"*)
+        zero2='start_file=start_cd.elf fixup_file=fixup_cd.dat gpu_mem=16'
+        if [ -f "$img" ]; then $SUDO cp "$img" "$BOOT/glide-kernel.img"; zero2="$zero2 kernel=glide-kernel.img"
+        else echo "No $img: using the system's kernel, about 2 s slower to start. install/kernel.sh makes it."; fi;;
+    esac
     trial=; to=config.txt; [ "$want" = --try-fast ] && { trial=' glide.trial=90'; to=tryboot.txt; $SUDO cp "$BOOT/config.txt" "$BOOT/$to"; }
     tr ' ' '\n' < "$BOOT/cmdline.txt" | grep -v -E '^(init=.*|rw|ro|rootwait|)$' | tr '\n' ' ' | sed "s|\$|ro rootwait panic=5 initcall_blacklist=dwc_otg_driver_init init=/usr/local/sbin/glide-init$trial\n|" | $SUDO tee "$BOOT/cmdline_fast.txt" >/dev/null
-    printf '%s\n' "$mark" '[all]' cmdline=cmdline_fast.txt auto_initramfs=0 camera_auto_detect=0 display_auto_detect=0 initial_turbo=60 kernel_watchdog_timeout=60 | $SUDO tee -a "$BOOT/$to" >/dev/null
+    printf '%s\n' "$mark" '[all]' cmdline=cmdline_fast.txt auto_initramfs=0 camera_auto_detect=0 display_auto_detect=0 initial_turbo=60 kernel_watchdog_timeout=60 $zero2 | $SUDO tee -a "$BOOT/$to" >/dev/null
     sync; if [ -n "$trial" ]; then echo 'Ready. Start it with: sudo reboot "0 tryboot"'; else echo "Ready. From the next start only glide_pi runs."; fi; exit 0
 fi
 if [ "$want" = --undo ]; then
