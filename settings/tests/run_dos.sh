@@ -11,6 +11,6 @@ use 'C:\QUAKE' svga_s3 2 Down Right F10 F3;     is "one setting" $T/c/QUAKE/GLID
 use 'C:\QUAKE /16' svga_s3 3 Right F10 F3;      is "in 16-bit colour" $T/c/QUAKE/GLIDEISA.CFG "AUTHENTIC=1 |"
 use 'C:\RAIDER /8' svga_s3 2 Down Right F10 F3; is "the player's lines" $T/c/RAIDER/GLIDEISA.CFG "; Mine |MYLINE=7 |"
 use 'C:\QUAKE' vgaonly 2 Down Right F3 n;       is "leaving without saving, plain VGA" $T/c/QUAKE/GLIDEISA.CFG "AUTHENTIC=1 |"
-use 'C:\QUAKE' svga_s3 7 Right F10 F3;          is "overclocking" $T/c/QUAKE/GLIDEISA.CFG "AUTHENTIC=1 |PISPEED=FAST |"
+use 'C:\QUAKE' svga_s3 7 Left Right Right Right Down Right Right Right Right Right Left F10 F3; is "overclocking, and the sliders stop at their ends" $T/c/QUAKE/GLIDEISA.CFG "AUTHENTIC=1 |PISPEED=1075 |PIGRAPHICS=375 |"
 use 'C:\QUAKE' svga_s3 7 F9 F10 F3;             is "and the defaults" $T/c/QUAKE/GLIDEISA.CFG ""
 echo "GLIDMIND.EXE: $n checks, $fail failed"; exit $((fail > 0))

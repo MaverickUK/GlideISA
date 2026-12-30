@@ -55,6 +55,12 @@ static u32 read_look(const char *t) {
         | GS_LOOK_PUT(choice(t, "SHARP", level, 0), GS_LOOK_SHARP) | GS_LOOK_PUT(choice(t, "BLUR", level, 0), GS_LOOK_BLUR) | GS_LOOK_PUT(choice(t, "DOF", level, 0), GS_LOOK_DOF)
         | GS_LOOK_PUT(choice(t, "BLOOM", level, 0), GS_LOOK_BLOOM) | GS_LOOK_PUT(choice(t, "VIBRANCE", level, 0), GS_LOOK_VIB) | GS_LOOK_PUT(choice(t, "STYLE", "NORMAL MONO GREEN AMBER CEL", 0), GS_LOOK_STYLE);
 }
+/* A speed for the Pi in MHz, as the stream wants it: 0 = normal, and never more than the most it may be. */
+static u32 mhz(const char *t, const char *name, u32 normal, u32 most) {
+    const char *p = value(t, name); u32 v = p ? number(p, 10) : 0;
+    v = v > most ? most : v / GS_SPEED_STEP * GS_SPEED_STEP;
+    return v > normal ? v : 0;
+}
 static void read_settings(void) {
     static char t[1025]; const char *p; int f = hw_open("GLIDEISA.CFG"), n;
     if (f < 0) return;
@@ -68,7 +74,8 @@ static void read_settings(void) {
     if (settings.rush) settings.tmus = 1;
     settings.look = read_look(t);
     settings.intro = choice(t, "INTRO", "OFF ON FIRST", 1); if (settings.intro > 2) settings.intro = 1;
-    settings.speed = choice(t, "PISPEED", "NORMAL FAST", 0) == 1;
+    n = choice(t, "PISPEED", "NORMAL FAST", 0) == 1 ? 1100 : (int)mhz(t, "PISPEED", GS_CPU_NORMAL, GS_CPU_MAX);      /* FAST: from driver 0.18 */
+    settings.speed = GS_SPEED_PUT(n, mhz(t, "PIGRAPHICS", GS_GRAPHICS_NORMAL, GS_GRAPHICS_MAX));
     if ((p = value(t, "GAMMA")) != 0) {
         settings.gamma = (float)number(p, 10);
         while (*p >= '0' && *p <= '9') p++;

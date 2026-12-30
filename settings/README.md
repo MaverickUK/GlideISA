@@ -54,16 +54,30 @@ When a game switches the card on, the Glide ISA logo spins in over a circuit boa
 - It needs driver 0.17 and `glide_pi` 0.14. With an older one there is no animation and no wait.
 
 ## Overclocking the Pi
-`PISPEED=FAST` runs the Pi's processor at 1100 MHz instead of 1000 while that game is open. Off unless chosen.
-- **What it gains**, measured on a Pi Zero 2 W: 8% in a busy Quake scene, 1% in a light one. Not the graphics, and not the ISA bus.
+Two sliders, for while that game is open. Both are at normal unless moved.
+
+| Line | Speeds, in steps of 25 MHz | What it gains, on a Pi Zero 2 W |
+|---|---|---|
+| `PISPEED=1150` | The processor: 1000 (normal) to 1300 | Busy Quake scenes: 3 to 9% at 1100, 11 to 16% at 1200. Light ones 1% |
+| `PIGRAPHICS=325` | The graphics: 300 (normal) to 400 | About 6% at 350 with several effects on |
+
+The bar under each slider shows the risk:
+
+| | Processor | Graphics |
+|---|---|---|
+| Green: low risk | up to 1100 | up to 325 |
+| Yellow: some risk | up to 1200 | up to 350 |
+| Red: may freeze | up to 1300 | up to 400 |
+
+- The ISA bus and the PC are not changed.
 - **Side effects:** the Pi runs warmer and takes more power from the PC's 5 volts. An overclocked part can freeze or draw wrongly.
 - **It cannot stop the card from working.** The Pi always starts at its normal speed, and nothing is written to its SD card.
 - Before a game runs fast, the Pi checks its processor and graphics against known results, in about 0.1 seconds.
 - At 80 °C it goes back to normal until it is below 70. It also goes back 30 seconds after the last picture.
 - If the voltage drops, a check fails or something freezes, it stays at normal speed until the PC has been switched off and on.
-- `STATS=2` shows `FAST` while it is on, or why it is not: `TOO HOT`, `LOW 5V`, `FAILED` or `HUNG`. Nothing there: the Pi cannot do it.
+- `STATS=2` shows the speeds, such as `1150/325`, while it is on, or why it is not: `TOO HOT`, `LOW 5V`, `FAILED` or `HUNG`. Nothing there: the Pi cannot do it.
 
-It needs driver 0.18, `glide_pi` 0.15, a Zero 2 W and the [quick start](../pi/README.md#the-quick-start). [What was measured](../docs/status.md#overclocking-the-pi).
+It needs driver 0.19, `glide_pi` 0.16, a Zero 2 W and the [quick start](../pi/README.md#the-quick-start). [What was measured](../docs/status.md#overclocking-the-pi).
 
 ## How it works
 | File | Job |

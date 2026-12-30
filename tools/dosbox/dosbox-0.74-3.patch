@@ -26,3 +26,25 @@
 +			cmos.cpp disney.cpp gus.cpp glideisa.cpp mpu401.cpp ipx.cpp ipxserver.cpp dbopl.cpp
  
  
+--- a/src/gui/render.cpp
++++ b/src/gui/render.cpp
+@@ -145,7 +145,9 @@
+ 	render.scale.lineHandler( src );
+ }
+ 
++extern bool glideisa_view; void GLIDEISA_NewMode(void);
+ bool RENDER_StartUpdate(void) {
++	if (glideisa_view) return false;
+ 	if (GCC_UNLIKELY(render.updating))
+ 		return false;
+ 	if (GCC_UNLIKELY(!render.active))
+@@ -514,7 +516,9 @@
+ 	}
+ }
+ 
++void RENDER_Again(void) { RENDER_CallBack( GFX_CallBackReset ); }
+ void RENDER_SetSize(Bitu width,Bitu height,Bitu bpp,float fps,double ratio,bool dblw,bool dblh) {
++	GLIDEISA_NewMode();
+ 	RENDER_Halt( );
+ 	if (!width || !height || width > SCALER_MAXWIDTH || height > SCALER_MAXHEIGHT) { 
+ 		return;	

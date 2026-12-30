@@ -9,8 +9,10 @@ int video_bits;
 static u16 pitch, grain, seg; static int bank_now = -1, old_mode; static int two_windows;
 static const u8 rgb[COLOURS][3] = { { 4, 20, 12 }, { 11, 90, 51 }, { 20, 64, 42 }, { 138, 167, 150 }, { 159, 196, 173 }, { 207, 227, 213 }, { 244, 243, 234 }, { 224, 176, 74 }, { 255, 216, 115 }, { 255, 255, 255 }, { 0, 0, 0 },
     { 128, 167, 143 }, { 118, 133, 63 }, { 173, 61, 43 }, { 44, 42, 92 }, { 154, 106, 48 } };
-static u8 raw_of[COLOURS][4], line[640 * 4 + 8];
+static const u8 zone[3][3] = { { 47, 168, 79 }, { 240, 192, 32 }, { 232, 72, 56 } };
+static u8 raw_of[RAWS][4], line[640 * 4 + 8];
 
+static int tint(int c) { static const u8 near_[3] = { C_GOLD2, C_GOLD, C_BRICK }; return video_bits == 4 && c >= C_OK ? near_[c - C_OK] : c; }
 static void pack(const u8 *c, u8 *o) {               /* one pixel, as the card wants it */
     u16 v;
     switch (video_bits) {
@@ -45,7 +47,9 @@ int video_open(int most) {
     }
     if (video_bits <= 8) for (i = 0; i < COLOURS; i++) palette(i, rgb[i]);
     if (video_bits == 8) for (i = 0; i < 216; i++) { c[0] = (u8)(i / 36 * 51); c[1] = (u8)(i / 6 % 6 * 51); c[2] = (u8)(i % 6 * 51); palette(i + 16, c); }
+    if (video_bits == 8) for (i = 0; i < 3; i++) palette(C_OK + i, zone[i]);
     for (i = 0; i < COLOURS; i++) pack(rgb[i], raw_of[i]);
+    for (i = 0; i < 3; i++) pack(zone[i], raw_of[C_OK + i]);
     return 1;
 }
 void video_close(void) { union REGS r; r.w.ax = old_mode; int86(0x10, &r, &r); }
@@ -107,12 +111,13 @@ void picture_row(int x, int y, int n, const u8 *p) {
         planar(x, y, n, c);
     }
 }
-void fill(int x, int y, int w, int h, int c) { static u8 row[640]; memset(row, c, (size_t)w); while (h--) ui_row(x, y++, w, row); }
+void fill(int x, int y, int w, int h, int c) { static u8 row[640]; c = tint(c); memset(row, c, (size_t)w); while (h--) ui_row(x, y++, w, row); }
 
 int text_width(const font_t *f, const char *s, int n) { int w = 0; while (*s && n--) w += f->width[(*s++ & 127) - 32]; return w; }
 void text(const font_t *f, int x, int y, int w, int side, const char *s, int fg, int bg) {
     static u8 row[640]; int r, i, at, tw = text_width(f, s, -1), start = side == LEFT ? 0 : side == CENTRE ? (w - tw) / 2 : w - tw; const char *p;
     if (start < 0) start = 0;
+    fg = tint(fg); bg = tint(bg);
     for (r = 0; r < f->height; r++) {
         memset(row, bg, (size_t)w); at = start;
         for (p = s; *p; p++) {
@@ -174,3 +179,4 @@ int mouse_poll(void) {
     mouse_show();
     return buttons && !was;
 }
+int mouse_held(void) { return buttons; }

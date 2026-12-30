@@ -1145,7 +1145,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
         game_look = p[0];
         if (!forced && p[0] != look) { flush(); look = p[0]; set_size(scr_w, scr_h); }
         break;
-    case GS_SPEED: if (!len) rstats.bad++; else if (render_speed && p[0] == 1) { flush(); render_speed(1); known.all = false; } break;
+    case GS_SPEED: if (!len) rstats.bad++; else if (render_speed) { flush(); render_speed((int)p[0]); known.all = false; } break;
     case GS_INTRO: if (!len || !p[0] || p[0] > 2) rstats.bad++; else if (render_intro) render_intro((int)p[0]); break;
     case GS_CLEAR: clear_buf(p[0], p[1]); front_drawn |= to_front; break;
     case GS_STATE:

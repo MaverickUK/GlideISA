@@ -1,4 +1,4 @@
-# Two test programs for a Raspberry Pi Pico 2
+# Test programs for a Raspberry Pi Pico 2 and a BB48R
 
 They run the card's own firmware (`../src`) on a Pico 2, which has the same chip in a smaller case.
 **The Pico 2 programs have so far run only in an emulator of the chip**, with the Pi played by a model. The BB48R one has run for real.
@@ -58,6 +58,10 @@ A block sent again now and then is only a sign of long wires: damaged data is no
 Below 4 MB/s, see whether `glide_pi` says `card link: SMI` when it starts (`journalctl -u glide_pi`). If not, it is reading the pins one at a time.
 
 `./install/setup.sh --undo` puts the Pi back.
+
+## 3. DOS games through the wires
+`bb48r_usb.uf2`, for the BB48R only, takes a game's stream from [DOSBox on a Mac](../../tools/dosbox/README.md#on-a-mac-live) over USB and passes it to the Pi with the card's own firmware. Same wires as above.
+Hold BOOTSEL while you plug the board in, and copy the file to the drive. If the Mac shows no drive, `picotool load -x bb48r_usb.uf2` does the same.
 
 ## Building
 As for the card ([firmware/README.md](../README.md)), with `-S bench`. `-DQUICK=1` makes the tests short, for an emulator.

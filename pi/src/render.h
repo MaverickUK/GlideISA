@@ -23,7 +23,7 @@ extern answer_fn render_answer;
 // The start-up animation: called with GS_INTRO's value, with 0 just before any picture is shown, and with -1 when a game opens the card.
 typedef void (*intro_fn)(int what);
 extern intro_fn render_intro;
-extern intro_fn render_speed;                                  // the same for GS_SPEED: -1 = the card was opened, 1 = raised
+extern intro_fn render_speed;                                  // the same for GS_SPEED: -1 = the card was opened, else its dword
 void render_put(unsigned tex, int w, int h);                   // shows a picture that is not the game's, and puts the renderer's things back
 unsigned render_age(void);                                     // another number if the GL context, and all in it, was made again
 unsigned render_out_fbo(void);                                 // changes if a setting needed another GL context

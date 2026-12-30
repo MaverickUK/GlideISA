@@ -4,6 +4,8 @@ DefaultDependencies=no
 After=systemd-udevd.service systemd-udev-trigger.service local-fs.target
 Conflicts=getty@tty1.service shutdown.target
 Before=shutdown.target
+# The screen may not be there yet: try again, however often
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/local/bin/glide_pi --card

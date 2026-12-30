@@ -1,0 +1,102 @@
+--- a/src/dosbox.cpp
++++ b/src/dosbox.cpp
+@@ -85,6 +85,7 @@
+ void SBLASTER_Init(Section*);
+ void GUS_Init(Section*);
+ void MPU401_Init(Section*);
++void GLIDEISA_Init(Section*);
+ void PCSPEAKER_Init(Section*);
+ void TANDYSOUND_Init(Section*);
+ void DISNEY_Init(Section*);
+@@ -558,6 +559,7 @@
+ 
+ 	secprop=control->AddSection_prop("midi",&MIDI_Init,true);//done
+ 	secprop->AddInitFunction(&MPU401_Init,true);//done
++	secprop->AddInitFunction(&GLIDEISA_Init,true);
+ 
+ 	const char* mputypes[] = { "intelligent", "uart", "none",0};
+ 	// FIXME: add some way to offer the actually available choices.
+--- a/src/hardware/Makefile.am
++++ b/src/hardware/Makefile.am
+@@ -10,6 +10,6 @@
+                         memory.cpp mixer.cpp pcspeaker.cpp pci_bus.cpp pic.cpp sblaster.cpp tandy_sound.cpp timer.cpp \
+ 			vga.cpp vga_attr.cpp vga_crtc.cpp vga_dac.cpp vga_draw.cpp vga_gfx.cpp vga_other.cpp \
+ 			vga_memory.cpp vga_misc.cpp vga_seq.cpp vga_xga.cpp vga_s3.cpp vga_tseng.cpp vga_paradise.cpp \
+-			cmos.cpp disney.cpp gus.cpp mpu401.cpp ipx.cpp ipxserver.cpp dbopl.cpp
++			cmos.cpp disney.cpp gus.cpp glideisa.cpp mpu401.cpp ipx.cpp ipxserver.cpp dbopl.cpp
+ 
+ 
+--- a/src/gui/render.cpp
++++ b/src/gui/render.cpp
+@@ -149,7 +149,9 @@
+ 	render.scale.lineHandler( src );
+ }
+ 
++extern bool glideisa_view; void GLIDEISA_NewMode(void);
+ bool RENDER_StartUpdate(void) {
++	if (glideisa_view) return false;
+ 	if (GCC_UNLIKELY(render.updating))
+ 		return false;
+ 	if (GCC_UNLIKELY(!render.active))
+@@ -532,7 +534,9 @@
+ 	}
+ }
+ 
++void RENDER_Again(void) { RENDER_CallBack( GFX_CallBackReset ); }
+ void RENDER_SetSize(Bitu width,Bitu height,Bitu bpp,float fps,double ratio,bool dblw,bool dblh) {
++	GLIDEISA_NewMode();
+ 	RENDER_Halt( );
+ 	if (!width || !height || width > SCALER_MAXWIDTH || height > SCALER_MAXHEIGHT) { 
+ 		return;	
+--- a/src/cpu/dyn_cache.h
++++ b/src/cpu/dyn_cache.h
+@@ -627,7 +627,12 @@
+ 		}
+ 		if (cache_code_start_ptr==NULL) {
+ 			// allocate the code cache memory
+-#if defined (WIN32)
++#if defined(__APPLE__) && defined(__aarch64__)
++			/* Apple's memory for code that is made while running: a thread can write to it or run it, not both at once */
++			cache_code_start_ptr=(Bit8u*)mmap(0,CACHE_TOTAL+CACHE_MAXSIZE+PAGESIZE_TEMP-1+PAGESIZE_TEMP,PROT_READ|PROT_WRITE|PROT_EXEC,MAP_PRIVATE|MAP_ANON|MAP_JIT,-1,0);
++			if (cache_code_start_ptr==(Bit8u*)MAP_FAILED) cache_code_start_ptr=0;
++			pthread_jit_write_protect_np(0);
++#elif defined (WIN32)
+ 			cache_code_start_ptr=(Bit8u*)VirtualAlloc(0,CACHE_TOTAL+CACHE_MAXSIZE+PAGESIZE_TEMP-1+PAGESIZE_TEMP,
+ 				MEM_COMMIT,PAGE_EXECUTE_READWRITE);
+ 			if (!cache_code_start_ptr)
+@@ -643,7 +648,7 @@
+ 			cache_code_link_blocks=cache_code;
+ 			cache_code=cache_code+PAGESIZE_TEMP;
+ 
+-#if (C_HAVE_MPROTECT)
++#if (C_HAVE_MPROTECT) && !(defined(__APPLE__) && defined(__aarch64__))
+ 			if(mprotect(cache_code_link_blocks,CACHE_TOTAL+CACHE_MAXSIZE+PAGESIZE_TEMP,PROT_WRITE|PROT_READ|PROT_EXEC))
+ 				LOG_MSG("Setting execute permission on the code cache has failed");
+ #endif
+--- a/src/cpu/core_dynrec.cpp
++++ b/src/cpu/core_dynrec.cpp
+@@ -33,6 +33,10 @@
+ #include <winbase.h>
+ #endif
+ 
++#if defined(__APPLE__) && defined(__aarch64__)
++#include <pthread.h>
++#include <sys/mman.h>
++#endif
+ #if (C_HAVE_MPROTECT)
+ #include <sys/mman.h>
+ 
+@@ -226,7 +230,13 @@
+ 		cache.block.running=0;
+ 		// now we're ready to run the dynamic code block
+ //		BlockReturn ret=((BlockReturn (*)(void))(block->cache.start))();
++#if defined(__APPLE__) && defined(__aarch64__)
++		pthread_jit_write_protect_np(1);
++#endif
+ 		BlockReturn ret=core_dynrec.runcode(block->cache.start);
++#if defined(__APPLE__) && defined(__aarch64__)
++		pthread_jit_write_protect_np(0);
++#endif
+ 
+ 		switch (ret) {
+ 		case BR_Iret:

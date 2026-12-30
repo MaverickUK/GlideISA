@@ -6,8 +6,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/tmp XDG_CACHE_HOME=/tmp
 mount -t proc proc /proc; mount -t sysfs sys /sys; [ -c /dev/null ] || mount -t devtmpfs dev /dev
 mount -t tmpfs tmp /tmp; mount -t tmpfs run /run
 say() { echo "glide-init: $1" > /dev/kmsg; }
-# Where setup.sh gave the processor a raised speed too, the normal one is the lowest, and glide_pi raises it when a game asks (src/speed.c)
-p=/sys/devices/system/cpu/cpufreq/policy0; g=performance; [ "$(cat $p/cpuinfo_min_freq)" != 1000000 ] || g=powersave; echo $g > $p/scaling_governor
+p=/sys/devices/system/cpu/cpufreq/policy0; echo performance > $p/scaling_governor
 # The firmware starts the watchdog (kernel_watchdog_timeout): it must be fed, or the Pi restarts after 60 s. It also restarts a frozen one.
 # While the speed is raised, glide_pi counts in /run/glide-fast. If that stands still for 10 s it hangs: end it, and it starts again at the
 # normal speed. If it cannot be ended, stop feeding.

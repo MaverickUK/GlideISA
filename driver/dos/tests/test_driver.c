@@ -465,7 +465,7 @@ static void t_intro(void) {
     what = "switched off"; settings.look = 0; settings.intro = 0; nseen = 0; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grSstIdle(); ok(nseen == 1 && seen[0] == -1, "not asked for"); grSstWinClose(); settings.intro = 1; render_intro = NULL;
 }
 static void t_speed(void) {
-    what = "the Pi's speed is asked for"; render_speed = intro; settings.look = GS_LOOK_PUT(1, GS_LOOK_AA); settings.speed = 1; nseen = 0; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grSstIdle(); ok(nseen == 2 && seen[0] == -1 && seen[1] == 1, "once, after the opening"); grSstWinClose();
+    what = "the Pi's speed is asked for"; render_speed = intro; settings.look = GS_LOOK_PUT(1, GS_LOOK_AA); settings.speed = GS_SPEED_PUT(1150, 325); nseen = 0; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grSstIdle(); ok(nseen == 2 && seen[0] == -1 && seen[1] == (int)GS_SPEED_PUT(1150, 325), "once, after the opening"); grSstWinClose();
     what = "normal"; settings.look = 0; settings.speed = 0; nseen = 0; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grSstIdle(); ok(nseen == 1 && seen[0] == -1, "not asked for"); grSstWinClose(); render_speed = NULL;
 }
 static void t_flow(void) {

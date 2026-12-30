@@ -9,11 +9,11 @@ Last updated 30 December 2026.
 | [Pi cover](../hardware/pi-cover/README.md) | 1 | Fit against models of the Pi and the rev B card | Never printed or fitted. How warm the Pi gets under it |
 | Firmware | 0.3.1 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it | A real Pico 2. `bb48r_link` has run on a real [BB48R](#the-link-on-real-wires); the self-test on no real chip |
-| Pi renderer | 0.15 | 91,086 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 46 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings | HDMI and the real card on any Pi |
-| DOS driver | 0.18 | 258,828 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
-| Windows driver | 0.18 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
+| Pi renderer | 0.16 | 91,086 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings | HDMI and the real card on any Pi |
+| DOS driver | 0.19 | 258,828 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Windows driver | 0.19 | The real DLLs under Wine (0.17 to 0.19 only compiled), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
-| Settings programs | 0.1 | 150,025 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98. The start-up animation's and the overclocking choice were saved right by both; the rest of `run_win.sh` was not repeated for them. Both programs run on a [real PC](#first-run-on-a-real-old-pc-a-packard-bell) | On a real PC: the mouse in DOS, `/16`, `/8` and `/4`, large fonts, `GLIDEISA.CPL` |
+| Settings programs | 0.1 | 150,075 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98. All of it was repeated on 30 December with the overclocking sliders: both programs' 12 checks pass. Both programs run on a [real PC](#first-run-on-a-real-old-pc-a-packard-bell) | On a real PC: the mouse in DOS, `/16`, `/8` and `/4`, large fonts, `GLIDEISA.CPL` |
 | Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 72,028 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome. All of it [on a Pi Zero W](#first-run-on-a-real-pi-a-zero-w), the page over Wi-Fi; the effects on a Zero 2 W too | Wi-Fi while reading a real card. No game but Quake |
 
 ## Open questions, most important first
@@ -26,7 +26,7 @@ Last updated 30 December 2026.
 | | |
 |---|---|
 | Processor, memory | Pentium MMX (Intel, family 5 model 4 step 3), 200 MHz by its owner's account, 72 MB |
-| 3D card | A Voodoo 2, to compare ours with later |
+| 3D card | A Voodoo 2, to compare ours with later. GLQuake on it: `timedemo demo1` **42.3 frames a second** at 640x480 in 16 bits. Quake's own software drawing: about 36, probably at 320x240, from memory |
 | System | Windows 95 OSR2 (4.00.1111 B), desktop 800x600 in 16 bits |
 | Addresses for the card | All four are free: 300h, 320h, 340h, 240h. The card can keep its first choice |
 | A read from an empty ISA port | 1.26 microseconds, 8-bit, with a memory manager running. It says little about the card's 16-bit writes: those need the card |
@@ -335,32 +335,50 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 - Not tried: a monitor, a real card, a real game with the animation on.
 
 ## Overclocking the Pi
-30 December 2026, on the Zero 2 W, bare on the desk. [`PISPEED=FAST`](../settings/README.md#overclocking-the-pi) runs the processor at 1100 MHz instead of 1000 while a game is open.
+30 December 2026, on the Zero 2 W, bare on the desk. While a game is open, [`PISPEED` and `PIGRAPHICS`](../settings/README.md#overclocking-the-pi) raise the processor from 1000 MHz to as much as 1300, and the graphics from 300 to as much as 400, in steps of 25.
 
-| | 1000 MHz | 1100 MHz |
-|---|---|---|
-| Quake `demo1`, busy (average of 3) | 59.9 frames/s | 64.8 |
-| Quake `demo2`, light | 230 frames/s | 232 |
-| Card link, SMI | 9.7 MB/s | 9.8 |
+| Quake, frames a second | 1000 MHz | 1100 | 1200 |
+|---|---|---|---|
+| `demo1`, busy | 60.3 | 62.2 (64.8 in an earlier run, from 59.9) | 66.9 |
+| Temple | 99.0 | 108.2 | 114.7 |
+| `demo2`, light | 215 to 220 | 221 | 222 |
 
-Drawn off-screen, as fast as it can go. With all cores and the GPU busy for 45 s it was 65 °C, against 63 °C, with no low voltage, over 550 memory checks right and every picture the same. The graphics ran at 350 MHz in both columns, and in that check.
+Drawn off-screen, as fast as it can go, with the graphics at 300. The card link gains 1%. Graphics at 350 give about 6% with several effects on (35.5 to 37.9 frames a second).
 
-**How it stays safe.** The start-up file gives the Pi a ceiling (`arm_freq=1100`) and makes the normal speeds the lowest ones. `glide_pi` moves between the two while running. The file never changes, so there is no second start and nothing to repair.
-- Of the start, 0.61 s was at 1000 MHz and none at 1100, by Linux's own count.
+**How far this one Pi goes**, with all cores and the GPU busy for 45 s:
+
+| Processor / graphics, MHz | Result |
+|---|---|
+| 1200 / 350 | Right: 165 memory checks, every picture the same, 50 °C |
+| 1000 / 400 | Right, 55 °C |
+| **1300 / 300** and **1300 / 400** | **The Pi froze.** Its watchdog restarted it at normal speed, by itself |
+
+A short climb with lighter work had passed all the way to 1300/400. So a short test proves little, and the red part of the slider means what it says. 1225 to 1275 were not tried under full load. Other Pis will differ.
+
+**How it stays safe.** The start-up files are not changed at all, so every start is at normal speed. `glide_pi` asks the Pi's firmware for the exact speed while it runs, and takes it back afterwards. Nothing is written to the SD card, and no restart is needed.
+- A higher limit in the start-up file was tried first. The Pi then *started* at that limit, and with 1300 it did not start at all, three times out of three. That is why it is not used.
 - `force_turbo` and extra voltage are not used: together they [mark the Pi for good](https://www.raspberrypi.com/documentation/computers/config_txt.html#overclocking-options).
 
-**Frozen on purpose, at 1100 MHz**, in a one-time quick start with the BB48R as the card:
+**From end to end**, with the BB48R asking for 1150/325 over the real wires: raised within the game, held for 40 s at 43 °C, 8 of 8 pictures right, 56.7 frames a second, then back to 1000/300.
+
+**Frozen on purpose, at 1100 MHz**, in a one-time quick start with the BB48R as the card. This was with the earlier version, which used the start-up file; it has not been repeated since:
 - `glide_pi` stopped dead: ended after 15 s, started again 1 s later at 1000 MHz, and stayed there although the raised speed had been asked for.
-- Linux crashed and left dead: the Pi's watchdog restarted it about 10 s later, on the normal system because it was a one-time start. The BB48R had right pictures again 33 s after its last good report.
+- Linux crashed and left dead: the Pi's watchdog restarted it about 10 s later. The BB48R had right pictures again 33 s after its last good report.
 - An attempt to block all four cores only slowed the Pi to a crawl, as Linux keeps 5% for normal programs. Such a crawl does not set the watchdog off.
 
-**Left out: the graphics.** 350 MHz instead of 300 gave about 6% with several effects on. But the Pi's firmware runs the graphics at the ceiling as soon as the processor is up to speed, so it could not start at the normal speed. Memory was not tried.
+**Open:** once, seconds after a start of the normal system at normal speed, the link counted two blocks out of order. The renderer lost its place in the stream (7 bad commands) and the picture stuttered before it recovered. It did not come back in six runs of 50 s, three each with renderer 0.15 and 0.16. The cause is not known.
 
 Not tried:
 - **A real power-on.** The raised speed is only allowed after one, and the tests had to skip that rule. If the Pi reports it differently, the card stays at its normal speed.
 - A new game after `glide_pi` froze: the BB48R does not start again by itself.
-- A real PC, its 5 V, and the heat in a closed case. More than 1100 MHz.
-- The Windows driver 0.18 has only been compiled.
+- A real PC, its 5 V, and the heat in a closed case. Faster memory.
+- The Windows driver 0.19 has only been compiled.
+
+## DOS games on this desk, drawn by the real Pi
+30 December 2026. [DOSBox on a Mac](../tools/dosbox/README.md#on-a-mac-live) runs the game with our DOS driver, and shows the Pi's pictures in its own window.
+**Over the network, without the wires:** Quake's `demo1` plays at 14.6 frames a second, loading included, with 63 KB a frame. The GTA demo's menu is drawn right and moves; no level was tried.
+**Through the BB48R and the wires:** the programs are built, not yet run.
+DOSBox does not imitate ISA's speed, and USB brings about 1 MB/s, so this shows whether games work, not how fast they will be.
 
 ## Ideas for next
 - Detail textures (3dfx's test 21, and some games' close-up walls).

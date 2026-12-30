@@ -12,7 +12,7 @@ Both have run on [one real PC](status.md#first-run-on-a-real-old-pc-a-packard-be
 ## The settings programs, on the old PC (about 15 minutes)
 They need neither card nor driver, and write only small text files. The preview shows roughly what each setting will do. From `prebuilt/`, [more about them](../settings/README.md):
 
-1. **`GLIDMIND.EXE`**, in plain DOS, in a folder of its own. Go through the pages with 1 to 7, F1 and F5, change something and save with F10.
+1. **`GLIDMIND.EXE`**, in plain DOS, in a folder of its own. Go through the pages with 1 to 8, F1 and F5, change something and save with F10.
 2. **`GLIDESET.EXE`**, in Windows. Try the tabs, Apply, and the taskbar icon under Card Options.
 
 Worth writing down, because simulation cannot tell us:

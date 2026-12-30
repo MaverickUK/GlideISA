@@ -12,7 +12,8 @@ static const choice_t onoff[] = { { "Off", "0" }, { "On", "1" } }, offon[] = { {
     board[] = { { "Voodoo Graphics", "SST1" }, { "Voodoo Rush", "RUSH" } }, tmus[] = { { "2, as Voodoo 2", "2" }, { "1, as Voodoo 1", "1" } },
     wait_[] = { { "20 seconds", "20" }, { "10 seconds", "10" }, { "30 seconds", "30" }, { "60 seconds", "60" } },
     intro[] = { { "For every game", "ON" }, { "For the first game only", "FIRST" }, { "Off", "OFF" } },
-    speed[] = { { "Normal (1000 MHz)", "NORMAL" }, { "Fast (1100 MHz)", "FAST" } };
+    speed[] = { { "Normal (1000 MHz)", "NORMAL" }, { "1025 MHz", "1025" }, { "1050 MHz", "1050" }, { "1075 MHz", "1075" }, { "1100 MHz", "1100" }, { "1125 MHz", "1125" }, { "1150 MHz", "1150" }, { "1175 MHz", "1175" }, { "1200 MHz", "1200" }, { "1225 MHz", "1225" }, { "1250 MHz", "1250" }, { "1275 MHz", "1275" }, { "1300 MHz", "1300" } },
+    graphics[] = { { "Normal (300 MHz)", "NORMAL" }, { "325 MHz", "325" }, { "350 MHz", "350" }, { "375 MHz", "375" }, { "400 MHz", "400" } };
 #define C(x) (int)(sizeof x / sizeof *x), x
 /* The first choice is the default, and is not written to the file. */
 const option_t options[KEYS] = {
@@ -28,11 +29,18 @@ const option_t options[KEYS] = {
     { "Read picture back", "READBACK", C(offon), "Turn off for a game that keeps reading the screen and becomes slow. Those reads are then black." },
     { "Speed log", "LOG", C(onoff), "Writes speed figures to GLIDEISA.LOG when the game closes. Errors are always written." },
     { "Start-up animation", "INTRO", C(intro), "The Glide ISA logo, drawn by the Pi when a game starts. The game's first picture waits for it, about 3 seconds. \"First game\" means once each time the PC is switched on." },
-    { "Pi's processor", "PISPEED", C(speed), 0 } };
+    { "Pi's processor", "PISPEED", C(speed), 0 }, { "Pi's graphics", "PIGRAPHICS", C(graphics), 0 } };
 const char *const speed_text[3][2] = {
-    { "What it does", "The Pi's processor runs a tenth faster while a game is open. In Quake, busy scenes gained 8 percent and light ones 1. The graphics, the ISA bus and the PC itself are not changed." },
-    { "Side effects", "The Pi runs warmer and takes more power from the PC. An overclocked part can freeze or draw wrongly, so a game may stop. If that happens, choose Normal." },
-    { "Protection built in", "The Pi always starts at normal speed, so this cannot stop the card from working. It checks itself before a game runs fast. If it gets too hot, it slows down until it is cool. If the voltage drops, a check fails or it freezes, it stays at normal speed until the PC has been switched off and on." } };
+    { "What it does", "The processor helps busy scenes most: in Quake, 3 to 9 percent at 1100 MHz and 11 to 16 at 1200. The graphics help when several effects are on. The ISA bus and the PC itself are not changed." },
+    { "Side effects", "The Pi runs warmer and takes more power from the PC. An overclocked part can freeze or draw wrongly, so a game may stop. Not every Pi can run in the yellow or red." },
+    { "Protection built in", "The Pi always starts at normal speed, so this cannot stop the card from working. It checks itself before a game runs fast, and slows down when hot. If the voltage drops, a check fails or it freezes, it goes back to normal until the PC has been switched off and on." } };
+const short speed_zone[2][4] = { { GS_CPU_NORMAL, 1100, 1200, GS_CPU_MAX }, { GS_GRAPHICS_NORMAL, 325, 350, GS_GRAPHICS_MAX } };
+static const char *const risks[4] = { "Normal", "Low risk", "Some risk", "High risk: may freeze" };
+const char *speed_risk(int k, int v, int *zone) {
+    const short *z = speed_zone[k == K_GRAPHICS]; int mhz = z[0] + v * GS_SPEED_STEP, i = 0;
+    while (i < 3 && mhz > z[i]) i++;
+    *zone = i; return risks[i];
+}
 
 const char *const preset_names[PRESETS + 1] = { "Standard", "Authentic", "Enhanced", "Maximum", "Custom" };
 const char *const card_names[CARDS + 1] = { "This card", "Voodoo Graphics, 1996", "Matrox Mystique, 1996", "Voodoo 3, 1999", "RIVA TNT2 in 32-bit, 1999", "Voodoo 5 5500, 2000", "GeForce3, 2001", "Custom" };
@@ -99,7 +107,12 @@ static int choice_of(int k, const char *v) {            /* -1 = none of them */
     if (k == K_OUT) { if (word_is(v, "OFF")) return 0; if (word_is(v, "VOODOO1")) return 1; if (word_is(v, "VOODOO3")) return 2; }
     if (k == K_STATS) { if (word_is(v, "OFF")) return 0; if (word_is(v, "FPS")) return 1; if (word_is(v, "ALL")) return 2; }
     if (k == K_INTRO) { if (word_is(v, "1")) return 0; if (word_is(v, "2")) return 1; if (word_is(v, "0")) return 2; }
-    if (k == K_SPEED) { if (word_is(v, "0")) return 0; if (word_is(v, "1")) return 1; }
+    if (k == K_SPEED || k == K_GRAPHICS) {              /* any number, as the driver takes it */
+        int mhz = 0, normal = speed_zone[k == K_GRAPHICS][0];
+        if (k == K_SPEED && (word_is(v, "FAST") || word_is(v, "1"))) return 4;      /* from version 0.18 */
+        while (*v >= '0' && *v <= '9' && mhz < 3000) mhz = mhz * 10 + *v++ - '0';
+        return mhz < normal ? 0 : mhz > speed_zone[k == K_GRAPHICS][3] ? o->n - 1 : (mhz - normal) / GS_SPEED_STEP;
+    }
     if (k == K_BOARD) return up(*v) == 'R';
     return -1;
 }

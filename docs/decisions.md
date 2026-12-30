@@ -21,7 +21,7 @@
 | Picture settings go to the Pi as one command when a game starts | The Pi does all the work, so nothing is lost on the bus or the PC. Nothing is sent when nothing is chosen | Settings in the firmware or on the Pi: the PC is where the games are |
 | Settings live in `GLIDEISA.CFG`, one for each game | Works the same in DOS and Windows, can be edited by hand, and needs no driver | The registry: DOS cannot see it |
 | Every improvement is off to begin with | The first picture should be the one that was tested | |
-| Overclocking is a ceiling in the Pi's start-up file, and `glide_pi` raises the speed while a game runs | Every start is at the normal speed, with nothing to write or repair | A trial start for each new setting (`tryboot.txt`): two starts each time. The Pi's graphics: they cannot start at the normal speed |
+| `glide_pi` raises the Pi's speeds while a game runs, by asking the Pi's firmware. The start-up files say nothing about it | Every start is at the normal speed, with nothing to write or repair | A higher limit in the start-up file: the Pi then started at that limit, and at 1300 MHz not at all. A restart for the graphics: not needed |
 
 ## Lessons, so they are not learned twice
 - **JLCPCB rotations** differ from KiCad's. The first upload had U1 90° and L1 180° out. `hardware/jlcpcb/make_bom_cpl.py` has the

@@ -20,10 +20,11 @@
 #include "post.h"
 #include "render.h"
 #include "speed.h"
+#include "view.h"
 #include "web.h"
 
 static volatile bool stop; static bool any_start;
-static bool screen, card; static int web_port; static double pace;
+static bool screen, card; static int web_port, view_port; static double pace;
 static FILE *record; static int out_w, out_h;
 static void on_signal(int s) { (void)s; stop = true; }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
@@ -59,7 +60,7 @@ static bool set_lab(const char *t) {
     }
     lab_middle = save_middle; return true;
 }
-static void frame_over(void) { static double due; if (web_port) web_frame(); if (pace) { double t = now(); if (due > t) usleep((useconds_t)((due - t) * 1e6)); due = (due > t - pace ? due : t) + pace; } }
+static void frame_over(void) { static double due; if (web_port) web_frame(); if (view_port) view_frame(); if (pace) { double t = now(); if (due > t) usleep((useconds_t)((due - t) * 1e6)); due = (due > t - pace ? due : t) + pace; } }
 static FILE *answers;
 static void answer_file(const uint32_t *p, uint32_t n) { fwrite(p, 4, n, answers); fflush(answers); }
 
@@ -187,13 +188,14 @@ static void usage(void) {
          "         --shots PREFIX    save every frame, as PREFIX0001.ppm and so on\n"
          "         --record FILE     also write the stream to a file\n"
          "         --web PORT        a page to change the picture from a phone while a game runs. Try --play FILE --loop --web 8080 --pace 30\n"
+         "         --view PORT       send the pictures over the network, for tools/dosbox\n"
          "         --pace N          with --play: N frames a second, as a game would\n"
          "         --lab A=B,C=D     experiments: BUMP, DETAIL, AO (0 to 3), BETWEEN=1, ENLARGE=2 or 4, PACK=folder, DUMP=folder\n"
          "         --set A=B,C=D     picture settings, as in GLIDEISA.CFG, for games that send none:\n"
          "                           AUTHENTIC AA SCALE FILTER SHARP COLOR DITHER OUTFILTER BLUR DOF BLOOM VIBRANCE STYLE STATS\n"
          "         --link-delay N    slow the card link down\n"
          "         --link-pins       read the card's pins one at a time, not with the SMI hardware\n"
-         "         --any-start       let a game raise the processor's speed after a restart too, not only after a power-on. For testing\n"
+         "         --any-start       let a game raise the Pi's speed after a restart too, and in the normal system. For testing\n"
          "         --stats           print speeds once a second");
 }
 
@@ -217,6 +219,7 @@ int main(int argc, char **argv) {
             else puts("card link: no SMI hardware. It needs root: try sudo");
             gpio_close(); return 0; }
         else if (v && !strcmp(a, "--web")) { web_port = atoi(v); i++; }
+        else if (v && !strcmp(a, "--view")) { view_port = atoi(v); i++; }
         else if (v && !strcmp(a, "--pace")) { pace = 1 / atof(v); i++; }
         else if (!strcmp(a, "--link-pins")) link_pins = true;
         else if (!strcmp(a, "--any-start")) any_start = true;
@@ -243,6 +246,7 @@ int main(int argc, char **argv) {
 
     out_w = w; out_h = h;
     if (web_port && !web_start(web_port)) return 1;
+    if (view_port && !view_start(view_port)) return 1;
     int rc = 0; pthread_t th;
     if (mode == BENCH) bench();
     else if (mode == LOOKS) bench_looks();

@@ -4,7 +4,7 @@ PKG ?= pkg-config
 CFLAGS ?= -O2 -g
 CFLAGS += -std=gnu11 -Wall -Wextra $(shell $(PKG) --cflags egl glesv2 gbm libdrm)
 LIBS = $(shell $(PKG) --libs egl glesv2 gbm libdrm) -lpthread -lm
-SRC = src/main.c src/intro.c src/speed.c src/speed_work.c src/render.c src/post.c src/enlarge.c src/between.c src/web.c src/output.c src/link.c src/gpio.c tools/demo.c
+SRC = src/main.c src/intro.c src/speed.c src/speed_work.c src/render.c src/post.c src/enlarge.c src/between.c src/web.c src/view.c src/output.c src/link.c src/gpio.c tools/demo.c
 src/web_page.h: web/page.html
 	python3 -c "import json; print('static const char web_page[] =\n' + '\n'.join(json.dumps(l) for l in open('web/page.html')) + ';')" > $@
 glide_pi: $(SRC) src/web_page.h $(wildcard src/*.h tools/*.h)

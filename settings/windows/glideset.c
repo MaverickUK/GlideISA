@@ -8,6 +8,7 @@
 #include <string.h>
 #include "icons.h"
 #include "logo.h"
+#include "glide_stream.h"
 #include "model.h"
 #include "scene.h"
 #include "topics.h"
@@ -21,7 +22,7 @@ static const int learn[PAGES][6] = { { T_AA, T_SCALE, T_FILTER, T_SHARP, T_PRESE
 #define HAS_PICTURE(p) (learn[p][0] >= 0)
 
 /* ------------------------------------------------------------------ what is on each page */
-enum { LABEL, GROUP, RADIO, CHECK, COMBO, SLIDER, PUSH };
+enum { LABEL, GROUP, RADIO, CHECK, COMBO, SLIDER, PUSH, SPEED };      /* SPEED: drawn here. val 0 = the speed and its risk, above a slider. 1 = the coloured bar below it */
 enum { X_NONE = -1, X_PRESET = 100, X_CARD, X_OWNGAMMA, X_GAMMA, X_TRAY, X_ADD, X_REMOVE, X_SHARED, X_CURVE, X_TEXT };
 typedef struct { signed char page, kind; short x, y, w, h, key, val; const char *text; } ctl_t;
 #define A 10
@@ -42,11 +43,12 @@ static const ctl_t ctl[] = {
     { PG_CARD, LABEL, A, 4, 126, 13, K_PORT, 0, "Port:" }, { PG_CARD, COMBO, A + 136, 0, 180, 120, K_PORT, 0, 0 }, { PG_CARD, LABEL, A, 34, 126, 13, K_BOARD, 0, "Tell games it is a:" }, { PG_CARD, COMBO, A + 136, 30, 180, 120, K_BOARD, 0, 0 }, { PG_CARD, LABEL, A, 64, 126, 13, K_TMUS, 0, "Texture units:" }, { PG_CARD, COMBO, A + 136, 60, 180, 120, K_TMUS, 0, 0 },
     { PG_CARD, LABEL, A, 94, 126, 13, K_WAIT, 0, "Wait for the Pi:" }, { PG_CARD, COMBO, A + 136, 90, 180, 120, K_WAIT, 0, 0 }, { PG_CARD, LABEL, A, 124, 126, 13, K_INTRO, 0, "Start-up animation:" }, { PG_CARD, COMBO, A + 136, 120, 180, 120, K_INTRO, 0, 0 }, { PG_CARD, CHECK, A, 152, 400, 16, K_READBACK, 0, "Let games read the picture back" }, { PG_CARD, CHECK, A, 172, 400, 16, K_LOG, 1, "Write speed figures to GLIDEISA.LOG when a game closes" }, { PG_CARD, CHECK, A, 192, 400, 16, X_TRAY, 1, "Show the Glide ISA icon on the taskbar, and start it with Windows" },
     { PG_CARD, LABEL, A, 222, 500, 52, X_NONE, 0, "The port must match the jumper on the card. Choose one texture unit, or stop games reading the picture back, only for a game that misbehaves or is slow." },
-    { PG_OVER, GROUP, A, 0, 200, 60, X_NONE, 0, "The Raspberry Pi's processor" }, { PG_OVER, RADIO, A + 10, 17, 180, 16, K_SPEED, 0, 0 }, { PG_OVER, RADIO, A + 10, 36, 180, 16, K_SPEED, 1, 0 },
-    { PG_OVER, GROUP, A, 70, 540, 56, X_NONE, 0, 0 }, { PG_OVER, LABEL, A + 10, 87, 520, 34, X_TEXT, 0, 0 }, { PG_OVER, GROUP, A, 134, 540, 56, X_NONE, 1, 0 }, { PG_OVER, LABEL, A + 10, 151, 520, 34, X_TEXT, 1, 0 }, { PG_OVER, GROUP, A, 198, 540, 72, X_NONE, 2, 0 }, { PG_OVER, LABEL, A + 10, 215, 520, 50, X_TEXT, 3, 0 },
+    { PG_OVER, GROUP, A, 0, 262, 92, X_NONE, 0, "The Raspberry Pi's processor" }, { PG_OVER, SPEED, A + 10, 15, 242, 14, K_SPEED, 0, 0 }, { PG_OVER, SLIDER, A + 6, 30, 250, 27, K_SPEED, 12, 0 }, { PG_OVER, SPEED, A + 6, 59, 250, 26, K_SPEED, 1, 0 },
+    { PG_OVER, GROUP, A + 278, 0, 262, 92, X_NONE, 0, "The Raspberry Pi's graphics" }, { PG_OVER, SPEED, A + 278 + 10, 15, 242, 14, K_GRAPHICS, 0, 0 }, { PG_OVER, SLIDER, A + 278 + 6, 30, 250, 27, K_GRAPHICS, 4, 0 }, { PG_OVER, SPEED, A + 278 + 6, 59, 250, 26, K_GRAPHICS, 1, 0 },
+    { PG_OVER, GROUP, A, 98, 540, 58, X_NONE, 0, 0 }, { PG_OVER, LABEL, A + 10, 114, 520, 39, X_TEXT, 0, 0 }, { PG_OVER, GROUP, A, 162, 540, 58, X_NONE, 1, 0 }, { PG_OVER, LABEL, A + 10, 178, 520, 39, X_TEXT, 1, 0 }, { PG_OVER, GROUP, A, 226, 540, 70, X_NONE, 2, 0 }, { PG_OVER, LABEL, A + 10, 242, 520, 52, X_TEXT, 3, 0 },
     { PG_GAMES, LABEL, A, 0, 540, 13, X_NONE, 0, "Choose what the other pages change. A game with settings of its own ignores the ones for all games." }, { PG_GAMES, PUSH, A, 212, 90, 23, X_ADD, 0, "&Add a Game..." }, { PG_GAMES, PUSH, A + 98, 212, 90, 23, X_REMOVE, 0, "&Remove" }, { PG_GAMES, PUSH, A + 196, 212, 160, 23, X_SHARED, 0, "&Use Settings for All Games" },
     { PG_GAMES, LABEL, A, 246, 540, 40, X_NONE, 0, "Settings for one game are saved in its folder as GLIDEISA.CFG, the same file the DOS program uses. The game's folder also needs our glide2x.dll." },
-    { PG_ABOUT, LABEL, A, 130, 80, 13, X_NONE, 0, "Card:" }, { PG_ABOUT, LABEL, A + 84, 130, 190, 13, X_NONE, 0, "Glide ISA, rev A" }, { PG_ABOUT, LABEL, A, 148, 80, 13, X_NONE, 0, "This program:" }, { PG_ABOUT, LABEL, A + 84, 148, 190, 13, X_NONE, 0, VERSION }, { PG_ABOUT, LABEL, A, 166, 80, 13, X_NONE, 0, "Works with:" }, { PG_ABOUT, LABEL, A + 84, 166, 190, 26, X_NONE, 0, "Driver 0.18 and later, with glide_pi 0.15" },
+    { PG_ABOUT, LABEL, A, 130, 80, 13, X_NONE, 0, "Card:" }, { PG_ABOUT, LABEL, A + 84, 130, 190, 13, X_NONE, 0, "Glide ISA, rev A" }, { PG_ABOUT, LABEL, A, 148, 80, 13, X_NONE, 0, "This program:" }, { PG_ABOUT, LABEL, A + 84, 148, 190, 13, X_NONE, 0, VERSION }, { PG_ABOUT, LABEL, A, 166, 80, 13, X_NONE, 0, "Works with:" }, { PG_ABOUT, LABEL, A + 84, 166, 190, 26, X_NONE, 0, "Driver 0.19 and later, with glide_pi 0.16" },
     { PG_ABOUT, LABEL, 300, 130, 250, 52, X_NONE, 0, "A 3D card for PCs with only ISA slots. It speaks Glide, the language of the 3dfx Voodoo, and a Raspberry Pi draws the picture." }, { PG_ABOUT, LABEL, 300, 186, 250, 13, X_NONE, 0, "Nostalgia by Peter Bridger" },
     { PG_ABOUT, LABEL, A, 226, 540, 40, X_NONE, 0, "3dfx, Voodoo and Glide were trademarks of 3dfx Interactive, Inc. Other names belong to their owners. This card was not made by or for any of them." },
 };
@@ -124,7 +126,7 @@ static void refresh(void) {
         if (c->kind == CHECK) SendMessage(hw[i], BM_SETCHECK, k == X_OWNGAMMA ? !s->v[K_GAMMA] : k == X_TRAY ? tray : v == c->val, 0);
         if (c->kind == COMBO) { int x = k == X_PRESET ? set_preset_of(s) : k == X_CARD ? set_card_of(s) : v; if (SendMessage(hw[i], CB_GETCURSEL, 0, 0) != x) SendMessage(hw[i], CB_SETCURSEL, (WPARAM)x, 0); }
         if (c->kind == SLIDER) SendMessage(hw[i], TBM_SETPOS, TRUE, k == X_GAMMA ? (s->v[K_GAMMA] ? s->v[K_GAMMA] - 1 : 3) : v);
-        if (k == X_CURVE) InvalidateRect(hw[i], 0, FALSE);
+        if (k == X_CURVE || (c->kind == SPEED && !c->val)) InvalidateRect(hw[i], 0, FALSE);
     }
     EnableWindow(apply_btn, dirty()); EnableWindow(restore_btn, page < PG_GAMES);
     wsprintf(t, "%s - %s", APP, games[game].name); SetWindowText(win, t);
@@ -145,6 +147,22 @@ static void to_page(int p) {
 }
 
 /* ------------------------------------------------------------------ the windows drawn here */
+static int slider_from[2], slider_to[2];              /* where the middle of the thumb is at each end: the bar has to match */
+static void paint_speed(const ctl_t *c, HDC dc, RECT r) {
+    static const COLORREF ink[4] = { RGB(0, 0, 0), RGB(0, 112, 32), RGB(128, 96, 0), RGB(176, 32, 24) }, fill_[3] = { RGB(47, 168, 79), RGB(240, 192, 32), RGB(216, 58, 46) };
+    int g = c->key == K_GRAPHICS, zone, i, a = slider_from[g], w = slider_to[g] - a; const short *z = speed_zone[g]; const char *risk = speed_risk(c->key, CUR->v[c->key], &zone); char t[20]; SIZE q; RECT b;
+    FillRect(dc, &r, (HBRUSH)(COLOR_BTNFACE + 1)); SetBkMode(dc, TRANSPARENT); SelectObject(dc, c->val ? font : bold);
+    if (!c->val) {
+        wsprintf(t, "%d MHz", z[0] + CUR->v[c->key] * GS_SPEED_STEP); SetTextColor(dc, GetSysColor(COLOR_BTNTEXT)); TextOut(dc, 0, 0, t, lstrlen(t));
+        GetTextExtentPoint32(dc, risk, lstrlen(risk), &q); SetTextColor(dc, ink[zone]); TextOut(dc, r.right - q.cx, 0, risk, lstrlen(risk)); return;
+    }
+    SetRect(&b, a - 1, 0, a + w + 1, S(9)); FrameRect(dc, &b, (HBRUSH)GetStockObject(GRAY_BRUSH)); SetTextColor(dc, GetSysColor(COLOR_BTNTEXT));
+    for (i = 0; i < 4; i++) {
+        int x = a + MulDiv(w, z[i] - z[0], z[3] - z[0]);
+        if (i < 3) { HBRUSH h = CreateSolidBrush(fill_[i]); SetRect(&b, x, 1, a + MulDiv(w, z[i + 1] - z[0], z[3] - z[0]), S(9) - 1); FillRect(dc, &b, h); DeleteObject(h); }
+        wsprintf(t, "%d", z[i]); GetTextExtentPoint32(dc, t, lstrlen(t), &q); TextOut(dc, x - q.cx / 2, S(12), t, lstrlen(t));
+    }
+}
 static void show_dib(HDC dc, const unsigned char *bgr, int w, int h, int dw, int dh) {
     BITMAPINFO b; memset(&b, 0, sizeof b); b.bmiHeader.biSize = sizeof b.bmiHeader; b.bmiHeader.biWidth = w; b.bmiHeader.biHeight = h; b.bmiHeader.biPlanes = 1; b.bmiHeader.biBitCount = 24;
     SetStretchBltMode(dc, COLORONCOLOR); StretchDIBits(dc, 0, 0, dw, dh, 0, 0, w, h, bgr, &b, DIB_RGB_COLORS, SRCCOPY);
@@ -236,7 +254,7 @@ static void leave(int save) {
     if (tray) { ShowWindow(win, SW_HIDE); refresh(); } else DestroyWindow(win);
 }
 static void restore(void) {
-    static const signed char of[PG_GAMES][9] = { { K_AUTH, K_AA, K_SCALE, K_FILTER, K_SHARP, -1 }, { K_AUTH, K_COLOR, K_DITHER, K_OUT, -1 }, { K_BLUR, K_DOF, -1 }, { K_VIB, K_BLOOM, K_STYLE, -1 }, { K_GAMMA, -1 }, { K_STATS, -1 }, { K_PORT, K_BOARD, K_TMUS, K_WAIT, K_READBACK, K_LOG, K_INTRO, -1 }, { K_SPEED, -1 } };
+    static const signed char of[PG_GAMES][9] = { { K_AUTH, K_AA, K_SCALE, K_FILTER, K_SHARP, -1 }, { K_AUTH, K_COLOR, K_DITHER, K_OUT, -1 }, { K_BLUR, K_DOF, -1 }, { K_VIB, K_BLOOM, K_STYLE, -1 }, { K_GAMMA, -1 }, { K_STATS, -1 }, { K_PORT, K_BOARD, K_TMUS, K_WAIT, K_READBACK, K_LOG, K_INTRO, -1 }, { K_SPEED, K_GRAPHICS, -1 } };
     set_t *s = mine(); int i, was = s->v[K_AUTH]; for (i = 0; of[page][i] >= 0; i++) s->v[of[page][i]] = 0;
     if (was && !s->v[K_AUTH]) set_change(s, K_AUTH, 0);
     changed();
@@ -247,7 +265,7 @@ static void add_dialog(void) {
     p = strrchr(f, '\\'); if (!p) return; p[p == f + 2 ? 1 : 0] = 0; game = add_game(f); save_list(); fill_games(); refresh();
 }
 static void topic_for(int key) {
-    static const signed char t[KEYS] = { T_AUTH, T_AA, T_SCALE, T_FILTER, T_SHARP, T_COLOR, T_DITHER, T_OUT, T_BLUR, T_DOF, T_BLOOM, T_VIB, T_STYLE, T_GAMMA, T_STATS, -1, -1, -1, -1, -1, -1, -1, -1 };
+    static const signed char t[KEYS] = { T_AUTH, T_AA, T_SCALE, T_FILTER, T_SHARP, T_COLOR, T_DITHER, T_OUT, T_BLUR, T_DOF, T_BLOOM, T_VIB, T_STYLE, T_GAMMA, T_STATS, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
     set_topic(key == X_PRESET ? T_PRESET : key == X_CARD ? T_LOOK : key >= 0 && key < KEYS ? t[key] : -1);
 }
 static void command(int id, int code, HWND from) {
@@ -306,10 +324,12 @@ static void create(void) {
         switch (c->kind) {
         case LABEL: cls = "STATIC"; st = c->val == 2 ? SS_RIGHT : SS_LEFT; break; case GROUP: st = BS_GROUPBOX; break;
         case RADIO: st = BS_RADIOBUTTON | (c->val == 0 ? WS_TABSTOP | WS_GROUP : 0); tx = options[c->key].c[c->val].shown; break; case CHECK: st = BS_CHECKBOX | WS_TABSTOP | WS_GROUP; break;
-        case COMBO: cls = "COMBOBOX"; st = CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP; break; case SLIDER: cls = TRACKBAR_CLASS; st = TBS_AUTOTICKS | WS_TABSTOP | WS_GROUP; break; case PUSH: st = (c->key == X_CURVE ? BS_OWNERDRAW : BS_PUSHBUTTON | WS_TABSTOP) | WS_GROUP; break; }
+        case COMBO: cls = "COMBOBOX"; st = CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP; break; case SPEED: st = BS_OWNERDRAW; break; case SLIDER: cls = TRACKBAR_CLASS; st = TBS_AUTOTICKS | WS_TABSTOP | WS_GROUP; break; case PUSH: st = (c->key == X_CURVE ? BS_OWNERDRAW : BS_PUSHBUTTON | WS_TABSTOP) | WS_GROUP; break; }
         if (c->page == PG_OVER && !tx) tx = speed_text[c->val == 3 ? 2 : c->val][c->key == X_TEXT];      /* 3: not 2, which is on the right */
         hw[i] = make(cls, tx ? tx : "", st, 0, c->x, top + c->y, c->w, c->h, ID(i));
         if (c->kind == SLIDER) SendMessage(hw[i], TBM_SETRANGE, TRUE, MAKELONG(0, c->val));
+        if (c->kind == SLIDER && c->page == PG_OVER) SendMessage(hw[i], TBM_SETPAGESIZE, 0, c->val / 3);      /* the processor by 100 MHz, the graphics by 25 */
+        if (c->kind == SLIDER && c->page == PG_OVER) for (j = 0; j < 2; j++) { SendMessage(hw[i], TBM_SETPOS, TRUE, j * c->val); SendMessage(hw[i], TBM_GETTHUMBRECT, 0, (LPARAM)&r); (j ? slider_to : slider_from)[c->key == K_GRAPHICS] = (r.left + r.right) / 2; }
         if (c->kind == COMBO) { const char *const *names = c->key == X_PRESET ? preset_names : card_names; int n = c->key == X_PRESET ? PRESETS + 1 : c->key == X_CARD ? CARDS + 1 : options[c->key].n; for (j = 0; j < n; j++) SendMessage(hw[i], CB_ADDSTRING, 0, (LPARAM)(c->key < KEYS ? options[c->key].c[j].shown : names[j])); }
     }
     pic = make("GlideOwn", "", 0, WS_EX_CLIENTEDGE, 341, top, SCENE_W + 4, SCENE_H_ + 4, ID_PIC); SetWindowPos(pic, 0, 0, 0, SCENE_W + 2 * GetSystemMetrics(SM_CXEDGE), SCENE_H_ + 2 * GetSystemMetrics(SM_CYEDGE), SWP_NOMOVE | SWP_NOZORDER);
@@ -327,7 +347,7 @@ static LRESULT CALLBACK main_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_COMMAND: command(LOWORD(w), HIWORD(w), (HWND)l); return 0;
     case WM_HSCROLL: slid((HWND)l); return 0;
     case WM_NOTIFY: if (((NMHDR *)l)->idFrom == ID_TAB && ((NMHDR *)l)->code == (UINT)TCN_SELCHANGE) to_page((int)SendMessage(tab, TCM_GETCURSEL, 0, 0)); return 0;
-    case WM_DRAWITEM: paint_curve(((DRAWITEMSTRUCT *)l)->hDC, ((DRAWITEMSTRUCT *)l)->rcItem); return TRUE;
+    case WM_DRAWITEM: { const DRAWITEMSTRUCT *d = (DRAWITEMSTRUCT *)l; const ctl_t *c = &ctl[d->CtlID - ID(0)]; if (c->kind == SPEED) paint_speed(c, d->hDC, d->rcItem); else paint_curve(d->hDC, d->rcItem); return TRUE; }
     case WM_TRAY: if (l == WM_LBUTTONDBLCLK) command(M_OPEN, 0, 0); if (l == WM_RBUTTONUP || l == WM_LBUTTONUP) tray_menu(); return 0;
     case WM_CLOSE: leave(0); return 0;
     case WM_DESTROY: if (tray) tray_icon(0); PostQuitMessage(0); return 0;

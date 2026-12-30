@@ -1,4 +1,9 @@
-# Glide ISA
+<h1 align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+<img src="docs/logo-light.svg" alt="Glide ISA" width="620">
+</picture>
+</h1>
 
 A home-made 3dfx-style 3D card for retro PCs with ISA slots. An RP2354B catches what the PC sends,
 and a Raspberry Pi Zero 2 W on the card draws it and sends it out over its own HDMI.
@@ -8,8 +13,9 @@ Glide games see our driver in place of 3dfx's. Many OpenGL and Direct3D games of
 
 *A 3D render of [rev B](https://github.com/MaverickUK/GlideISA/tree/rev-b/hardware/rev-b), which adds VGA in and out, in black with a clip-on 3D-printed cover over the Pi. The board and the cover are designed, not made. The boards on order are [rev A](hardware/images/GlideISA_board.png), with the picture on the Pi's own HDMI.*
 
-> **Status: nothing here has run on real hardware yet.** Rev A boards have been ordered and are being made (December 2026).
-> Everything has been tested in simulation; [docs/status.md](docs/status.md) says exactly what that covers.
+> **Status: no card exists yet.** Rev A boards have been ordered and are being made (December 2026).
+> The parts have started to run on real hardware: the drawing on a bare Pi Zero 2 W, the card's firmware on a similar chip wired to that Pi, and the settings programs on a Pentium with Windows 95.
+> Games with our driver have only run on emulated PCs. [docs/status.md](docs/status.md) says exactly what has been tested and how.
 
 ## The box
 
