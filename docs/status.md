@@ -274,7 +274,7 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 - All 5 V comes through one ISA contact (B3). B29 and D16 are spare: add a wire if the Pi reports low voltage.
 
 ## Starting quickly, and losing power safely
-30 December 2026, on the Zero 2 W. Now in [`setup.sh --fast`](../pi/README.md#the-quick-start). Tried only as a one-time trial start (`--try-fast`), not yet as the start for good. It runs the same kernel and `glide_pi` with nothing else: no systemd, no network, one short script as the first program, and the SD card opened read-only.
+30 December 2026, on the Zero 2 W. Now in [`setup.sh --fast`](../pi/README.md#the-quick-start). Tried as a one-time start (`--try-fast`) and as the start for good (`--fast`). It runs the same kernel and `glide_pi` with nothing else: no systemd, no network, one short script as the first program, and the SD card opened read-only.
 
 | | Linux starting to `glide_pi` ready |
 |---|---|
@@ -284,9 +284,12 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 | And with our own Mesa 26.2.8, for this GPU only | **3.3 s** |
 
 - The firmware takes 3.4 s before that, so the card is ready about 6.7 s after a reset. Raspberry Pi OS as it is: 4.6 s, and about 23 s in all.
-- **Nothing was written to the SD card** while it ran (the kernel's own count: 0). So there is nothing for a power cut to damage. Not yet tried by really cutting the power.
+- **Nothing was written to the SD card** while it ran (the kernel's own count: 0). So a power cut should have nothing to damage.
 - Raspberry Pi OS's Mesa brings LLVM, 117 MB that this GPU does not need, and loading part of it took over 2 s. Ours is 14 to 16 MB and as fast in Quake.
 - 90 seconds of it with the BB48R sending: 17 of 17 pictures right at 6.8 MB/s. **The first long trial restarted after 60 s**: the firmware's watchdog was on and nothing fed it. Now `glide-init` does. That it restarts a frozen quick start has not been tried.
+- **Ten real power cuts**, by pulling the Pi's plug, six while it ran and four while it started: it came back afterwards, and drew 9 of 9 pictures right after the last one. The SD card was unharmed: neither file system needed a repair, and of 61,183 system files only `config.txt` differed, which was edited to bring the normal system back.
+  Not shown: pictures after each single cut. The BB48R did not notice that the Pi had lost power, because READY still read as high, so it began no new test until it was restarted. Perhaps the pull-down fault of early RP2350 chips (E9); not confirmed. On the card, the Pi and that chip lose power together.
+- Before that it ran for 40 minutes as the start for good: 451 of 451 pictures right, 6.8 MB/s.
 - If the Pi restarts in the middle of a game, the game must be started again: the PC driver looks for the Pi only when a game opens the card.
 - 1.35 s more goes on the kernel's tracing (`init_kprobe_trace`). Switching that one step off only moves the wait: it needs our own kernel, with the screen driver built in.
 - The screen driver did not start when both `i2c_bcm2835` and `snd_soc_hdmi_codec` were left out.
