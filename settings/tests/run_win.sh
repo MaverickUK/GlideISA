@@ -19,7 +19,7 @@ use /page:9 $RAIDER $QUALITY 305,213 $CANCEL;        is "Cancel" $C/raider/GLIDE
 use /page:4 362,180 key:Down key:Down key:Down key:Return $APPLY; is "picture style" $C/windows/GLIDEISA.CFG "AA=TBUFFER |STYLE=AMBER |"
 use /page:9 $QUAKE $FOR_ALL $APPLY;                  is "back to the shared ones" $C/quake/GLIDEISA.CFG none
 use /page:9 $RAIDER $FOR_ALL $APPLY;                 is "nothing left in the way" $C/raider/GLIDEISA.CFG none; is "the player's file is kept" $C/raider/GLIDEISA.OLD "; Mine |MYLINE=7 |AA=FXAA |"
-use /page:8 163,192 $APPLY;                          is "overclocking" $C/windows/GLIDEISA.CFG "AA=TBUFFER |STYLE=AMBER |PISPEED=FAST |"
+use /page:8 163,201 $APPLY;                          is "overclocking" $C/windows/GLIDEISA.CFG "AA=TBUFFER |STYLE=AMBER |PISPEED=FAST |"
 use /page:8 163,508 $APPLY;                          is "and back to normal" $C/windows/GLIDEISA.CFG "AA=TBUFFER |STYLE=AMBER |"
 use /page:1 163,508 $APPLY;                          is "Restore Defaults, this page only" $C/windows/GLIDEISA.CFG "STYLE=AMBER |"
 echo "GLIDESET.EXE: $n checks, $fail failed"; exit $((fail > 0))

@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "icons.h"
 #include "logo.h"
 #include "model.h"
 #include "scene.h"
@@ -282,12 +283,21 @@ static void slid(HWND h) {
         return; }
 }
 static HWND make(const char *cls, const char *t, DWORD style, DWORD ex, int x, int y, int w, int h, int id) { HWND c = CreateWindowEx(ex, cls, t, style | WS_CHILD, S(x), S(y), S(w), S(h), home, (HMENU)id, inst, 0); SendMessage(c, WM_SETFONT, (WPARAM)font, 0); return c; }
+static HIMAGELIST tab_icons(void) {
+    HIMAGELIST l = ImageList_Create(16, 16, ILC_COLOR4 | ILC_MASK, PAGES, 0); HDC dc = GetDC(0), m = CreateCompatibleDC(dc); int i, x, y;
+    for (i = 0; l && i < PAGES; i++) {
+        HBITMAP b = CreateCompatibleBitmap(dc, 16, 16), was = (HBITMAP)SelectObject(m, b);
+        for (y = 0; y < 16; y++) for (x = 0; x < 16; x++) { const char *c = strchr(icon_colours, icons[i][y][x]); const unsigned char *k = c ? icon_rgb[c - icon_colours] : 0; SetPixel(m, x, y, k ? RGB(k[0], k[1], k[2]) : RGB(255, 0, 255)); }
+        SelectObject(m, was); ImageList_AddMasked(l, b, RGB(255, 0, 255)); DeleteObject(b);
+    }
+    DeleteDC(m); ReleaseDC(0, dc); return l;
+}
 static void create(void) {
     HWND pane;
     int i, j, top; RECT r; TC_ITEM t; static int stops[2]; LOGFONT f;
     font = (HFONT)GetStockObject(DEFAULT_GUI_FONT); GetObject(font, sizeof f, &f); f.lfWeight = FW_BOLD; bold = CreateFontIndirect(&f);
     home = win; tab = make(WC_TABCONTROL, "", WS_VISIBLE | WS_TABSTOP | WS_CLIPSIBLINGS | TCS_MULTILINE | TCS_RIGHTJUSTIFY, 0, 7, 7, 580, 382, ID_TAB);
-    memset(&t, 0, sizeof t); t.mask = TCIF_TEXT; for (i = 0; i < PAGES; i++) { t.pszText = (char *)page_name[i]; SendMessage(tab, TCM_INSERTITEM, (WPARAM)i, (LPARAM)&t); }
+    memset(&t, 0, sizeof t); t.mask = TCIF_TEXT | TCIF_IMAGE; SendMessage(tab, TCM_SETIMAGELIST, 0, (LPARAM)tab_icons()); for (i = 0; i < PAGES; i++) { t.iImage = i; t.pszText = (char *)page_name[i]; SendMessage(tab, TCM_INSERTITEM, (WPARAM)i, (LPARAM)&t); }
     SetRect(&r, 0, 0, S(580), S(382)); SendMessage(tab, TCM_ADJUSTRECT, FALSE, (LPARAM)&r); top = MulDiv(r.top, 96, dpi) + 7;
     /* The page: a plain window on the tabs, with all the controls in it. */
     pane = make("GlidePane", "", WS_VISIBLE, WS_EX_CONTROLPARENT, 7 + 2, top, 576, 382 + 7 - top - 3, 0); SetWindowPos(tab, pane, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE); home = pane; top = 8;
