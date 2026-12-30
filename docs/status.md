@@ -7,8 +7,8 @@ Last updated 30 December 2026.
 | Board | Rev A | Electrical rules ([run after ordering, no faults](../hardware/checks/README.md)), design rules, every pad against the schematic, ISA and Pi pinouts against separate tables | Never built |
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | Firmware | 0.3 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
-| Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it | A real Pico 2 |
-| Pi renderer | 0.13 | 91,086 pixel checks on a software GPU, the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the same checks, and Quake recordings | HDMI and the real link on any Pi |
+| Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it | A real Pico 2. `bb48r_link` has run on a real [BB48R](#the-link-on-real-wires); the self-test on no real chip |
+| Pi renderer | 0.13 | 91,086 pixel checks on a software GPU, the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the same checks, and Quake recordings | HDMI and the real card on any Pi |
 | DOS driver | 0.16 | 258,818 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
 | Windows driver | 0.16 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
@@ -16,7 +16,7 @@ Last updated 30 December 2026.
 | Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 72,028 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome. All of it [on a Pi Zero W](#first-run-on-a-real-pi-a-zero-w), the page over Wi-Fi; the effects on a Zero 2 W too | Wi-Fi while reading a real card. No game but Quake |
 
 ## Open questions, most important first
-1. **Can the Pi read its pins fast enough?** Perhaps only just: [5.2 MB/s on a bare Zero 2 W, 4.3 while it draws](#first-run-on-the-cards-own-pi-a-zero-2-w). ISA needs up to 4. A Pico 2 on wires shows it with everything running.
+1. **Can the Pi read its pins fast enough?** Perhaps only just: [5.2 MB/s on a bare Zero 2 W, 4.3 while it draws](#first-run-on-the-cards-own-pi-a-zero-2-w). ISA needs up to 4. [On wires, with everything running: about 4.0](#the-link-on-real-wires).
    If it is too slow, use the Pi's SMI hardware: the board already has its two strobe pins wired.
 2. **How fast are real games on a real PC?** DOSBox does not imitate ISA speed. GTA's byte counts below are encouraging.
 
@@ -44,7 +44,28 @@ One pin read takes 61 ns, and each byte needs two: one to fetch it, one to give 
 
 About three times the Zero W. Demo 1 needs 80 KB a frame, so at 3 MB/s ISA allows about 37: with nothing added, **the Pi is faster than the bus**. Frame generation is still too slow in the heavier scenes.
 Picture settings on the simple demo scene, ms a picture: nothing 5.2, bloom 8.7, FXAA 9.7, cel shading 11.5, 4 samples 11.6, `AUTHENTIC=1` 13.0, depth of field 15.0, `SCALE=2` 16.0, T-buffer 20.4. Only the T-buffer misses 60 a second.
-Not tried: HDMI, the real link, the 64-bit system.
+Not tried: HDMI, the real card, the 64-bit system.
+
+### The link on real wires
+30 December 2026. An Olimex BB48R (RP2350B, the card's type of chip) ran the card's own link firmware on the card's own pins, with 16 jumper wires to the Zero 2 W. [How](../firmware/bench/README.md). No ISA side, no monitor.
+**It worked the first time**: textures, a scene at 53 to 55 frames a second with the tests in between, and every picture sent back was right. No block had to be sent again.
+
+| How the Pi waits between bytes | MB/s, checks and answers included | Blocks sent again |
+|---|---|---|
+| A second read of the pins (as now) | 3.8 to 4.2 | 0 |
+| "Next byte" signal written 8 times | 4.1 to 4.6 | 0, in 29 s |
+| 7 times | 3.9 to 4.6 | 0, in 29 s |
+| 6 times | 5.0 to 5.1 | 0, in 8 s only |
+| 4 times | 0.5 | 347 |
+| A delay in the processor | 0.4 at best | 323 and more: the signal leaves the processor late |
+
+So the present way is right on ISA's limit. Repeating the signal gains about 10%, but its pause gets shorter when the chip is busy, while a second read always waits long enough: **keep the second read**.
+
+**Tried and dropped: a new byte at both edges of the signal**, so that every read counts. It needs a changed pin program on the card.
+- Reading the byte from *before* the edge takes about 100 ns a byte instead of 187. But now and then the chip holds a read up, and then it catches the next byte. While Quake was drawn, 5 to 35% of blocks came whole, and holding each byte 13 to 73 ns longer on the card did not help.
+- Reading the byte from *after* the edge needs a pause again. The shortest that was safe while drawing gave 4.9 MB/s with little to spare, or 4.2 to 4.4 with some.
+
+So software that reads the pins one at a time ends at about 5 MB/s. Next: SMI, where the Pi's hardware does the timing; or a higher core clock. Rev B could also send 16 bits at a time, if both chips have the pins.
 
 ## First run on a real Pi: a Zero W
 29 and 30 December 2026. A Pi Zero W Rev 1.1, bare, no monitor, Raspberry Pi OS Lite 32-bit (trixie), Mesa 26.2.8, renderer 0.13.
@@ -239,8 +260,14 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
   - A way out that needs no working picture: "safe speeds" in the settings programs and a switch for the driver.
   - To find out: how much longer the second start takes, what it gains in Quake and in link speed, and the heat and current in a closed PC (all 5 V comes through one ISA contact). Keep away from settings that mark the Pi for good (`force_turbo` with extra voltage).
   - It needs a new command in the stream, so driver, `glide_pi` and settings programs change together.
+- **A start-up animation, as 3dfx's cards had: the Glide ISA logo spinning when a game switches the card on.** Drawn live by the Pi in 3D, with the effects on: bump mapping, reflections, bloom, 4 samples.
+  - The driver sends one small command, and the Pi has the logo and does the rest. So it costs the bus nothing, and looks the same on a slow PC.
+  - A choice in the DOS and Windows settings programs: on, off, and perhaps only the first time after the PC starts. Short, about 3 seconds, and the game's first picture ends it.
+  - Take care with games that open the card more than once, change resolution or check the time while it plays. A driver without the command, or an older `glide_pi`, must simply show nothing.
+  - Our own logo and design, not a copy of 3dfx's. The new command changes the stream, so driver, `glide_pi` and settings programs change together.
 - Detail textures (3dfx's test 21, and some games' close-up walls).
 - Glide 3 (`glide3x.dll`) for Windows, for later games such as Diablo II.
 - Custom Quake: the Pi holds the maps and textures, the PC sends only positions. A few KB a frame.
-- Rev B: use all three 5 V contacts.
+- **Rev B must use all three 5 V contacts (B3, B29, D16), and share the load between them.** The design on the `rev-b` branch joins all three, but B29 and D16 reach the Pi through 70 and 118 mm of 0.6 mm track, against 47 mm of 1.5 mm for B3. So B3 would still carry more than half (an estimate from the copper, for a bare board with nothing measured).
+  Before ordering: widen those two to 1.5 mm or more, or give 5 V an area of copper, and add a check to `verify.py` that fails if a 5 V contact is not joined.
 - A PCI version could keep the command stream and the Pi renderer unchanged.

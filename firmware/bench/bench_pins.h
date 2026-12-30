@@ -24,7 +24,19 @@ void bench_after_init(void);
 #define LINK_PROGRAM(p) bench_program(p)
 #define AFTER_INIT()  bench_after_init()
 
+#ifdef BENCH_BB48R
+// On Olimex's BB48R, which has the card's own chip with all its pins: the same ones as on the card (src/pins.h)
+#define BP_D     32
+#define BP_SOE   40
+#define BP_SWE   41
+#define BP_DACK  42
+#define BP_DREQ  29
+#define BP_READY 31
+#define BP_SYNC  30
+#define BP_BASE  16
+#else
 // Where the Pi goes on a Pico 2: GP0 to GP13, all along one side
+#define BP_BASE  0
 #define BP_D     0
 #define BP_SOE   8
 #define BP_SWE   9
@@ -32,3 +44,4 @@ void bench_after_init(void);
 #define BP_DREQ  11
 #define BP_READY 12
 #define BP_SYNC  13
+#endif

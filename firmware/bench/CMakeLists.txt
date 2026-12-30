@@ -29,5 +29,8 @@ add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/setup.bin
     COMMAND ${CMAKE_BINARY_DIR}/make_setup ${CMAKE_BINARY_DIR}/setup.bin
     DEPENDS make_setup.c ../../pi/tools/demo.c)
 bench(pico2_link link.c setup.S ../../pi/tools/demo.c)
+bench(bb48r_link link.c setup.S ../../pi/tools/demo.c)
+target_compile_definitions(bb48r_link PRIVATE BENCH_BB48R)
 target_include_directories(pico2_link PRIVATE ${CMAKE_BINARY_DIR})
+target_include_directories(bb48r_link PRIVATE ${CMAKE_BINARY_DIR})
 set_source_files_properties(setup.S PROPERTIES OBJECT_DEPENDS ${CMAKE_BINARY_DIR}/setup.bin)

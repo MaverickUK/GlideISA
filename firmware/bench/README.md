@@ -1,14 +1,15 @@
 # Two test programs for a Raspberry Pi Pico 2
 
 They run the card's own firmware (`../src`) on a Pico 2, which has the same chip in a smaller case.
-**So far run only in an emulator of the chip**, with the Pi played by a model.
+**The Pico 2 programs have so far run only in an emulator of the chip**, with the Pi played by a model. The BB48R one has run for real.
 
 | Program | Needs | Shows |
 |---|---|---|
 | `pico2_self_test.uf2` | A Pico 2, nothing else | The firmware works on a real chip, and how fast it answers |
 | `pico2_link.uf2` | Pico 2, Pi Zero 2 W, 16 wires, a monitor | The Pi takes the card's data fast enough, draws it, and sends pictures back |
+| `bb48r_link.uf2` | The same with an Olimex RP2350-PICO2-BB48R in place of the Pico 2 | The same, on the card's own pins (GPIO29 to 42) |
 
-Both are in [`prebuilt/`](../../prebuilt). It must be a Pico **2**. A first-generation Pico will not run them.
+All are in [`prebuilt/`](../../prebuilt). It must be a Pico **2**. A first-generation Pico will not run them.
 
 ## 1. Self-test
 1. Take the Pico 2 out of any breadboard. **Nothing may be connected to its pins.**
@@ -41,6 +42,8 @@ Both boards need header pins. Keep the wires short, 10 cm if you can, and connec
 | DREQ | GP11 | 15 | GPIO24 | 18 |
 | READY | GP12 | 16 | GPIO17 | 11 |
 | SYNC | GP13 | 17 | GPIO27 | 13 |
+
+With a **BB48R** the wires go elsewhere: [picture and list](wiring-bb48r.svg). Do not run the Pico 2 programs on it: they use pins that its extra memory and pull-ups are on. [Run on a real one](../../docs/status.md#the-link-on-real-wires).
 
 Each board has its own USB power. **Do not connect 5 V or 3.3 V between them.** The second ground wire is worth having.
 

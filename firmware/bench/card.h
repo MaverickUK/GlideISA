@@ -15,7 +15,7 @@ static int no_printf(const char *f, ...) { (void)f; return 0; }
 
 bench_pins_t bench_pins;
 volatile bool card_runs;
-static const bench_pins_t LINK_PINS = { .dreq = BP_DREQ, .sync = BP_SYNC, .ready = BP_READY, .d = BP_D, .soe = BP_SOE, .swe = BP_SWE, .dack = BP_DACK, .led = 25, .pio_base = 0, .isa = false };
+static const bench_pins_t LINK_PINS = { .dreq = BP_DREQ, .sync = BP_SYNC, .ready = BP_READY, .d = BP_D, .soe = BP_SOE, .swe = BP_SWE, .dack = BP_DACK, .led = 25, .pio_base = BP_BASE, .isa = false };
 
 const pio_program_t *bench_program(const pio_program_t *p) {
     static uint16_t code[2][32]; static pio_program_t copy[2];
