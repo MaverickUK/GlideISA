@@ -11,14 +11,29 @@ Last updated 30 December 2026.
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it | A real Pico 2. `bb48r_link` has run on a real [BB48R](#the-link-on-real-wires); the self-test on no real chip |
 | Pi renderer | 0.15 | 91,086 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 46 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings | HDMI and the real card on any Pi |
 | DOS driver | 0.18 | 258,828 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
-| Windows driver | 0.18 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
+| Windows driver | 0.18 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
-| Settings programs | 0.1 | 150,025 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98. The start-up animation's and the overclocking choice were saved right by both; the rest of `run_win.sh` was not repeated for them | Any real PC, real graphics card or real Windows |
+| Settings programs | 0.1 | 150,025 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98. The start-up animation's and the overclocking choice were saved right by both; the rest of `run_win.sh` was not repeated for them. Both programs run on a [real PC](#first-run-on-a-real-old-pc-a-packard-bell) | On a real PC: the mouse in DOS, `/16`, `/8` and `/4`, large fonts, `GLIDEISA.CPL` |
 | Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 72,028 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome. All of it [on a Pi Zero W](#first-run-on-a-real-pi-a-zero-w), the page over Wi-Fi; the effects on a Zero 2 W too | Wi-Fi while reading a real card. No game but Quake |
 
 ## Open questions, most important first
 1. **Can the Pi read its pins fast enough?** On wires, yes: [6.8 MB/s with the Pi's SMI hardware](#smi-the-pis-hardware-reads-the-pins), with everything running. ISA needs up to 4. Not yet tried with the card itself.
 2. **How fast are real games on a real PC?** DOSBox does not imitate ISA speed. GTA's byte counts below are encouraging.
+
+## First run on a real old PC: a Packard Bell
+30 December 2026. No card yet. Started from a floppy image in an FDD Synth Duo, as drive A:.
+
+| | |
+|---|---|
+| Processor, memory | Pentium MMX (Intel, family 5 model 4 step 3), 200 MHz by its owner's account, 72 MB |
+| 3D card | A Voodoo 2, to compare ours with later |
+| System | Windows 95 OSR2 (4.00.1111 B), desktop 800x600 in 16 bits |
+| Addresses for the card | All four are free: 300h, 320h, 340h, 240h. The card can keep its first choice |
+| A read from an empty ISA port | 1.26 microseconds, 8-bit, with a memory manager running. It says little about the card's 16-bit writes: those need the card |
+| `WINCHECK.EXE` | Windows loads our `glide2x.dll`, `glide.dll`, `opengl32.dll` and `ddraw.dll` (driver 0.18), not its own, and all of them notice that there is no card |
+| `GLIDMIND.EXE`, `GLIDESET.EXE` | Both run. `GLIDMIND` started the first time with no switches, and its preview takes a few seconds to change, the T-buffer the longest. No lettering is cut off in Windows. Not tried: the mouse in DOS (no driver loaded) |
+
+**`PCCHECK.COM` 1 hung** at the processor test, where it waited for the PC's clock without a limit. Version 2 limits those waits, shows each step, and does not read the time stamp under a memory manager. It ran to the end, with the clock running. So the time stamp is the likely cause, not proven: version 1 may have run in a DOS window. The speed was therefore not measured.
 
 ## First run on the card's own Pi: a Zero 2 W
 30 December 2026. A bare Pi Zero 2 W Rev 1.0, no monitor, with the Zero W's SD card moved over (32-bit system, Linux 6.18, Mesa 26.2.8), renderer 0.13.

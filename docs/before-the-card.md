@@ -7,7 +7,7 @@ Neither program changes anything on the PC. From `prebuilt/`, all of it fits on 
 2. **`WINCHECK.EXE`**, in Windows, in a new folder together with `glide2x.dll`, `glide.dll`, `opengl32.dll` and `ddraw.dll`. It shows whether Windows loads our DLLs and not its own, and whether they notice that there is no card. Writes `WINCHECK.TXT`.
 
 "No card" is the right answer for now. Do not copy the DLLs into `WINDOWS\SYSTEM`.
-Both programs have only been run in simulation: DOSBox, and Wine acting as Windows 98.
+Both have run on [one real PC](status.md#first-run-on-a-real-old-pc-a-packard-bell), with Windows 95. If `PCCHECK` stops, the last name in square brackets says where.
 
 ## The settings programs, on the old PC (about 15 minutes)
 They need neither card nor driver, and write only small text files. The preview shows roughly what each setting will do. From `prebuilt/`, [more about them](../settings/README.md):

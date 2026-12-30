@@ -7,7 +7,7 @@
 | `GLIDEISA.CPL` | Optional: puts the Windows program in the Control Panel |
 
 Both write `GLIDEISA.CFG`, the small text file that the drivers read. Neither needs the card: the preview is drawn by the PC itself, through the same steps as the picture on the card.
-**Only run in simulation so far:** DOSBox, and Wine acting as Windows 98.
+**Both programs start and run on [one real PC](../docs/status.md#first-run-on-a-real-old-pc-a-packard-bell), with Windows 95.** The rest was tested in simulation: DOSBox, and Wine acting as Windows 98.
 
 ![GlideMinder](../docs/settings-dos.png)
 ![Glide ISA Properties](../docs/settings-windows.png)

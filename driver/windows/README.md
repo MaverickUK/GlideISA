@@ -7,7 +7,7 @@
 | `opengl32.dll` | GLQuake and games built on Quake's engine. A small OpenGL that draws through `glide2x.dll`, like 3dfx's MiniGL |
 | `ddraw.dll` | Direct3D games up to DirectX 5, such as Incoming. DirectDraw and Direct3D, drawn through `glide2x.dll` |
 
-**Not yet run on real Windows or with a real card.** Tested under Wine set to act as Windows 98, with a virtual card. [What has been tested](../../docs/status.md).
+**Not yet run with a real card.** On [real Windows 95](../../docs/status.md#first-run-on-a-real-old-pc-a-packard-bell) the DLLs load and find no card; no game has run there. Tested under Wine set to act as Windows 98, with a virtual card. [What has been tested](../../docs/status.md).
 Needs `glide_pi` 0.11 or later, or 0.12 for the picture settings. There is no driver for NT, 2000 or XP: they do not let programs use ports.
 
 ## Using it
