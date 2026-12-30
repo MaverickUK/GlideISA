@@ -9,6 +9,24 @@ u32 dpmi_alloc(u32 bx, u32 cx);
 #pragma aux dpmi_alloc = "push edi" "push esi" "mov eax,0501h" "int 31h" "jc bad" "shl ebx,16" "mov bx,cx" "mov eax,ebx" "jmp done" "bad: xor eax,eax" "done: pop esi" "pop edi" \
     __parm [__ebx] [__ecx] __value [__eax] __modify [__ebx __ecx __edx]
 
+/* The program's name is at the end of its environment, which is another segment. A selector that is not what we think must not stop
+ * the game, so the processor is asked first how far it may be read: 0 = not at all. */
+u32 psp_sel(void);
+#pragma aux psp_sel = "mov ah,62h" "int 21h" "movzx eax,bx" __value [__eax] __modify [__ebx]
+u32 readable(u32 sel);
+#pragma aux readable = "xor edx,edx" "verr ax" "jnz no" "lsl edx,eax" "no: mov eax,edx" __parm [__eax] __value [__eax] __modify [__edx]
+u32 far8(u32 sel, u32 at);
+#pragma aux far8 = "push fs" "mov fs,ax" "movzx eax,byte ptr fs:[edx]" "pop fs" __parm [__eax] [__edx] __value [__eax]
+int hw_name(char *to, int room) {
+    u32 psp = psp_sel(), env, end, i = 0; int n = 0;
+    if (readable(psp) < 0x2D) return 0;
+    env = far8(psp, 0x2C) | far8(psp, 0x2D) << 8; end = readable(env);
+    if (end > 32767) end = 32767;
+    while (i + 1 < end && (far8(env, i) || far8(env, i + 1))) i++;      /* strings, an empty one, a count, then the name */
+    for (i += 4; i <= end && n < room; i++, n++) { u32 c = far8(env, i); if (!c) return n; if (c < 32 || c > 126) return 0; to[n] = (char)c; }
+    return 0;
+}
+
 static u32 cmos(int r) { outb_(0x70, (u32)r); return inb_(0x71); }
 static u32 from_bcd(u32 v, int bcd) { return bcd ? (v >> 4) * 10 + (v & 15) : v; }
 /* The battery-backed clock. Read until two looks agree, so that a change half-way through does no harm. */

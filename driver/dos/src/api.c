@@ -38,6 +38,17 @@ void GAPI grErrorSetCallback(GrErrorCallbackFnc_t f) { error_cb = f; }
 static const short sizes[16][2] = { { 320, 200 }, { 320, 240 }, { 400, 256 }, { 512, 384 }, { 640, 200 }, { 640, 350 }, { 640, 400 }, { 640, 480 },
     { 800, 600 }, { 960, 720 }, { 856, 480 }, { 512, 256 }, { 1024, 768 }, { 0, 0 }, { 0, 0 }, { 400, 300 } };
 
+/* For the Pi's web page. Only the file's name: where it is on the disk is nobody's business. */
+static void send_name(void) {
+    static char t[260]; int n = hw_name(t, sizeof t), from = 0, i; u32 *p;
+    for (i = 0; i < n; i++) if (t[i] == '\\' || t[i] == '/' || t[i] == ':') from = i + 1;
+    n -= from;
+    if (n <= 0) return;
+    if (n > GS_NAME_MAX) n = GS_NAME_MAX;
+    p = cmd_begin(GS_NAME, 0, (u32)(n + 3) / 4);
+    for (i = 0; i < (n + 3) / 4; i++) p[i] = 0;
+    for (i = 0; i < n; i++) p[i / 4] |= (u32)(u8)t[from + i] << i % 4 * 8;
+}
 void GAPI grSstWinClose(void);
 void GAPI grRenderBuffer(int);
 FxBool GAPI grSstWinOpen(u32 hwnd, u32 res, u32 refresh, int color_format, int origin, int ncol, int naux) {
@@ -55,6 +66,7 @@ FxBool GAPI grSstWinOpen(u32 hwnd, u32 res, u32 refresh, int color_format, int o
     if (settings.look) *cmd_begin(GS_LOOK, 0, 1) = settings.look;
     if (settings.speed) *cmd_begin(GS_SPEED, 0, 1) = settings.speed;
     if (settings.intro) *cmd_begin(GS_INTRO, 0, 1) = settings.intro;
+    send_name();
 
     { u32 *q = (u32 *)&drv.s; for (i = 0; i < (int)(sizeof drv.s / 4); i++) q[i] = 0; }
     drv.s.color_format = color_format;

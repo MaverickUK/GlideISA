@@ -17,6 +17,7 @@ int   hw_may_use_ports(void);
 int   hw_open(const char *name);               /* read only; -1 = failed */
 int   hw_read(int file, void *p, u32 bytes);
 void  hw_close(int file);
+int   hw_name(char *to, int room);             /* the running program's file name, perhaps with its folder, no zero at the end. Its length, 0 = not known */
 void  hw_log(const char *text);                /* GLIDEISA.LOG */
 
 typedef struct { int port, rush, log, wait; float gamma; int tmus, readback; u32 look, intro, speed; } settings_t;   /* look: GS_LOOK bits. intro, speed: the values of GS_INTRO and GS_SPEED, 0 = none */

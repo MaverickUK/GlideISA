@@ -1,4 +1,4 @@
-# Windows 95/98/Me driver 0.19
+# Windows 95/98/Me driver 0.20
 
 | File | For |
 |---|---|

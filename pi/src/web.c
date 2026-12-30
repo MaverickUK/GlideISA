@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 #include "web.h"
 #include <arpa/inet.h>
+#include <math.h>
+#include <poll.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdio.h>
@@ -14,6 +16,7 @@
 #include <unistd.h>
 #include "glide_stream.h"
 #include "lab.h"
+#include "names.h"
 #include "render.h"
 #include "web_page.h"
 
@@ -34,6 +37,20 @@ static int now_[ITEMS]; static double fps, kbs, tris; static double last_frame;
 #define SW 320
 #define SH 240
 static uint8_t shot[54 + SW * SH * 3]; static unsigned shot_no;
+#define BIG 1024                                         // a screenshot: every pixel, up to this many each way
+static uint8_t full[54 + BIG * BIG * 3]; static size_t full_n; static unsigned full_no; static bool want_full; static char game[40];
+static size_t bmp(uint8_t *o, const uint8_t *px, int w, int h, int W, int H, const uint8_t *light) {      // px: w x h, top row first. o: W x H
+    size_t row = ((size_t)W * 3 + 3) & ~(size_t)3, n = 54 + row * (size_t)H; memset(o, 0, 54); o[0] = 'B'; o[1] = 'M'; o[10] = 54; o[14] = 40; o[26] = 1; o[28] = 24;
+    for (int i = 0; i < 4; i++) { o[2 + i] = (uint8_t)(n >> 8 * i); o[18 + i] = (uint8_t)(W >> 8 * i); o[22 + i] = (uint8_t)(H >> 8 * i); }
+    for (int y = 0; y < H; y++) { uint8_t *q = o + 54 + row * (size_t)y; for (int x = 0; x < W; x++, q += 3) { const uint8_t *p = px + ((H - 1 - y) * h / H * w + x * w / W) * 4; q[0] = light[p[2]]; q[1] = light[p[1]]; q[2] = light[p[0]]; } }
+    return n;
+}
+void web_title(const char *program, char *to, size_t room) {      // DEMOFX.EXE: Grand Theft Auto. One we do not know: Carnage for CARNAGE.EXE
+    size_t n = strlen(program); if (n > 4 && program[n - 4] == '.') n -= 4;
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++) if (strlen(names[i].program) == n && !strncasecmp(names[i].program, program, n)) { snprintf(to, room, "%s", names[i].title); return; }
+    snprintf(to, room, "%.*s", (int)n, program); bool shouts = true; for (const char *c = to; *c; c++) shouts &= !(*c >= 'a' && *c <= 'z');
+    if (shouts) for (char *c = to; *c && *++c;) if (*c >= 'A' && *c <= 'Z') *c = (char)(*c + 32);
+}
 static double clock_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 static int value(uint32_t look, unsigned i) { return items[i].lab ? *items[i].lab : (int)(look >> items[i].shift & ((1u << items[i].bits) - 1)); }
 
@@ -60,15 +77,15 @@ void web_frame(void) {
         render_change(l, !back_to_game, memcmp(&before, &lab, sizeof lab) != 0); back_to_game = false;
     }
     for (unsigned i = 0; i < ITEMS; i++) now_[i] = value(render_look(), i);
-    if (want_picture) {
+    web_title(render_name(), game, sizeof game);
+    if (want_picture || want_full) {
+        static uint8_t light[256]; static float was; if (was != render_gamma()) { was = render_gamma(); for (int i = 0; i < 256; i++) light[i] = (uint8_t)(powf((float)i / 255, was) * 255 + 0.5f); }      // as bright as on the monitor
         static uint8_t px[1024 * 1024 * 4]; int w, h;
         if (render_read_front(px, &w, &h)) {
-            static const uint8_t head[54] = { 'B', 'M', 0x36, 0x84, 3, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0, SW & 255, SW >> 8, 0, 0, SH & 255, SH >> 8, 0, 0, 1, 0, 24 };
-            memcpy(shot, head, 54);
-            for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) { const uint8_t *p = px + ((SH - 1 - y) * h / SH * w + x * w / SW) * 4; uint8_t *o = shot + 54 + (y * SW + x) * 3; o[0] = p[2]; o[1] = p[1]; o[2] = p[0]; }
-            shot_no++;
+            if (want_picture) { bmp(shot, px, w, h, SW, SH, light); shot_no++; }
+            if (want_full) { full_n = bmp(full, px, w, h, w, h, light); full_no++; }
         }
-        want_picture = false; pthread_cond_broadcast(&taken);
+        want_picture = want_full = false; pthread_cond_broadcast(&taken);
     }
     pthread_mutex_unlock(&lock);
 }
@@ -81,7 +98,7 @@ static void reply(int s, const char *status, const char *type, const void *body,
 static void state(int s) {
     static char b[6000]; int n = 0, temp = 0; FILE *f = fopen("/sys/class/thermal/thermal_zone0/temp", "r"); if (f) { if (fscanf(f, "%d", &temp) != 1) temp = 0; fclose(f); }
     pthread_mutex_lock(&lock); bool live = clock_now() - last_frame < 2;
-    n += snprintf(b + n, sizeof b - (size_t)n, "{\"playing\":%s,\"fps\":%.1f,\"kbs\":%.0f,\"tris\":%.0f,\"temp\":%d,\"items\":[", live ? "true" : "false", live ? fps : 0, live ? kbs : 0, live ? tris : 0, temp / 1000);
+    n += snprintf(b + n, sizeof b - (size_t)n, "{\"playing\":%s,\"game\":\"%s\",\"fps\":%.1f,\"kbs\":%.0f,\"tris\":%.0f,\"temp\":%d,\"items\":[", live ? "true" : "false", live ? game : "", live ? fps : 0, live ? kbs : 0, live ? tris : 0, temp / 1000);
     for (unsigned i = 0; i < ITEMS; i++) n += snprintf(b + n, sizeof b - (size_t)n, "%s{\"name\":\"%s\",\"group\":\"%s\",\"title\":\"%s\",\"words\":\"%s\",\"value\":%d}", i ? "," : "", items[i].name, items[i].group, items[i].title, items[i].words, touched[i] ? wanted[i] : now_[i]);
     pthread_mutex_unlock(&lock);
     n += snprintf(b + n, sizeof b - (size_t)n, "]}"); reply(s, "200 OK", "application/json", b, (size_t)n);
@@ -92,12 +109,19 @@ static void picture(int s) {
     want_picture = false; bool have = shot_no > 0; memcpy(copy, shot, sizeof copy); pthread_mutex_unlock(&lock);
     if (have) reply(s, "200 OK", "image/bmp", copy, sizeof copy); else reply(s, "503 Service Unavailable", "text/plain", "no picture yet", 14);
 }
+static void screenshot(int s) {                         // never an old one, unlike the small picture
+    static uint8_t copy[sizeof full]; size_t n = 0; struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += 2;
+    pthread_mutex_lock(&lock); unsigned was = full_no; want_full = true; int late = 0; while (full_no == was && !late) late = pthread_cond_timedwait(&taken, &lock, &t);
+    want_full = false; if (full_no != was) memcpy(copy, full, n = full_n); pthread_mutex_unlock(&lock);
+    if (n) reply(s, "200 OK", "image/bmp", copy, n); else reply(s, "503 Service Unavailable", "text/plain", "no game is drawing", 18);
+}
 static void answer(int s) {
     char r[4096]; size_t n = 0; char *end = NULL;
     while (n < sizeof r - 1) { ssize_t k = recv(s, r + n, sizeof r - 1 - n, 0); if (k <= 0) return; n += (size_t)k; r[n] = 0; if ((end = strstr(r, "\r\n\r\n"))) break; }
     if (!end) { reply(s, "431 Request Header Fields Too Large", "text/plain", "", 0); return; }
     if (!strncmp(r, "GET / ", 6)) reply(s, "200 OK", "text/html; charset=utf-8", web_page, sizeof web_page - 1);
     else if (!strncmp(r, "GET /state ", 11)) state(s);
+    else if (!strncmp(r, "GET /screenshot", 15)) screenshot(s);
     else if (!strncmp(r, "GET /picture", 12)) picture(s);
     else if (!strncmp(r, "POST /set/", 10)) {          // /set/NAME/VALUE. The header can only come from our own page: other sites are not allowed to add it
         char name[20], v[8], tail; bool ok = strcasestr(r, "\r\nX-Glide: 1\r\n") && sscanf(r + 10, "%19[A-Za-z]/%7[0-9]%c", name, v, &tail) == 3 && tail == ' ' && web_set(name, v);
@@ -107,9 +131,21 @@ static void answer(int s) {
 static void *serve(void *arg) {
     int l = (int)(intptr_t)arg; cpu_set_t c; CPU_ZERO(&c); for (int i = 0; i < 3; i++) CPU_SET(i, &c); pthread_setaffinity_np(pthread_self(), sizeof c, &c);       // core 3 reads the card
     setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
+    // Browsers open spare connections and say nothing on them. Those wait here, and hold nobody up.
+    enum { WAIT = 16 }; struct pollfd q[1 + WAIT] = {{ .fd = l, .events = POLLIN }}; double since[1 + WAIT]; int n = 1;
     for (;;) {
+        if (poll(q, (nfds_t)n, n > 1 ? 1000 : -1) < 0) { usleep(100000); continue; }
+        bool more = q[0].revents != 0; int kept = 1;
+        for (int i = 1; i < n; i++) {
+            if (q[i].revents) { answer(q[i].fd); shutdown(q[i].fd, SHUT_WR); close(q[i].fd); }
+            else if (clock_now() - since[i] > 20) close(q[i].fd);
+            else { q[kept] = q[i]; since[kept++] = since[i]; }
+        }
+        n = kept; if (!more) continue;
         int s = accept(l, NULL, NULL); if (s < 0) { usleep(100000); continue; }
-        struct timeval t = { 3, 0 }; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t); answer(s); shutdown(s, SHUT_WR); close(s);
+        struct timeval t = { 3, 0 }; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t);
+        if (n > WAIT) { close(q[1].fd); n--; memmove(q + 1, q + 2, (size_t)(n - 1) * sizeof *q); memmove(since + 1, since + 2, (size_t)(n - 1) * sizeof *since); }       // full: the oldest goes
+        q[n] = (struct pollfd){ .fd = s, .events = POLLIN }; since[n++] = clock_now();
     }
     return NULL;
 }

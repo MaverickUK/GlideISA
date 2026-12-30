@@ -464,6 +464,12 @@ static void t_intro(void) {
     grBufferClear(0x505050, 0, 0); ok(nseen == 2, "a drawing does not end it"); grBufferSwap(1); grSstIdle(); ok(nseen == 3 && seen[2] == 0, "the first picture does"); grSstWinClose();
     what = "switched off"; settings.look = 0; settings.intro = 0; nseen = 0; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grSstIdle(); ok(nseen == 1 && seen[0] == -1, "not asked for"); grSstWinClose(); settings.intro = 1; render_intro = NULL;
 }
+static void t_name(void) {
+    static const char *in[] = { "C:\\QUAKE\\QGLIDE.EXE", "DEMOFX.EXE", "D:game.exe", "C:\\A\\1234567890123456789012345678901234567890.exe", "C:\\A\\\"<b>.exe", "C:\\DIR\\", 0 }, *out[] = { "QGLIDE.EXE", "DEMOFX.EXE", "game.exe", "12345678901234567890123456789012", "__b_.exe", "", "" };
+    what = "the program's name"; uint32_t bad = rstats.bad, unknown = rstats.unknown;
+    for (int i = 0; i < 7; i++) { host.name = in[i]; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grSstIdle(); ok(!strcmp(render_name(), out[i]), "the wrong name"); grSstWinClose(); }
+    ok(rstats.bad == bad && rstats.unknown == unknown, "refused"); host.name = NULL;
+}
 static void t_speed(void) {
     what = "the Pi's speed is asked for"; render_speed = intro; settings.look = GS_LOOK_PUT(1, GS_LOOK_AA); settings.speed = GS_SPEED_PUT(1150, 325); nseen = 0; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grSstIdle(); ok(nseen == 2 && seen[0] == -1 && seen[1] == (int)GS_SPEED_PUT(1150, 325), "once, after the opening"); grSstWinClose();
     what = "normal"; settings.look = 0; settings.speed = 0; nseen = 0; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); grSstIdle(); ok(nseen == 1 && seen[0] == -1, "not asked for"); grSstWinClose(); render_speed = NULL;
@@ -489,7 +495,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_intro(); t_speed(); t_flow();
+    t_name(); t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_intro(); t_speed(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

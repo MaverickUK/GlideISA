@@ -72,3 +72,4 @@ void hw_log(const char *t) { snprintf(host.log, sizeof host.log, "%s", t); }
 int hw_find(void) { return hw_in(REG_ID) == CARD_ID; }
 int hw_claim(void) { return 1; }
 void hw_release(void) { }
+int hw_name(char *to, int room) { int n = host.name ? (int)strlen(host.name) : 0; if (n >= room) return 0; memcpy(to, host.name ? host.name : "", (size_t)n); return n; }

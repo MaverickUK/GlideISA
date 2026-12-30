@@ -23,5 +23,6 @@ int hw_read(int f, void *p, u32 n) { (void)f; (void)p; (void)n; return 0; }
 void hw_close(int f) { (void)f; }
 void hw_log(const char *t) { (void)t; }
 int hw_find(void) { return 1; }
+int hw_name(char *to, int room) { (void)room; memcpy(to, "QGLIDE.EXE", 10); return 10; }
 int hw_claim(void) { return 1; }
 void hw_release(void) { }

@@ -46,6 +46,7 @@ If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was 
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.18: the web page names the game (`GS_NAME`) and saves screenshots. Spare connections, which browsers open and leave silent, no longer hold the page up for seconds.
 New in 0.16: any speed up to 1300 MHz, and faster graphics too. The start-up files no longer say anything about it: after an update from 0.15, run `setup.sh --fast` again.
 New in 0.15: runs the Pi's processor at 1100 MHz for a game that asks (`GS_SPEED`, `src/speed.c`), only with the quick start and only after a power-on. `--any-start` allows it after any start, for testing.
 New in 0.14: the [start-up animation](../settings/README.md#the-start-up-animation) (`GS_INTRO`, `src/intro.c`). The logo comes from the board's artwork: `python3 tools/logo3d.py > src/logo3d.h` after a change to it.

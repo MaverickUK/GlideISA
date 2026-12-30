@@ -11,7 +11,7 @@ RETAIL = open(__file__.replace('test_ovl.py', 'exports.txt')).read().split()
 
 class Ovl:
     """A small LE loader, a DOS that knows files and memory, and the card's ports."""
-    def __init__(s, path, files):
+    def __init__(s, path, files, env=None):
         d = s.d = open(path, 'rb').read(); s.files = files; s.handles = {}; s.stream = bytearray(); s.token = 0; s.half = None
         s.swaps = s.left = s.clock = s.taken = s.ready = 0; s.version = 2; s.heap = 0x4000000; s.u = u = Uc(UC_ARCH_X86, UC_MODE_32)
         u.mem_map(0, 0x100000); u.mem_map(0x1000000, 0x800000); u.mem_map(0x4000000, 0x1000000)
@@ -52,6 +52,12 @@ class Ovl:
         s.proc = {k: ordn[v] for k, v in names.items() if v in ordn}
         u.hook_add(UC_HOOK_INSN, s.on_in, None, 1, 0, UC_X86_INS_IN); u.hook_add(UC_HOOK_INSN, s.on_out, None, 1, 0, UC_X86_INS_OUT)
         u.reg_write(UC_X86_REG_FPCW, 0x7f); u.reg_write(UC_X86_REG_FPTAG, 0xffff)
+        # flat code and stack segments, as a DOS extender has (without them the emulator stops at the first segment load), then the program's PSP and its environment
+        gate = lambda base, last, kind, big=0x40: struct.pack('<HHBBBB', last & 0xffff, base & 0xffff, base >> 16 & 255, kind, big | last >> 16 & 15, base >> 24)
+        s.psp, s.env = 0x28, 0x30; text = env if env is not None else b'PATH=C:\\\0BLASTER=A220\0\0\1\0C:\\QUAKE\\QGLIDE.EXE\0'
+        u.mem_write(0x60000, bytes(8) + gate(0, 0xfffff, 0x9b, 0xc0) + gate(0, 0xfffff, 0x93, 0xc0) + bytes(16) + gate(0x61000, 255, 0x92) + (gate(0x62000, len(text) - 1, 0x92) if text else bytes(8)))
+        u.mem_write(0x6102c, struct.pack('<H', s.env)); u.mem_write(0x62000, text); u.reg_write(UC_X86_REG_GDTR, (0, 0x60000, 0x37, 0)); u.reg_write(UC_X86_REG_CS, 8)
+        for r in (UC_X86_REG_SS, UC_X86_REG_DS, UC_X86_REG_ES): u.reg_write(r, 0x10)
         u.hook_add(UC_HOOK_INTR, s.on_int); u.hook_add(UC_HOOK_MEM_INVALID, s.on_bad)
     def on_bad(s, u, kind, addr, size, v, _): print('bad memory access %x at eip %x' % (addr, u.reg_read(UC_X86_REG_EIP))); return False
     PORT = 0x320
@@ -86,6 +92,7 @@ class Ovl:
             elif f == 0x3f: h = s.handles[b]; q = s.files[h[0]][h[1]:h[1] + c]; u.mem_write(dx, bytes(q)); h[1] += len(q); a = len(q)
             elif f == 0x40: h = s.handles[b]; s.files[h[0]][h[1]:] = u.mem_read(dx, c); h[1] += c; a = c
             elif f == 0x42: h = s.handles[b]; h[1] = len(s.files[h[0]])
+            elif f == 0x62: u.reg_write(UC_X86_REG_EBX, 0xdead0000 | s.psp)
             elif f != 0x3e: raise SystemExit('int 21h %04x' % a)
             u.reg_write(UC_X86_REG_EAX, a)
         else: raise SystemExit('int %x' % n)
@@ -98,6 +105,7 @@ class Ovl:
         for i, r in enumerate(s.KEEP): s.u.reg_write(r, 0x11110000 + i)
         s.u.emu_start(s.proc[up], 0x500)
         assert s.u.reg_read(UC_X86_REG_ESP) == sp + 4 + len(raw), name + ' leaves the stack wrong'
+        assert s.u.reg_read(UC_X86_REG_FS) == 0, name + ' spoils FS'
         for i, r in enumerate(s.KEEP): assert s.u.reg_read(r) == 0x11110000 + i, name + ' spoils a register'
         assert s.u.reg_read(UC_X86_REG_FPTAG) == 0xffff, name + ' leaves the FPU stack in use'
         return s.u.reg_read(UC_X86_REG_EAX)
@@ -187,7 +195,7 @@ for y in range(33): assert struct.unpack('<101H', ovl.u.mem_read(0x40000 + 256 *
 assert ovl.lock(0, 1, 0, 0, 0) and struct.unpack('<2H', ovl.u.mem_read(ovl.lfb[1] + 2048 * 479 + 1276, 4))[1] == (8 + 101 * 33 + 1 + 640 * 480) * 7 & 0xffff
 ovl('grLfbUnlock', 0, 1); ovl('grSstWinClose'); ovl.version = 2; n += 1
 assert ovl.clock, 'the clock was read'
-log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.19\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
+log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.20\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
 # the player's picture settings and the start-up animation, from the file to the stream
 def look(text, op=0x13):
     o = Ovl(OVL, {'GLIDEISA.CFG': bytearray(text.replace(' ', '\r\n').encode())}); o('grGlideInit'); assert o('grSstWinOpen', 0, 7, 0, 0, 0, 2, 1); d = bytes(o.stream); i = 0; got = None
@@ -203,5 +211,10 @@ for text, want in {'LOG=1': 1, 'INTRO=OFF': None, 'intro=0 AA=4': None, 'INTRO=F
 G = 1 << 16
 for text, want in {'LOG=1': None, 'PISPEED=1150': 1150, 'pispeed=1239 AA=4': 1225, 'PISPEED=NORMAL': None, 'PISPEED=1000': None, 'PISPEED=900': None, 'PISPEED=1024': None, 'PISPEED=5000 INTRO=OFF': 1300, 'PISPEED=FAST': 1100, 'PISPEED=1': 1100, 'PISPEED=0': None, 'PISPEED=': None, 'PIGRAPHICS=325': 325 * G, 'PIGRAPHICS=400 PISPEED=1300 AA=4': 400 * G + 1300, 'PIGRAPHICS=999': 400 * G, 'PIGRAPHICS=310': None, 'PIGRAPHICS=NORMAL': None, 'AUTHENTIC=1 PISPEED=1125': 1125}.items(): assert look(text, 0x15) == want, (text, look(text, 0x15), want)
 assert look('AA=4 PISPEED=FAST INTRO=ON', 0x14) == 1
+# the program's name, out of an environment that may be anything
+def name(env):
+    o = Ovl(OVL, {'GLIDEISA.CFG': bytearray(b'INTRO=OFF')}, env); o('grGlideInit'); assert o('grSstWinOpen', 0, 7, 0, 0, 0, 2, 1); h, = struct.unpack_from('<I', o.stream, 16)
+    return bytes(o.stream[20:20 + 4 * (h & 0xffff)]).rstrip(b'\0').decode() if h >> 24 == 0x16 else None
+for env, want in {b'A=1\0\0\1\0C:\\GTA\\DEMOFX.EXE\0': 'DEMOFX.EXE', b'\0\0\1\0X.EXE\0': 'X.EXE', b'A=1\0\0\1\0C:\\CUT': None, b'A=1': None, b'A=1\0\0': None, b'A=1\0\0\1\0\0': None, b'A=1\0\0\1\0\x07\xff\0': None, b'': None}.items(): assert name(env) == want, (env, name(env), want)
 print('ovl: ok, %d scenes, %.1f MB sent, %d dwords rounded differently, %d exports, settings and log work' % (n, len(ovl.stream) / 1e6, rounded, len(ovl.proc)))
 if len(sys.argv) > 3: open(sys.argv[3], 'wb').write(ovl.stream)

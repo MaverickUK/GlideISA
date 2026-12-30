@@ -41,6 +41,8 @@ int  hw_open(const char *name) {
 int  hw_read(int f, void *p, u32 n) { DWORD got = 0; return ReadFile((HANDLE)f, p, n, &got, 0) ? (int)got : 0; }
 void hw_close(int f) { CloseHandle((HANDLE)f); }
 
+int  hw_name(char *to, int room) { int n = (int)GetModuleFileNameA(0, to, (DWORD)room); return n < room ? n : 0; }
+
 void hw_log(const char *t) {
     static int started; DWORD did; int n = 0;
     HANDLE h = CreateFileA("GLIDEISA.LOG", GENERIC_WRITE, FILE_SHARE_READ, 0, started ? OPEN_ALWAYS : CREATE_ALWAYS, 0, 0);

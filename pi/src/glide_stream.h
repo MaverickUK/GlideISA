@@ -96,6 +96,10 @@
 #define GS_SPEED_PUT(cpu, graphics) ((unsigned long)(cpu) | (unsigned long)(graphics) << 16)
 #define GS_SPEED_STEP 25
 enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRAPHICS_MAX = 400 };
+/* NAME: the file name of the program that opened the card, without its folder, such as DEMOFX.EXE: up to 32 bytes, lowest first, zeros at the
+ * end. Only to show the player. Sent after INTRO, and left out if the driver cannot tell (renderer 0.18 and later; earlier ones skip it). */
+#define GS_NAME     0x16
+#define GS_NAME_MAX 32
 /* GAMMA: float. */
 #define GS_GAMMA    0x0B
 /* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the

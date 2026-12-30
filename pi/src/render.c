@@ -1099,6 +1099,9 @@ static void read_back(int front, int x, int y, int w, int h) {
     render_answer(out, (uint32_t)(n + 1) / 2);
 }
 
+static char name_[GS_NAME_MAX + 1];
+const char *render_name(void) { return name_; }
+float render_gamma(void) { return gamma_; }
 static int want_len(uint32_t op) {
     switch (op) {
     case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: case GS_READ: return 2; case GS_PALAGAIN: return 1; case GS_COPY: return 3;
@@ -1119,7 +1122,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
             fprintf(stderr, "HELLO not understood: magic %08x, version %u, %dx%d\n", p[0], p[1], w, h);
             rstats.bad++; session = false; return;
         }
-        hello(w, h); if (render_speed) render_speed(-1); if (render_intro) render_intro(-1);
+        name_[0] = 0; hello(w, h); if (render_speed) render_speed(-1); if (render_intro) render_intro(-1);
         break; }
     case GS_SWAP:
         flush();
@@ -1197,6 +1200,10 @@ static void command(uint32_t hdr, const uint32_t *p) {
         }
         bind_draw(back ^ to_front); set_view(0);
         if (!(flags & 1)) { front_drawn = true; if (flags & 2) show(0, false); }
+        break; }
+    case GS_NAME: {
+        uint32_t n = 0; for (; n < len * 4 && n < GS_NAME_MAX; n++) { char c = (char)(p[n / 4] >> n % 4 * 8); if (!c) break; name_[n] = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || strchr(" ._-@~!()'&+", c) ? c : '_'; }      // it ends up on a web page
+        name_[n] = 0; if (!n) rstats.bad++;
         break; }
     case GS_GAMMA: gamma_ = clampf(f32(p[0]), 0.1f, 10.0f); break;
     case GS_TARGET:
