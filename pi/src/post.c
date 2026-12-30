@@ -170,13 +170,14 @@ unsigned post_frame(uint32_t l, unsigned src, int w, int h, bool four) {
 }
 
 // ---------------------------------------------------------------- figures
-static const char letters[] = "0123456789ABCDEFGHIKLMNOPRSTUW./% VXY-";
+static const char letters[] = "0123456789ABCDEFGHIKLMNOPRSTUW./% VXY-:JQZ";
 static const uint8_t glyph[][7] = {                      // 5 x 7, highest bit left
     {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},{31,2,4,2,1,17,14},{2,6,10,18,31,2,2},{31,16,30,1,1,17,14},{6,8,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},{14,17,17,15,1,2,12},
     {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{14,17,16,16,16,17,14},{28,18,17,17,17,18,28},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},{14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
     {17,18,20,24,20,18,17},{16,16,16,16,16,16,31},{17,27,21,21,17,17,17},{17,25,21,19,17,17,17},{14,17,17,17,17,17,14},{30,17,17,30,16,16,16},{30,17,17,30,20,18,17},{15,16,16,14,1,1,30},{31,4,4,4,4,4,4},{17,17,17,17,17,17,14},{17,17,17,21,21,27,17},
     {0,0,0,0,0,12,12},{1,1,2,4,8,16,16},{24,25,2,4,8,19,3},{0,0,0,0,0,0,0},
-    {17,17,17,17,17,10,4},{17,17,10,4,10,17,17},{17,17,10,4,4,4,4},{0,0,0,14,0,0,0} };
+    {17,17,17,17,17,10,4},{17,17,10,4,10,17,17},{17,17,10,4,4,4,4},{0,0,0,14,0,0,0},
+    {0,12,12,0,12,12,0},{7,2,2,2,2,18,12},{14,17,17,17,21,18,13},{31,1,2,4,8,16,31} };
 #define COLS 24
 #define ROWS 20                                          // four of figures, then what is switched on, one a line
 _Static_assert(COLS * 6 + 6 == POST_STATS_W && ROWS * 10 + 3 == POST_STATS_H, "the size in post.h");
@@ -186,6 +187,12 @@ static void text(int row, const char *s) {
     for (int i = 0; s[i] && i < COLS; i++) {
         const char *at = strchr(letters, s[i]);
         if (at) for (int y = 0; y < 7; y++) for (int x = 0; x < 5; x++) if (glyph[at - letters][y] >> (4 - x) & 1) pic[(row * 10 + 3 + y) * stride + 4 + i * 6 + x] = 0xff55ff55;
+    }
+}
+void post_text(uint32_t *px, int stride, int x, int y, int size, uint32_t colour, const char *s) {
+    for (; *s; s++, x += 6 * size) {
+        const char *at = strchr(letters, *s >= 'a' && *s <= 'z' ? *s - 32 : *s);
+        if (at) for (int j = 0; j < 7 * size; j++) for (int i = 0; i < 5 * size; i++) if (glyph[at - letters][j / size] >> (4 - i / size) & 1) px[(y + j) * stride + x + i] = colour;
     }
 }
 static double clock_s(clockid_t c) { struct timespec t; clock_gettime(c, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
@@ -205,6 +212,7 @@ int post_effects(uint32_t l, char out[][COLS + 1]) {
     const struct { const char *name; unsigned v; } levels[] = { { "VIBRANCE", GS_LOOK_GET(l, GS_LOOK_VIB) }, { "DEPTH OF FIELD", GS_LOOK_GET(l, GS_LOOK_DOF) }, { "BLOOM", GS_LOOK_GET(l, GS_LOOK_BLOOM) }, { "MOTION BLUR", GS_LOOK_GET(l, GS_LOOK_BLUR) },
         { "BUMP MAPPING", (unsigned)lab.bump }, { "DETAIL TEXTURES", (unsigned)lab.detail }, { "AMBIENT OCCLUSION", a > 1 ? 0 : (unsigned)lab.ao } };        // the last not with these two: set_size()
     for (unsigned i = 0; i < sizeof levels / sizeof *levels; i++) if (levels[i].v) LINE("%s %s", levels[i].name, how[levels[i].v & 3]);
+    if (lab.night) LINE("NIGHT");
     if (lab.between == 1) LINE("FRAME GENERATION");
     if (lab.enlarge) LINE("TEXTURES ENLARGED %dX", lab.enlarge);
     #undef LINE

@@ -14,5 +14,7 @@ extern const char *post_note;                               // a word for the en
 #define POST_STATS_H 203
 int post_effects(uint32_t look, char out[][25]);             // the lines that say what is switched on
 unsigned post_stats(int level, uint32_t look, uint32_t tris, uint64_t dwords, int *w, int *h);
+// Writes in the figures' letters, 5 x 7 dots of size x size pixels, 6 apart. The caller makes room.
+void post_text(uint32_t *px, int stride, int x, int y, int size, uint32_t colour, const char *s);
 unsigned post_program(const char *vs, const char *fs);   // in render.c
 void post_quad(int attr_pos, int attr_tex);              // draws the whole target

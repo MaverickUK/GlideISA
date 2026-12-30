@@ -1,7 +1,7 @@
-# glide_pi 0.16: the Pi renderer for the Glide card
+# glide_pi 0.19: the Pi renderer for the Glide card
 
 Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU (OpenGL ES 2, no desktop needed).
-**Tested on a PC with a software GPU and a model of the card, and [on a bare Pi Zero 2 W](../docs/status.md#first-run-on-the-cards-own-pi-a-zero-2-w). Not yet on HDMI or with a real card.**
+**Tested on a PC with a software GPU and a model of the card, and [on a bare Pi Zero 2 W](../docs/status.md#first-run-on-the-cards-own-pi-a-zero-2-w). On HDMI too, with DOS games [through a BB48R](../docs/status.md#dos-games-on-this-desk-drawn-by-the-real-pi). Not yet with a real card.**
 It needs card firmware 0.2 or later.
 
 ## Try it on a bare Pi Zero 2 W (no card)
@@ -31,6 +31,7 @@ What to look for:
 1. Add to `/boot/firmware/config.txt`: `enable_uart=0`, `disable_splash=1`, `boot_delay=0`. Remove `dtparam=spi=on` if it is there.
 2. In `/boot/firmware/cmdline.txt` remove `console=serial0,115200` (GPIO14 and 15 carry data) and add, on the same line:
    `quiet isolcpus=3 video=HDMI-A-1:640x480@60D`. The last part forces the HDMI mode, so that boot does not wait for the monitor.
+   `setup.sh` also adds `console=tty3 logo.nologo vt.global_cursor_default=0`, which moves Linux's own messages to another screen (Alt+F3 on a keyboard), and installs `glide_banner`, which shows GLIDE ISA instead.
 3. `sudo make install && sudo systemctl enable glide_pi`
 
 ### The quick start
@@ -46,6 +47,7 @@ If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was 
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.19: [night in GTA](../docs/mods/README.md), an experiment. GLIDE ISA and the version on the monitor while the Pi starts, and with the turning logo until the first game. `--version`.
 New in 0.18: the web page names the game (`GS_NAME`) and saves screenshots. Spare connections, which browsers open and leave silent, no longer hold the page up for seconds.
 New in 0.16: any speed up to 1300 MHz, and faster graphics too. The start-up files no longer say anything about it: after an update from 0.15, run `setup.sh --fast` again.
 New in 0.15: runs the Pi's processor at 1100 MHz for a game that asks (`GS_SPEED`, `src/speed.c`), only with the quick start and only after a power-on. `--any-start` allows it after any start, for testing.

@@ -15,6 +15,10 @@
 #include "gpio.h"
 #include "intro.h"
 #include "lab.h"
+#include "version.h"
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include "link.h"
 #include "output.h"
 #include "post.h"
@@ -56,11 +60,26 @@ static bool set_lab(const char *t) {
         char *v = strchr(w, '='); if (!v) return false;
         *v++ = 0; int n = atoi(v);
         if (!strcasecmp(w, "ENLARGE") && (n == 0 || n == 2 || n == 4)) lab.enlarge = n; else if (!strcasecmp(w, "BUMP") && n >= 0 && n < 4) lab.bump = n; else if (!strcasecmp(w, "AO") && n >= 0 && n < 4) lab.ao = n; else if (!strcasecmp(w, "DETAIL") && n >= 0 && n < 4) lab.detail = n;
-        else if (!strcasecmp(w, "BETWEEN") && n >= 0 && n < 3) lab.between = n; else if (!strcasecmp(w, "PACK")) lab.pack = v; else if (!strcasecmp(w, "DUMP")) lab.dump = v; else return false;
+        else if (!strcasecmp(w, "BETWEEN") && n >= 0 && n < 3) lab.between = n; else if (!strcasecmp(w, "NIGHT") && n >= 0 && n < 2) lab.night = n; else if (!strcasecmp(w, "PACK")) lab.pack = v; else if (!strcasecmp(w, "DUMP")) lab.dump = v; else return false;
     }
     lab_middle = save_middle; return true;
 }
 static void frame_over(void) { static double due; if (web_port) web_frame(); if (view_port) view_frame(); if (pace) { double t = now(); if (due > t) usleep((useconds_t)((due - t) * 1e6)); due = (due > t - pace ? due : t) + pace; } }
+// Before the first game: what this is, and where the settings are. Drawn again only when a line changes, such as once Wi-Fi is there.
+static void waiting_screen(void) {
+    static char l[4][64], last[4][64]; static double next; double t = now(); if (t < next) return;
+    next = t + 2; int n = 0; memset(l, 0, sizeof l);
+    snprintf(l[n++], 64, "Waiting for a game"); snprintf(l[n++], 64, "Glide ISA renderer %s  Build %s", GLIDE_PI_VERSION, BUILD);
+    FILE *f = fopen("/proc/device-tree/model", "r"); if (f) { if (fgets(l[n], 53, f)) n++; fclose(f); }
+    struct ifaddrs *all, *a; const struct sockaddr_in *best = NULL;
+    if (web_port && !getifaddrs(&all)) {
+        for (a = all; a; a = a->ifa_next) if (a->ifa_addr && a->ifa_addr->sa_family == AF_INET && !(a->ifa_flags & IFF_LOOPBACK)) { const struct sockaddr_in *s = (const struct sockaddr_in *)a->ifa_addr; if ((ntohl(s->sin_addr.s_addr) >> 16) != 0xa9fe && (!best || !strncmp(a->ifa_name, "wlan", 4))) best = s; }
+        char ip[INET_ADDRSTRLEN]; if (best && inet_ntop(AF_INET, &best->sin_addr, ip, sizeof ip)) { if (web_port == 80) snprintf(l[n++], 64, "Settings: http://%s", ip); else snprintf(l[n++], 64, "Settings: http://%s:%d", ip, web_port); }
+        freeifaddrs(all);
+    }
+    if (!memcmp(l, last, sizeof l)) return;
+    memcpy(last, l, sizeof l); const char *say[4] = { l[0], l[1], l[2], l[3] }; intro_wait(say, n);
+}
 static FILE *answers;
 static void answer_file(const uint32_t *p, uint32_t n) { fwrite(p, 4, n, answers); fflush(answers); }
 
@@ -178,6 +197,7 @@ static void usage(void) {
          "         --follow          with --play: wait for more at the end of the file\n"
          "         --answers FILE    with --play: write what goes back to the PC to a file\n"
          "         --intro           the start-up animation\n"
+         "         --waiting         the screen before the first game, for 10 seconds\n"
          "         --bench           measure the GPU, nothing shown\n"
          "         --looks           measure what each picture setting costs, nothing shown\n"
          "         --link-speed      measure how fast the pins can be read, no card needed\n"
@@ -200,16 +220,18 @@ static void usage(void) {
 }
 
 int main(int argc, char **argv) {
-    enum { CARD, DEMO, PLAY, BENCH, LOOKS, INTRO } mode = CARD;
+    enum { CARD, DEMO, PLAY, BENCH, LOOKS, INTRO, WAITING } mode = CARD;
     const char *file = NULL, *shot = NULL; int want_w = 0, want_h = 0, w = 640, h = 480; unsigned frames = 0, fbo = 0;
     bool offscreen = false, stats = false, follow = false, loop = false, link_pins = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
+        if (!strcmp(a, "--version")) { puts("Renderer " GLIDE_PI_VERSION "   Build " BUILD); return 0; }
         if (!strcmp(a, "--card")) mode = CARD;
         else if (!strcmp(a, "--demo")) mode = DEMO;
         else if (!strcmp(a, "--bench")) mode = BENCH;
         else if (!strcmp(a, "--looks")) mode = LOOKS;
         else if (!strcmp(a, "--intro")) mode = INTRO;
+        else if (!strcmp(a, "--waiting")) mode = WAITING;
         else if (v && !strcmp(a, "--lab")) { if (!set_lab(v)) { fprintf(stderr, "not understood: %s\n", v); return 2; } i++; }
         else if (v && !strcmp(a, "--set")) { if (!set_look(v)) { fprintf(stderr, "not understood: %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--link-speed")) {
@@ -256,6 +278,7 @@ int main(int argc, char **argv) {
         for (intro_command(1); !stop && intro_on() && intro_time() - from < 2.6 && (!frames || intro_shown() < frames);) intro_tick();
         if (!stop) intro_command(0);
         glFinish(); printf("%u frames in %.2f s\n", intro_shown(), now() - t0);
+    } else if (mode == WAITING) { waiting_screen(); if (every) save_output(); for (unsigned i = 0; screen && !stop && i < 100; i++) usleep(100000);
     } else if (mode == DEMO) {
         gs_t g = { 0 }; demo_setup(&g);
         for (int f = 0; !stop && (!frames || rstats.swaps < frames); f++) {
@@ -294,7 +317,7 @@ int main(int argc, char **argv) {
         if (pthread_create(&th, NULL, link_thread, NULL)) { perror("thread"); gpio_close(); kms_close(); return 1; }
         for (unsigned quiet = 0; !stop && (!frames || rstats.swaps < frames);) {
             uint32_t n; bool reset; intro_tick(); speed_tick(rstats.swaps); post_note = speed_note(); const uint32_t *d = link_peek(&n, &reset);
-            if (!d) { if (++quiet == 50) render_pause(); usleep(quiet > 10000 ? 1000 : 100); if (stats) report(); continue; }
+            if (!d) { if (++quiet == 50) render_pause(); if (screen && !*render_name() && !rstats.swaps && quiet > 500 && !intro_on()) waiting_screen(); usleep(quiet > 10000 ? 1000 : 100); if (stats) report(); continue; }
             quiet = 0;
             if (reset) render_reset();
             uint32_t before = rstats.swaps; render_feed(d, n); if (rstats.swaps != before) frame_over();

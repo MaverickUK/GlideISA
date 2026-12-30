@@ -1,0 +1,31 @@
+#!/bin/sh
+# GLIDE ISA on the monitor while Linux starts, until glide_pi draws its own picture. It runs twice: in Linux's first stage (a copy in
+# /etc/initramfs-tools/scripts/init-top), and as glide_banner.service once the graphics driver has set the screen's final size.
+[ "$1" = prereqs ] && { echo; exit 0; }
+say=Starting...
+if [ -x /usr/local/bin/glide_pi ]; then
+    n=0; while [ ! -e /dev/dri/card0 ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+    say="$(LD_LIBRARY_PATH=/opt/glide/lib /usr/local/bin/glide_pi --version 2>/dev/null)"
+fi
+[ -c /dev/tty1 ] || exit 0
+size=$(stty size < /dev/tty1 2>/dev/null); rows=${size% *} cols=${size#* }
+[ "${rows:-0}" -gt 0 ] 2>/dev/null && [ "${cols:-0}" -gt 0 ] || { rows=30 cols=80; }
+wide=1; [ "$cols" -ge 120 ] && wide=2
+line() {                                                    # one row of dots: w white, y yellow
+    s=$1; out=; while [ -n "$s" ]; do
+        case $s in w*) p='\033[47m';; y*) p='\033[43m';; *) p='\033[40m';; esac
+        out="$out$p "; [ $wide = 2 ] && out="$out "; s=${s#?}
+    done
+    printf "%$(((cols - ${#1} * wide) / 2))s$out\033[0m\n" ''
+}
+{
+    printf '\033[?25l\033[0m\033[2J\033[H'; n=0; while [ $n -lt $((rows / 2 - 6)) ]; do echo; n=$((n + 1)); done
+    line '.www..w.....www..www...wwwww......yyy...yyyy..yyy.'
+    line 'w...w.w......w...w..w..w...........y...y.....y...y'
+    line 'w.....w......w...w...w.w...........y...y.....y...y'
+    line 'w.www.w......w...w...w.wwww........y....yyy..yyyyy'
+    line 'w...w.w......w...w...w.w...........y.......y.y...y'
+    line 'w...w.w......w...w..w..w...........y.......y.y...y'
+    line '.wwww.wwwww.www..www...wwwww......yyy..yyyy..y...y'
+    printf "\n\n%$(((cols + ${#say}) / 2))s\n" "$say"
+} > /dev/tty1

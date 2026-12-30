@@ -356,6 +356,31 @@ static void t_lab(void) {
         ok(px[(24 * W + 58) * 4] > 0xb8, "shade far from the slab"); ok(px[(24 * W + 12) * 4] > 0xb8, "shade on the slab"); }
     lab.ao = 0; begin("after the experiments"); gs_clear(&g, 0xff123456, 0xffff); grab(); want(9, 9, 0x123456, 0); ok(glGetError() == GL_NO_ERROR, "an error was raised");
 }
+// Night in GTA: a street, a car that points down the screen, perhaps a roof in its light, and a line of text.
+static void night(const char *game, bool on, bool roof, bool turned) {
+    static uint16_t t[64 * 64]; uint32_t name[4] = { 0 }; memcpy(name, game, strlen(game)); lab.night = on; what = "night"; g.n = 0; gs_hello(&g, 256, 192);
+    gs_cmd(&g, GS_NAME, 0, 4); for (int i = 0; i < 4; i++) gs_w(&g, name[i]);
+    for (int i = 0; i < 64 * 64; i++) t[i] = i % 64 >= 12 && i % 64 < 52 ? 0xc210 : 0;
+    gs_mem(&g, GS_TEXMEM, 0x2000, t, sizeof t); gs_state(&g, GS_R_TEXADDR, 0x2000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(11, 2, 2, 3));
+    for (int k = 0; k < 12; k++) {                      // the second frame knows where the street is, and lamps take some to fade in
+        gs_clear(&g, 0, 0xffff); gs_state(&g, GS_R_COLORCOMBINE, 1); gs_state(&g, GS_R_ALPHATEST, 7); rect(0, 0, 256, 192, 0xff808080, 1 / 320.0f, 0, 0, 0);
+        if (roof) { gs_state(&g, GS_R_CONSTCOLOR, 1); rect(40, 110, 120, 125, 0xff808080, 1 / 192.0f, 0, 0, 0); }
+        gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_state(&g, GS_R_ALPHACOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_state(&g, GS_R_ALPHATEST, 4 | 128 << 8);
+        if (turned) { gs_cmd(&g, GS_TRIS, V_ALL | GS_P_FAN, 24); vert(48, 84, ~0u, 1, 0, 256, 0); vert(48, 20, ~0u, 1, 0, 0, 0); vert(112, 20, ~0u, 1, 0, 0, 256); vert(112, 84, ~0u, 1, 0, 256, 256); } else rect(48, 20, 112, 84, ~0u, 1, 0, 256, 256);
+        gs_cmd(&g, GS_LFB, 0, 4); gs_w(&g, 250); gs_w(&g, 2 | 1 << 16); gs_w(&g, 0); gs_w(&g, 0xffffffff); grab();
+    }
+    lab.night = 0;
+}
+#define AT(x, y) px[((y) * pw + (x)) * 4 + 1]
+static void t_night(void) {
+    static uint8_t day[256 * 192 * 4]; night("DEMOFX.EXE", false, true, false); memcpy(day, px, sizeof day); ok(pw == 256 && AT(80, 150) == 0x80, "the day is wrong");
+    night("QGLIDE.EXE", true, true, false); ok(!memcmp(day, px, sizeof day), "it is night in another game");
+    night("DEMOFX.EXE", true, false, false); int lit = AT(80, 150), dark = AT(210, 100); ok(dark > 10 && dark < 0x48, "the street is not dark"); ok(lit > dark + 40, "no light in front of the car"); ok(AT(20, 40) < dark + 10, "light beside the car");
+    ok(AT(250, 0) == 255 && AT(251, 0) == 255, "the text is not as it was"); ok(px[(14 * 256 + 80) * 4] > px[(14 * 256 + 80) * 4 + 1] + 15, "no red light behind the car");
+    night("DEMOFX.EXE", true, true, false); ok(AT(80, 117) < dark + 12, "light on a roof"); ok(AT(80, 160) < lit - 25, "a building casts no shadow");
+    night("DEMOFX.EXE", true, false, true); ok(AT(170, 52) > dark + 40 && AT(80, 150) < dark + 10, "the light does not turn with the car");
+    ok(glGetError() == GL_NO_ERROR, "an error was raised"); night("DEMOFX.EXE", false, true, false); ok(!memcmp(day, px, sizeof day), "it does not get light again");
+}
 static unsigned test_fbo;
 static void everything(unsigned fbo) {
     t_cover(); t_combine(); t_formats(); t_perspective();
@@ -380,7 +405,7 @@ int main(void) {
         what = ways[i].name; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
         printf("  %s: %d checks, %d failed\n", ways[i].name, checks - c0, fails - f0);
     }
-    render_default_look = 0; output_force_samples = 0; t_lab();
+    render_default_look = 0; output_force_samples = 0; t_lab(); t_night();
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);
     return fails != 0;
 }

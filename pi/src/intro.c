@@ -165,6 +165,7 @@ static bool make(void) {
 // ---------------------------------------------------------------- one frame
 static void f1(GLuint p, const char *n, float v) { glUniform1f(glGetUniformLocation(p, n), v); }
 static void f3(GLuint p, const char *n, float a, float b, float c) { glUniform3f(glGetUniformLocation(p, n), a, b, c); }
+static void (*over)(void);                       // draws on top of the finished picture
 static void draw(double t, float fade) {
     // It comes in turning, slows down, and faces us from 2.1 seconds on. After that it only sways.
     float in = t < 2.1 ? (float)(t / 2.1) : 1, left = (1 - in) * (1 - in) * (1 - in), sway = (float)(t > 2.1 ? t - 2.1 : 0);
@@ -206,8 +207,21 @@ static void draw(double t, float fade) {
     glDisable(GL_CULL_FACE); glFrontFace(GL_CCW); glEnableVertexAttribArray(2); glEnableVertexAttribArray(3);
     glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0); glActiveTexture(GL_TEXTURE0);
     unsigned done = post_frame(GS_LOOK_PUT(2, GS_LOOK_BLOOM), pic, W, H, false);
+    if (over) { glBindFramebuffer(GL_FRAMEBUFFER, post_fbo()); glViewport(0, 0, W, H); over(); }
     render_put(done, W, H); post_forget();
 }
+static const char *const *said; static int nsaid;
+static void words(void) {
+    static uint32_t px[W * H]; memset(px, 0, sizeof px); int y = 44;
+    for (int k = 1; k <= nsaid; k++) { int i = k % nsaid, size = i ? 2 : 3, w = (int)strlen(said[i]) * 6 * size; if (w <= W) post_text(px, W, (W - w) / 2, y, size, i ? 0xffb8d8c8 : 0xff48b4e8, said[i]); y += 28; }       // ABGR
+    static const char vs[] = "attribute vec3 a_pos, a_tex; varying highp vec2 v_uv; void main() { gl_Position = vec4(a_pos, 1.0); v_uv = vec2(a_tex.x, 1.0 - a_tex.y); }\n",
+        fs[] = "precision highp float; varying highp vec2 v_uv; uniform sampler2D u_tex; void main() { gl_FragColor = texture2D(u_tex, v_uv); }\n";
+    GLuint p = post_program(vs, fs), t; glGenTextures(1, &t); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, t);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, px); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glUseProgram(p); glUniform1i(glGetUniformLocation(p, "u_tex"), 0); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); post_quad(0, 2); glDisable(GL_BLEND); glDeleteTextures(1, &t); glDeleteProgram(p);
+}
+void intro_wait(const char *const *lines, int n) { if (!make()) return; said = lines; nsaid = n; over = words; draw(2.1, 1); over = NULL; }
 
 // ---------------------------------------------------------------- when
 static double at(void) { return now() - begun; }

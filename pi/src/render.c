@@ -7,6 +7,7 @@
 #include <string.h>
 #include "glide_stream.h"
 #include "lab.h"
+#include "night.h"
 #include "output.h"
 #include "post.h"
 
@@ -45,7 +46,7 @@ static inline float clampf(float v, float a, float b) { return v >= a ? (v <= b 
 // ---------------------------------------------------------------- shaders
 typedef struct {
     bool used, unit1; uint32_t key[5];
-    GLuint prog; GLint u_size, u_shift, u_const, u_fog, u_key, u_aref, u_bias, u_bias1, u_texel;
+    GLuint prog; GLint u_night, u_size, u_shift, u_const, u_fog, u_key, u_aref, u_bias, u_bias1, u_texel;
     bool set; float now[22];                    // what the uniforms were last set to
 } shader_t;
 #define SHADERS 256
@@ -66,6 +67,8 @@ static const char fs_blit[] =
     "precision highp float; varying highp vec2 v_uv; uniform sampler2D u_tex; uniform vec3 u_gamma;\n"
     "void main() { vec4 c = texture2D(u_tex, v_uv); if (c.a < u_gamma.y) discard; gl_FragColor = vec4(pow(c.rgb, vec3(u_gamma.x)), u_gamma.z); }\n";
 
+static bool night_on(void);
+static float night_kind;                       // see night_shape()
 // How fast a value changes from pixel to pixel (dFdx, fwidth). Mesa's driver for the Pi's GPU has it only in desktop OpenGL's own language,
 // so there the same shaders are compiled as that. DERIV tells them that it is there.
 static const char *dialect(void) {
@@ -141,7 +144,7 @@ static int wall_unit(void) { return unit1_on() && !R(GS_R_TEXMODE, 4, 2) && R(GS
 static shader_t *get_shader(void) {
     uint32_t atest = R(GS_R_ALPHATEST, 0, 3), key[5] = {
         reg[GS_R_COLORCOMBINE] & 0x1fffff, reg[GS_R_ALPHACOMBINE] & 0x1fffff, reg[GS_R_TEXCOMBINE] & 0x1fffffff,
-        atest | (reg[GS_R_FOGMODE] & 0x3ff) << 4 | R(GS_R_CHROMA, 24, 1) << 16 | (uint32_t)cutout() << 17 | (uint32_t)lab.bump << 18 | (uint32_t)lab.detail << 20 | (uint32_t)(wall_unit() && (lab.bump || lab.detail)) << 22, unit1_on() ? 0x80000000u | (reg[GS_R_TEXCOMBINE1] & 0x1fffffff) : 0 };
+        atest | (reg[GS_R_FOGMODE] & 0x3ff) << 4 | R(GS_R_CHROMA, 24, 1) << 16 | (uint32_t)cutout() << 17 | (uint32_t)lab.bump << 18 | (uint32_t)lab.detail << 20 | (uint32_t)(wall_unit() && (lab.bump || lab.detail)) << 22 | (uint32_t)night_on() << 23, unit1_on() ? 0x80000000u | (reg[GS_R_TEXCOMBINE1] & 0x1fffffff) : 0 };
     uint32_t h = (key[0] * 31 + key[1]) * 31 + key[2] * 17 + key[3] + key[4] * 101; h ^= h >> 13;
     shader_t *sh = NULL;
     for (int i = 0; i < SHADERS; i++) {
@@ -172,7 +175,9 @@ static shader_t *get_shader(void) {
     bool chroma = key[3] >> 16 & 1;
     bool tex = strstr(crgb, "tc.") || strstr(ca, "tc.") || (chroma && strstr(other, "tc."));
     uint32_t fog = key[3] >> 4 & 0x3ff;
-    int n = snprintf(src, sizeof src,
+    // Only then in the source: every other shader stays letter for letter as it was, and in the driver's store of finished ones
+    int n = key[3] >> 23 & 1 ? snprintf(src, sizeof src, "uniform highp float u_night;\n") : 0;
+    n += snprintf(src + n, sizeof src - n,
         "precision highp float; varying vec4 v_col; varying highp vec3 v_tex; varying highp vec3 v_tex1;\n"
         "%s"
         "uniform sampler2D u_tex, u_tex1, u_fogtab; uniform vec4 u_const; uniform vec3 u_fog, u_key; uniform float u_aref, u_bias, u_bias1; uniform vec4 u_texel;\n"
@@ -222,6 +227,7 @@ static shader_t *get_shader(void) {
         "#ifdef DERIV\n float soft = fwidth(c.a) * 255.0;\n#else\n float soft = 0.0;\n#endif\n"
         " c.a = soft < 1.0 ? (floor(c.a * 255.0 + 0.5) %s u_aref ? 1.0 : 0.0) : clamp((c.a * 255.0 - u_aref) / soft + 0.5, 0.0, 1.0); if (c.a < 0.125) discard;\n", cmp[atest]);
     else if (atest != 7) n += snprintf(src + n, sizeof src - n, " if (!(floor(c.a * 255.0 + 0.5) %s u_aref)) discard;\n", cmp[atest]);
+    if (key[3] >> 23 & 1) n += snprintf(src + n, sizeof src - n, "%s", NIGHT_GLSL);
     if (fog & 0xff) {
         if ((fog & 0xff) == 1) n += snprintf(src + n, sizeof src - n, " float f = v_col.a;\n");
         else if ((fog & 0xff) == 3) n += snprintf(src + n, sizeof src - n, " float f = gl_FragCoord.z;\n");
@@ -241,6 +247,7 @@ static shader_t *get_shader(void) {
     glUniform1i(glGetUniformLocation(sh->prog, "u_tex"), 0);
     glUniform1i(glGetUniformLocation(sh->prog, "u_fogtab"), 1);
     glUniform1i(glGetUniformLocation(sh->prog, "u_tex1"), 2);
+    sh->u_night = glGetUniformLocation(sh->prog, "u_night");
     sh->u_texel = glGetUniformLocation(sh->prog, "u_texel");
     sh->u_bias1 = glGetUniformLocation(sh->prog, "u_bias1");
     sh->u_size = glGetUniformLocation(sh->prog, "u_size"); sh->u_shift = glGetUniformLocation(sh->prog, "u_shift"); sh->u_const = glGetUniformLocation(sh->prog, "u_const");
@@ -501,6 +508,9 @@ static void pointers(const vert_t *v) {
 }
 
 static void draw_batch(void);
+static void night_note(const vert_t *v, int n);
+static uint32_t made_size;                      // counts set_size() making new pictures
+static void attach_depth(void);
 static float depth_value(uint32_t v);
 static bool has_stencil, depth_is_w;
 static GLuint new_tex(int w, int h, GLenum fmt, const void *px, GLenum filter);
@@ -634,6 +644,7 @@ static void draw_batch(void) {
         apply_masks();
         if (mode) { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_NEVER + R(GS_R_DEPTH, 4, 3)); } else glDisable(GL_DEPTH_TEST);
     }
+    if (night_on()) { glUniform1f(sh->u_night, night_kind); glColorMask(1, 1, 1, night_kind < NIGHT_FLAT); known.misc = misc = ~0u; }
     if (all || known.blend != blending) apply_blend();
     if (all) pointers(batch);
     if (cutout()) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
@@ -683,6 +694,7 @@ static void quad(GLuint tex, float x0, float y0, float x1, float y1, float v0, f
     if (pipe & GS_LFB_PIPE) glDepthRangef(0, 1);
 }
 
+void post_strip(const vert_t *v, int n) { pointers(v); glDrawArrays(GL_TRIANGLE_STRIP, 0, n); }
 void post_quad(int pos, int tex) {
     static const vert_t q[4] = { { -1, -1, 0, {0}, 0, 0, 1, 0, 0, 1 }, { 1, -1, 0, {0}, 1, 0, 1, 0, 0, 1 }, { -1, 1, 0, {0}, 0, 1, 1, 0, 0, 1 }, { 1, 1, 0, {0}, 1, 1, 1, 0, 0, 1 } };
     (void)pos; (void)tex; pointers(q); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -887,6 +899,7 @@ static void draw(uint32_t flags, const uint32_t *p, uint32_t len, bool two) {
     if (len % size || (flags & 0xe0) > GS_P_POINTS) { rstats.bad++; return; }
     int n = (int)(len / size); const corner_t k = corner_now(flags, two, false);
     for (int i = 0; i < n; i++) p = corner(&k, p, &v[i]);
+    night_note(v, n);
     uint32_t shape = flags & 0xe0;
     GLenum mode = shape == GS_P_LINES ? GL_LINES : shape == GS_P_POINTS ? GL_POINTS : GL_TRIANGLES;
     if (mode != batch_mode) { flush(); batch_mode = mode; }
@@ -922,6 +935,27 @@ static uint32_t get_long(bytes_t *b, int code, uint32_t old) {
     if (!code) return old;
     int sh = code == 1 ? 16 : 8;
     return old + (uint32_t)((int32_t)(take(b, code + 1) << sh) >> sh);
+}
+// Night in GTA (lab.night): the picture's alpha, which the game does not use, holds how far away each pixel is.
+static char name_[GS_NAME_MAX + 1];
+static bool night_on(void) { return lab.night && views == 1 && !samples && !to_front && !making && night_game(name_); }
+static void night_note(const vert_t *v, int n) {
+    if (!night_on()) return;
+    uint32_t a = reg[GS_R_TEXADDR] & ~3u, f = reg[GS_R_TEXFORMAT]; bool whole = (f & 15) == 0xb && (f >> 12 & 15) == 2 && (f >> 16 & 7) == 3 && a + 8192 <= GS_TEXMEM_TOTAL;      // 64 x 64
+    uint32_t st = 0; if (whole) for (uint32_t p = a / PAGE; p <= (a + 8191) / PAGE; p++) if (page_stamp[p] > st) st = page_stamp[p];
+    float k = night_shape(v, n, whole ? (const uint16_t *)(texmem + a) : NULL, st, a);
+    if (k != night_kind) { flush(); night_kind = k; }
+}
+// The night is drawn from fbo[i] into a picture of its own, and the two change places.
+static void night_picture(int i) {
+    static GLuint f, t; static uint32_t made, shape; static int w, h; int bw = scr_w * big, bh = scr_h * big;
+    if (made != gl_age || w != bw || h != bh || shape != made_size) {
+        if (made == gl_age && f) { glDeleteFramebuffers(1, &f); glDeleteTextures(1, &t); } else night_lost();
+        made = gl_age; w = bw; h = bh; shape = made_size; t = new_tex(bw, bh, GL_RGBA, NULL, GL_NEAREST); glGenFramebuffers(1, &f); glBindFramebuffer(GL_FRAMEBUFFER, f);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0); attach_depth();
+    }
+    night_frame(fb_tex[i], f, bw, bh, big);
+    GLuint a = f; f = fbo[i]; fbo[i] = a; a = t; t = fb_tex[i]; fb_tex[i] = a; bind_draw(back ^ to_front); set_view(0);
 }
 static void add_tris(const vert_t *v, const uint16_t *at, int n) {
     if (batch_mode != GL_TRIANGLES) { flush(); batch_mode = GL_TRIANGLES; }
@@ -969,6 +1003,7 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
         memcpy(out + nout, tri, sizeof tri);
         if ((nout += 3) == OUT) { add_tris(done, out, nout); nout = 0; }
     }
+    if (nseen) night_note(done + 1, nseen);
     if (nout) add_tris(done, out, nout);
     return corners == 0 || corners == 3;
 }
@@ -983,6 +1018,11 @@ static GLuint new_tex(int w, int h, GLenum fmt, const void *px, GLenum filter) {
 }
 
 static void make_objects(void);
+static void attach_depth(void) {
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
+    if (has_stencil) glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
+    if (depth_tex) { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth_tex, 0); if (has_stencil) glFramebufferTexture2D(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_TEXTURE_2D, depth_tex, 0); }
+}
 static uint32_t shape_now(void) { return (look & (GS_LOOK_PUT(7, GS_LOOK_AA) | GS_LOOK_PUT(1, GS_LOOK_DOUBLE))) | (uint32_t)(lab.ao > 0) << 31 | (uint32_t)(lab.bump || lab.detail) << 30 | (uint32_t)want_steps() << 29; }
 static uint32_t game_look; static bool forced;     // what the game's settings file asked for, and whether the web page has the last word
 static void new_context(unsigned f) {          // everything in the old one is gone
@@ -996,7 +1036,7 @@ static void set_size(int w, int h) {
             glDeleteFramebuffers(2, fbo); glDeleteTextures(2, fb_tex); glDeleteRenderbuffers(1, &fb_depth);
             if (samples == 2) { glDeleteFramebuffers(2, ms_fbo); glDeleteRenderbuffers(2, ms_col); }
         }
-        scr_w = w; scr_h = h; made_look = shape; samples = 0; views = 1; big = 1;
+        scr_w = w; scr_h = h; made_look = shape; made_size++; samples = 0; views = 1; big = 1;
         GLint most = 0; glGetIntegerv(GL_MAX_TEXTURE_SIZE, &most);
         bool fits = w * 2 <= most && h * 2 <= most;
         if (LOOK(GS_LOOK_AA) == 3 && fits) views = 4; else if (LOOK(GS_LOOK_DOUBLE) && fits) big = 2;
@@ -1037,9 +1077,7 @@ static void set_size(int w, int h) {
                 glBindRenderbuffer(GL_RENDERBUFFER, ms_col[i]); rb(GL_RENDERBUFFER, 4, GL_RGBA8_OES, bw, bh);
                 glBindFramebuffer(GL_FRAMEBUFFER, ms_fbo[i]); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, ms_col[i]);
             }
-            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
-            if (has_stencil) glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
-            if (depth_tex) { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth_tex, 0); if (has_stencil) glFramebufferTexture2D(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_TEXTURE_2D, depth_tex, 0); }
+            attach_depth();
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "frame buffer %d is not complete\n", i);
         }
     }
@@ -1099,7 +1137,6 @@ static void read_back(int front, int x, int y, int w, int h) {
     render_answer(out, (uint32_t)(n + 1) / 2);
 }
 
-static char name_[GS_NAME_MAX + 1];
 const char *render_name(void) { return name_; }
 float render_gamma(void) { return gamma_; }
 static int want_len(uint32_t op) {
@@ -1126,6 +1163,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
         break; }
     case GS_SWAP:
         flush();
+        if (night_on()) night_picture(back);
         steps_tex = 0; if (want_steps()) { if (depth_tex) take_steps(back); else { bind_draw(back); depth_to_alpha(); } }
         if (lab.ao && !ao_done && deep >= 8) ao();
         ao_done = false; deep = 0;

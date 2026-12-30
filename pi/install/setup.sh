@@ -32,7 +32,7 @@ fi
 if [ "$want" = --undo ]; then
     no_fast
     for f in config.txt cmdline.txt; do [ -f "$BOOT/$f.before-glide" ] && $SUDO mv "$BOOT/$f.before-glide" "$BOOT/$f" && echo "$f put back"; done
-    $SUDO systemctl disable glide_pi; echo "Done. Restart the Pi."; exit 0
+    $SUDO systemctl disable glide_pi glide_banner; I=${INITRAMFS:-/etc/initramfs-tools}/scripts/init-top/glide_banner; if [ -e "$I" ]; then $SUDO rm "$I"; $SUDO update-initramfs -u; fi; echo "Done. Restart the Pi."; exit 0
 fi
 model=$(tr -d '\0' < "${MODEL:-/proc/device-tree/model}" 2>/dev/null || true); echo "This is: ${model:-not a Raspberry Pi}"
 case $model in *"Zero 2"*) ;; *) echo "The card is made for a Zero 2 W. Going on anyway.";; esac
@@ -46,8 +46,11 @@ printf '[all]\n# glide_pi\nenable_uart=0\ndisable_splash=1\nboot_delay=0\n' | $S
 $SUDO python3 - "$BOOT/cmdline.txt" <<'P'
 import sys
 p = sys.argv[1]; w = open(p).read().split()
-w = [x for x in w if not x.startswith(('console=serial', 'console=ttyS', 'console=ttyAMA', 'isolcpus=', 'video=HDMI-A-1:')) and x != 'quiet']
-open(p, 'w').write(' '.join(w + ['quiet', 'isolcpus=3', 'video=HDMI-A-1:640x480@60D']) + '\n')
+# Linux writes to a screen that is not shown (Alt+F3 on a keyboard shows it), and glide_banner to the one that is
+w = [x for x in w if not x.startswith(('console=tty', 'console=serial', 'console=ttyS', 'console=ttyAMA', 'isolcpus=', 'video=HDMI-A-1:')) and x not in ('quiet', 'logo.nologo', 'vt.global_cursor_default=0')]
+open(p, 'w').write(' '.join(w + ['console=tty3', 'quiet', 'logo.nologo', 'vt.global_cursor_default=0', 'isolcpus=3', 'video=HDMI-A-1:640x480@60D']) + '\n')
 P
-say "Service"; $SUDO make install; $SUDO systemctl enable glide_pi
+say "Service"; $SUDO make install; $SUDO systemctl enable glide_pi glide_banner
+I=${INITRAMFS:-/etc/initramfs-tools}/scripts/init-top         # and in Linux's first stage, if it has one
+if [ -d "$I" ]; then $SUDO install -m 755 install/glide_banner "$I/glide_banner"; $SUDO update-initramfs -u || echo "The banner is not in the first stage. Everything else works"; fi
 say "Ready"; echo "Shut down, unplug the Pi's own power, and fit it to the card. To go back: setup.sh --undo"

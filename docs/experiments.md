@@ -19,6 +19,7 @@ The moving pictures below are short pieces of videos. Off is on the left of the 
 | `BETWEEN=1` | A made-up frame before each real one | The frames are good at 30 to 60. Showing them evenly in time is not done |
 | `ENLARGE=2`, `4` | The game's textures, enlarged by the Pi | Works, in the background: a texture is sharpened a moment after it first appears |
 | `PACK=folder` | Better textures from the SD card | Works |
+| `NIGHT=1` | [Night in GTA](mods/README.md), with headlights | Works in the demo's first streets. No street lamps |
 | `DUMP=folder` | Saves the game's textures, to make a pack from | Works |
 
 "Cheapest" is by speed on the software GPU, which says little about the Pi: plain 118 frames a second, `DETAIL=2` 122, `AO=2` 86, `BUMP=2` 83, `BETWEEN=1` 42 (it draws the scene three times).

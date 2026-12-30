@@ -1,0 +1,11 @@
+[Unit]
+Description=Glide ISA on the screen while Linux starts
+DefaultDependencies=no
+After=systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/glide_banner
+
+[Install]
+WantedBy=sysinit.target
