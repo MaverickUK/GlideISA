@@ -4,6 +4,7 @@
 #include <stdint.h>
 typedef struct {
     int enlarge;                   // 0, 2 or 4: the game's textures, enlarged by the Pi
+    bool now;                      // enlarge while the picture waits, not in the background: for tests and recordings, so that every run is the same
     const char *pack, *dump;       // folders: better textures to use instead, and where to save the game's own
     int bump, ao, detail;          // 0 to 3
     int between;                   // 1 = show a made-up frame before each real one. 2 = make frame n-1 out of n-2 and n, to compare with the real one
@@ -23,6 +24,9 @@ between_t between_make(const frame_t *a, const frame_t *b, vert_t *out, vert_t *
 
 // Enlarges w x h pixels s times, along the edges in the picture. out has room for w*s x h*s.
 void enlarge(const uint32_t *in, int w, int h, int s, bool wrap_s, bool wrap_t, uint32_t *out);
+// The same in the background. Gives a copy of the finished picture (free() it), or NULL: then it is being made, and enlarge_tick() will give its id.
+uint32_t *enlarge_later(uint64_t id, const uint32_t *in, int w, int h, int s);
+uint64_t enlarge_tick(void);                                 // once a frame: one that has just been finished, or 0
 uint64_t picture_id(const uint32_t *px, int w, int h);
 bool pam_save(const char *path, const uint32_t *px, int w, int h);
 uint32_t *pam_load(const char *path, int *w, int *h);         // free() it

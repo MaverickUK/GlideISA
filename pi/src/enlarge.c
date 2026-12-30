@@ -1,7 +1,13 @@
+#define _GNU_SOURCE
 #include <math.h>
+#include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include "lab.h"
 uint64_t picture_id(const uint32_t *px, int w, int h) {
     uint64_t k = 1469598103934665603u ^ (uint64_t)w << 32 ^ (uint64_t)h;
@@ -48,4 +54,46 @@ void enlarge(const uint32_t *in, int w, int h, int s, bool ws, bool wt, uint32_t
         out[oy * w * s + ox] = o;
     }
     free(l);
+}
+
+// ---------------------------------------------------------------- in the background
+#define JOBS 256
+#define ROOM (32u << 20)                                     // finished pictures kept, in bytes
+enum { FREE, WAITING, WORKING, DONE, TOLD };
+typedef struct { int state, w, h, s; uint64_t id; uint32_t *in, *out; unsigned age; } job_t;
+static job_t jobs[JOBS]; static unsigned jobs_age; static size_t kept_bytes;     // guarded by lock
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t more = PTHREAD_COND_INITIALIZER;
+static size_t out_bytes(const job_t *j) { return (size_t)(j->w * j->s) * (size_t)(j->h * j->s) * 4; }
+static job_t *oldest(int state) { job_t *o = NULL; for (int i = 0; i < JOBS; i++) if (jobs[i].state == state && (!o || (int)(jobs[i].age - o->age) < 0)) o = &jobs[i]; return o; }
+static job_t *forget_one(void) { job_t *o = oldest(TOLD); if (o) { kept_bytes -= out_bytes(o); free(o->out); *o = (job_t){ 0 }; } return o; }
+static void *worker(void *arg) {
+    cpu_set_t c; CPU_ZERO(&c); for (int i = 0; i < 3; i++) CPU_SET(i, &c);      // core 3 reads the card
+    (void)arg; pthread_setaffinity_np(pthread_self(), sizeof c, &c); setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 19);
+    pthread_mutex_lock(&lock);
+    for (;;) {
+        job_t *j = oldest(WAITING); if (!j) { pthread_cond_wait(&more, &lock); continue; }
+        while (kept_bytes + out_bytes(j) > ROOM && forget_one()) {}
+        j->state = WORKING; pthread_mutex_unlock(&lock);
+        uint32_t *out = malloc(out_bytes(j)); if (out) enlarge(j->in, j->w, j->h, j->s, true, true, out);
+        pthread_mutex_lock(&lock); free(j->in); j->in = NULL; j->out = out;
+        if (out) { j->state = DONE; j->age = jobs_age++; kept_bytes += out_bytes(j); } else *j = (job_t){ 0 };
+    }
+    return NULL;
+}
+uint32_t *enlarge_later(uint64_t id, const uint32_t *in, int w, int h, int s) {
+    static bool running; uint32_t *r = NULL; job_t *j = NULL, *empty = NULL; size_t n = (size_t)(w * h) * 4;
+    pthread_mutex_lock(&lock);
+    for (int i = 0; i < JOBS && !j; i++) { if (jobs[i].state == FREE) empty = &jobs[i]; else if (jobs[i].id == id && jobs[i].s == s) j = &jobs[i]; }
+    if (j && j->state >= DONE) { if ((r = malloc(out_bytes(j)))) memcpy(r, j->out, out_bytes(j)); }
+    else if (!j && (empty || (empty = forget_one())) && (empty->in = malloc(n))) {
+        memcpy(empty->in, in, n); empty->id = id; empty->w = w; empty->h = h; empty->s = s; empty->age = jobs_age++; empty->state = WAITING;
+        if (!running) { pthread_t t; running = !pthread_create(&t, NULL, worker, NULL); if (running) pthread_detach(t); }
+        pthread_cond_signal(&more);
+    }
+    pthread_mutex_unlock(&lock); return r;
+}
+uint64_t enlarge_tick(void) {
+    uint64_t id = 0; if (pthread_mutex_trylock(&lock)) return 0;      // never wait for it
+    job_t *j = oldest(DONE); if (j) { id = j->id; j->state = TOLD; }
+    pthread_mutex_unlock(&lock); return id;
 }

@@ -1,0 +1,2 @@
+# Mesa 25 loses a few small pieces of its own memory when a context starts. Ours are still found: only what Mesa itself asked for is left out.
+leak:libgallium

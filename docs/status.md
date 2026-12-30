@@ -1,6 +1,6 @@
 # Status
 
-Last updated 29 December 2026.
+Last updated 30 December 2026.
 
 | Part | Version | Tested how | Not yet tested |
 |---|---|---|---|
@@ -8,17 +8,80 @@ Last updated 29 December 2026.
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | Firmware | 0.3 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it | A real Pico 2 |
-| Pi renderer | 0.12 | 90,810 pixel checks on a software GPU, the older ones repeated with 2x, T-buffer and four samples; pictures compared with a software Voodoo; the link with lost clocks and wrong bits | A real Pi: GPU speed, link speed, HDMI, the cost of the picture settings, and whether its driver has multisampling at all |
+| Pi renderer | 0.13 | 91,086 pixel checks on a software GPU, the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real Pi Zero W** (not the Zero 2 W): the same checks, and [Quake recordings](#first-run-on-a-real-pi-a-zero-w) | A Zero 2 W. HDMI and the real link on any Pi |
 | DOS driver | 0.16 | 258,818 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
 | Windows driver | 0.16 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
-| Settings programs | 0.1 | 110,012 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98 | Any real PC, real graphics card or real Windows |
-| Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 70,611 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome | A real Pi, Wi-Fi. No game but Quake |
+| Settings programs | 0.1 | 110,012 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98 | Any real PC, real graphics card or real Windows |
+| Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 72,028 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome. All of it [on a Pi Zero W](#first-run-on-a-real-pi-a-zero-w), the page over Wi-Fi | A Zero 2 W. Wi-Fi while reading a real card. No game but Quake |
 
 ## Open questions, most important first
 1. **Can the Pi read its pins fast enough?** `./glide_pi --link-speed` on a bare Pi Zero 2 W answers it, and a Pico 2 on wires shows it with everything running. ISA needs up to 4 MB/s.
    If it is too slow, use the Pi's SMI hardware: the board already has its two strobe pins wired.
 2. **How fast are real games on a real PC?** DOSBox does not imitate ISA speed. GTA's byte counts below are encouraging.
+
+## First run on a real Pi: a Zero W
+29 and 30 December 2026. A Pi Zero W Rev 1.1, bare, no monitor, Raspberry Pi OS Lite 32-bit (trixie), Mesa 26.2.8, renderer 0.13.
+**This is not the card's Pi.** The Zero 2 W has the same type of GPU, but a much faster processor with four cores.
+
+| Check | Result |
+|---|---|
+| `setup.sh`, `test_setup.sh`, `test_flash.sh` | Pass |
+| `test_lab` | 72,028 checks, 0 failed |
+| `test_link` (a model of the card, not a real one) | Pass |
+| `test_render` on the real GPU | 91,086 checks, 0 failed, with 2x, T-buffer and four samples too |
+| `--link-speed` | 6.2 MB/s, with nothing else running. Says nothing about the Zero 2 W |
+| Web page over Wi-Fi, every setting, while a scene plays | Works |
+| Texture packs, `DUMP`, `ENLARGE` | Work |
+| `setup.sh --card`, then a restart | `glide_pi` starts by itself, ready about 2 minutes after power on this slow Pi. With no card it now uses 7% of the processor (34% before) |
+| `setup.sh --undo` | Puts the start-up files back exactly as they were |
+| Heat and power after the benchmarks | 51 to 55 °C, not throttled |
+
+The address sanitizer does not work on this Pi, not even on an empty program, so the tests ran on it without. With it, they ran on a PC (a Mac, in a 64-bit Linux), together with 300 damaged recordings of Quake: no crash and no memory error.
+Not tried: HDMI, the real link, the statistics overlay by eye. The comparison with a software Voodoo has not been repeated since 0.12.
+
+### Quake
+Three scenes of 80 to 100 frames, recorded from our DOS Quake with LibreQuake's levels in DOSBox, and played as fast as the Pi can. Frames a second:
+
+| | Temple | Demo 1 | Demo 2 |
+|---|---|---|---|
+| Before the speed-ups of 30 December | 23.4 | 14.7 | 48 |
+| **Nothing added** | **34.5** | **21.9** | **75.8** |
+| `BUMP=2` | 30.3 | 20.2 | 68.7 |
+| `DETAIL=2` | 30.6 | 20.3 | 68.4 |
+| `AO=2` | 26.2 | 18.3 | 46.1 |
+| All three | 24.3 | 17.2 | 42.2 |
+| `BETWEEN=1` (frame generation; the game's own frames are counted) | 6.7 | 4.2 | 15.4 |
+
+These are the faster of two runs. They still vary by about 10%.
+In the temple, FXAA, 4 samples, bloom, depth of field, cel shading, `AUTHENTIC=1` and `SCALE=2` each give 25 to 31, and the T-buffer 12.
+**The processor is the limit here, not the GPU**: in demo 1, about 39% of its time goes to the GPU driver, 20% to `glide_pi`, 14% to Linux, 10% to copying memory.
+The speed-ups: `glide_pi` tells the GPU driver only what has changed, works out a corner that several triangles share once, and turns 16-bit textures into 32 bits with a table. **The pictures did not change**: 819 pictures from the three scenes, with ten sets of options, and 732 from random command streams are the same as before, bit for bit, on a software GPU. The one change is meant: relief from bump mapping now fades out far away.
+Demo 1 sends 80 KB a frame, so ISA would allow about 37. Whether the Zero 2 W's processor is fast enough to keep up is the first thing to measure on it.
+
+### Without a game
+| 640x480 | ms a picture. 60 a second needs 16.7 |
+|---|---|
+| 500 triangles, a busy ISA frame | 6.4 (3.4 of them processor) |
+| 3,000 triangles | 15.5 (12.3 processor) |
+| 10,000 triangles | 42.3 (34.9 processor) |
+| One 256x256 texture changed each frame | 10.1 (7.0 processor, 8.6 before) |
+| Demo scene, nothing added | 5.9 |
+| `COLOR=16`, dithered, no filter | 9.2 |
+| FXAA, bloom | 10.4, 10.1 |
+| Cel shading | 12.3 |
+| 4 samples (`AA=MSAA`) | 12.5 |
+| `AUTHENTIC=1` | 13.6 |
+| Depth of field | 15.9 |
+| `SCALE=2` | 16.9: just too slow |
+| T-buffer: too slow | 21.3 |
+
+### What it showed, and a software GPU did not
+- The Pi's driver does not have `GL_OES_standard_derivatives` in OpenGL ES. It has the same thing in desktop OpenGL, so `glide_pi` changes to that for bump mapping, detail textures and ambient occlusion.
+- Its GPU has few registers. A shader that needs more is accepted, and then **what it should draw is missing**. The first bump mapping did this, and bumps together with detail textures, which only Quake showed. Both are smaller now.
+- With `AA=MSAA`, cut-outs (fences, leaves) near the limit came out partly see-through. Fixed.
+- The 16-bit look had a few colours one step off. Fixed.
+- Frame generation is still far too slow here: 6.7 frames a second in the temple. The sums take a third of the time they did (demo 1: 462 to 140 ms a frame), and the frames are as good, to within 0.02 dB.
 
 ## Reading the picture back
 Some games copy the picture back into the PC (`grLfbLock` for reading, `grLfbReadRegion`). It works in simulation since firmware 0.3, renderer 0.9 and driver 0.11, all three together.

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../src/lab.h"
 #include "../src/output.h"
 #include "../src/render.h"
 #include "../tools/demo.h"
@@ -15,7 +16,7 @@ static void grab(void) { gs_swap(&g, 0); run(); render_read_front(px, &pw, &ph);
 static void begin(const char *n) { what = n; g.n = 0; gs_hello(&g, W, H); }
 static void near4(int x, int y, const float *want, float tol) {
     const uint8_t *p = px + (y * pw + x) * 4; checks++;
-    for (int i = 0; i < 3; i++) if (fabsf(p[i] - want[i] * 255) > tol) {
+    for (int i = 0; i < 3; i++) if (fabsf(p[i] - want[i] * 255) > tol + 0.001f) {          // 64-bit ARM gives 64.000004 for 64
         if (fails++ < 25) printf("FAIL %s at %d,%d: got %d %d %d want %.1f %.1f %.1f\n", what, x, y, p[0], p[1], p[2], want[0] * 255, want[1] * 255, want[2] * 255);
         return; }
 }
@@ -319,6 +320,36 @@ static void t_effects(void) {
         rect(0, 0, W, H, ~0u, 1, 0, 9.3f, 7.1f); grab(); int mid = 0; for (int i = 0; i < W * H; i++) mid += px[i * 4] > 40 && px[i * 4] < 215; ok(f < 2 ? !mid : mid > 500, f < 2 ? "blended, but should be sharp" : "sharp, but should be blended"); }
     begin("statistics"); static uint8_t o[320 * 120 * 4]; look((uint32_t)GS_LOOK_PUT(2, GS_LOOK_STATS)); gs_clear(&g, 0xff0000ff, 0xffff); grab(); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); { glBindFramebuffer(GL_FRAMEBUFFER, render_out_fbo()); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); int green = 0, black = 0; for (int i = 0; i < 320 * 120; i++) { green += o[i * 4 + 1] == 255 && o[i * 4] == 0x55; black += !o[i * 4] && !o[i * 4 + 2]; } ok(green > 60 && black > 3000, "no figures in the corner"); } want(9, 9, 0x0000ff, 0);
 }
+static void t_16bit(void) {                              // every value, against whole-number sums
+    begin("16-bit colours"); look((uint32_t)GS_LOOK_PUT(1, GS_LOOK_16BIT));
+    for (int from = 0; from < 256; from += W) { gs_clear(&g, 0xff000000, 0xffff); for (int x = 0; x < W; x++) rect((float)x, 0, x + 1.0f, H, 0xff000000 | (uint32_t)(from + x) * 0x10101, 1, 0, 0, 0); grab();
+        for (int x = 0; x < W; x++) { int v = from + x; float f[3] = { (v >> 3) / 31.0f, (v >> 2) / 63.0f, (v >> 3) / 31.0f }; near4(x, 9, f, 1.0f); } }
+}
+// The experiments. They need to know how fast values change across the screen, which the Pi's driver has only in desktop OpenGL.
+static void wall(int bump, int detail, int fog) {
+    static uint16_t t[2 * 64 * 64], l[64 * 64]; uint32_t n = 0; lab.bump = bump; lab.detail = detail;
+    for (int size = 64; size; size >>= 1) for (int i = 0; i < size * size; i++) { int k = size < 8 ? 15 : 9 + (i * 7 + i / size * 5) % 13; t[n++] = (uint16_t)(k << 11 | k << 6 | k); }
+    for (int i = 0; i < 64 * 64; i++) { int k = 8 + i % 64 / 4; l[i] = (uint16_t)(k << 11 | k << 6 | k); }
+    begin(bump && detail ? "bump mapping with detail textures" : bump ? "bump mapping" : "detail textures"); gs_clear(&g, 0xff000000, 0xffff); gs_mem(&g, GS_TEXMEM, 0x1000, l, sizeof l); gs_mem(&g, GS_TEXMEM, 0x8000, t, (n * 2 + 3) & ~3u);
+    gs_state(&g, GS_R_TEXADDR, 0x1000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 2, 2, 3)); gs_state(&g, GS_R_TEXMODE, 3); gs_state(&g, GS_R_TEXADDR1, 0x8000); gs_state(&g, GS_R_TEXFORMAT1, gs_texfmt(10, 8, 2, 3)); gs_state(&g, GS_R_TEXMODE1, 3 | 1 << 4);
+    gs_state(&g, GS_R_TEXCOMBINE, 3 | 1 << 8 | 1 << 16); gs_state(&g, GS_R_TEXCOMBINE1, 1 | 1 << 16); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0));
+    if (fog) { static const uint32_t none[16]; gs_state(&g, GS_R_FOGMODE, 2); gs_cmd(&g, GS_FOGTABLE, 0, 16); memcpy(gs_room(&g, 16), none, 64); }
+    gs_cmd(&g, GS_TRIS2, GS_V_OOW | GS_V_STF | GS_P_FAN, 24); static const float c[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+    for (int i = 0; i < 4; i++) { gs_w(&g, (uint32_t)GS_XY(c[i][0] * W, c[i][1] * H)); gs_w(&g, gs_f(1)); gs_w(&g, gs_f(c[i][0] * 256)); gs_w(&g, gs_f(c[i][1] * 256)); gs_w(&g, gs_f(c[i][0] * 40)); gs_w(&g, gs_f(c[i][1] * 30)); }
+    grab(); lab.bump = lab.detail = 0;
+}
+static void t_lab(void) {
+    static uint8_t off[W * H * 4]; wall(0, 0, 0); memcpy(off, px, sizeof off); ok(shades() > 8, "no wall to work on");
+    for (int k = 0; k < 4; k++) { wall(k == 1 ? 0 : 3, k ? 3 : 0, k == 3);       /* bumps, detail, both, both in fog that hides nothing */ long a = 0, b = 0; int changed = 0; for (int i = 0; i < W * H; i++) { a += off[i * 4 + 1]; b += px[i * 4 + 1]; changed += abs(off[i * 4 + 1] - px[i * 4 + 1]) > 3; }
+        if (k != 1) { double toward = 0; for (int y = 0; y < H; y++) for (int x = 0; x < W - 6; x++) { int o = (y * W + x) * 4 + 1; toward += (px[o] - off[o]) * (off[o] - off[o + 24]); } ok(toward > 0, "the bumps face away from the light"); }   // it is on the right, and a texel is 6 pixels
+        ok(changed > W * H / 8, "changes nothing"); ok(b > a * 0.7 && b < a * 1.3, "the wall as a whole became lighter or darker"); }
+    for (int on = 0; on < 2; on++) {                     // a slab just in front of a wall
+        lab.ao = on ? 3 : 0; begin(on ? "ambient occlusion" : "no ambient occlusion"); gs_state(&g, GS_R_DEPTH, gs_depth(2, 1, 1, 0)); gs_clear(&g, 0xff000000, 0xffff);
+        for (int i = 0; i < 10; i++) { gs_state(&g, GS_R_CONSTCOLOR, (uint32_t)i); rect(0, 0, W, H, 0xffc0c0c0, 1 / (10.0f - 0.001f * (float)i), 0, 0, 0); } rect(0, 0, 32, H, 0xffc0c0c0, 1 / 9.2f, 0, 0, 0); grab();
+        if (on) ok(px[(24 * W + 34) * 4] < 0xb4, "no shade beside the slab"); else want(34, 24, 0xc0c0c0, 0);
+        ok(px[(24 * W + 58) * 4] > 0xb8, "shade far from the slab"); ok(px[(24 * W + 12) * 4] > 0xb8, "shade on the slab"); }
+    lab.ao = 0; begin("after the experiments"); gs_clear(&g, 0xff123456, 0xffff); grab(); want(9, 9, 0x123456, 0); ok(glGetError() == GL_NO_ERROR, "an error was raised");
+}
 static unsigned test_fbo;
 static void everything(unsigned fbo) {
     t_cover(); t_combine(); t_formats(); t_perspective();
@@ -329,7 +360,7 @@ int main(void) {
     unsigned fbo; setvbuf(stdout, NULL, _IONBF, 0);
     if (!offscreen_open(320, 120, &fbo) || !render_init(320, 120, fbo, NULL)) return 2;
     test_fbo = fbo;
-    everything(fbo); t_colour(); t_effects(); t_edges(1, false, "FXAA"); t_edges(0, true, "2x"); t_edges(3, false, "T-buffer");
+    everything(fbo); t_colour(); t_16bit(); t_effects(); t_edges(1, false, "FXAA"); t_edges(0, true, "2x"); t_edges(3, false, "T-buffer");
     what = "GL"; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
     t_stream(); rstats.bad = rstats.unknown = 0;
     // Everything again, with the picture drawn in each of the other ways. Shapes with whole-pixel edges must come out the same.
@@ -343,6 +374,7 @@ int main(void) {
         what = ways[i].name; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
         printf("  %s: %d checks, %d failed\n", ways[i].name, checks - c0, fails - f0);
     }
+    render_default_look = 0; output_force_samples = 0; t_lab();
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);
     return fails != 0;
 }

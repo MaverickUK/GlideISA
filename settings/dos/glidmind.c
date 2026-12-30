@@ -257,6 +257,8 @@ static int leave(void) {                             /* 1 = go */
         mouse_hide(); for (i = 0; i < 3; i++) { int bg = i == s ? C_GREEN : C_CREAM; fill(214, 194 + i * 24, 212, 24, bg); text(&font_bold, 224, 200 + i * 24, 190, LEFT, a[i], i == s ? C_WHITE : C_BG, bg); }
         while (!_bios_keybrd(_NKEYBRD_READY)) if (mouse_poll() && mouse_x >= 214 && mouse_x < 426 && mouse_y >= 194 && mouse_y < 266) { s = (mouse_y - 194) / 24; goto chosen; }
         k = key(); if (k == UP) s = (s + 2) % 3; if (k == DOWN) s = (s + 1) % 3; if (k == 27) { s = 2; goto chosen; }
+        if (k == 'y' || k == 'Y') { s = 0; goto chosen; }
+        if (k == 'n' || k == 'N') { s = 1; goto chosen; }
         if (k != 13) continue;
     chosen:
         if (s == 0) { if (save_all()) return 1; everything(); return 0; }

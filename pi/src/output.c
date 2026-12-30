@@ -78,16 +78,21 @@ bool output_can_sample(int way) {
     eglDestroyContext(dpy, c); eglBindAPI(EGL_OPENGL_ES_API); eglMakeCurrent(dpy, surf, surf, ctx);
     return true;
 }
+bool output_desktop(void) { return desktop; }
+bool output_go_desktop(unsigned *fbo) {
+    EGLContext c = try_desktop(); if (c == EGL_NO_CONTEXT) return false;
+    eglDestroyContext(dpy, ctx); ctx = c; desktop = true;
+    if (surf == EGL_NO_SURFACE && !offscreen_fbo(fbo)) fprintf(stderr, "no off-screen picture in the new context\n");
+    return true;
+}
 int output_samples(bool *new_context, unsigned *fbo) {
     *new_context = false;
     if (output_force_samples < 0) return 0;
     if (output_force_samples != 2 && es_samples()) return 1;
     if (output_force_samples == 1) return 0;
     if (desktop) return 2;
-    EGLContext c = try_desktop(); if (c == EGL_NO_CONTEXT) return 0;
-    eglDestroyContext(dpy, ctx); ctx = c; desktop = *new_context = true;
-    if (surf == EGL_NO_SURFACE && !offscreen_fbo(fbo)) fprintf(stderr, "no off-screen picture in the new context\n");
-    return 2;
+    *new_context = output_go_desktop(fbo);
+    return *new_context ? 2 : 0;
 }
 
 // ---------------------------------------------------------------- HDMI through KMS

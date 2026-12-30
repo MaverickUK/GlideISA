@@ -1,7 +1,10 @@
 # Experiments: what a 1990s card never did
 
 In `glide_pi`, all off unless asked for. They are not in the DOS and Windows settings programs yet. With none on, 758 recorded Quake frames are exactly the same as from renderer 0.12.
-**Tried only on a PC with a software GPU, with recordings of our DOS Quake and LibreQuake's levels. Whether the Pi is fast enough for each is not known.**
+**Tried on a PC with a software GPU, with recordings of our DOS Quake and LibreQuake's levels, and with the same kind of recordings on a bare Pi Zero W ([speeds](status.md#quake)). Not yet on the card's Zero 2 W.**
+
+![Quake on a Pi Zero W](experiments/real-pi.jpg)
+Drawn by the Zero W's own GPU: nothing added, bump mapping; detail textures, ambient occlusion.
 
     ./glide_pi --play game.gs --lab BUMP=2,DETAIL=2,AO=2
     ./glide_pi --play game.gs --loop --pace 30 --web 8080          # then open http://<the Pi>:8080 and change things while it plays
@@ -12,9 +15,9 @@ The moving pictures below are short pieces of videos. Off is on the left of the 
 |---|---|---|
 | `BUMP=1` to `3` | Bump mapping | Works well on Quake's rock and stone |
 | `DETAIL=1` to `3` | Detail textures: grain that appears close up | Works on rock and other natural surfaces, and looks the cheapest. Wrong on doors and brickwork |
-| `AO=1` to `3` | Ambient occlusion | Works. Not together with the T-buffer or multisampling yet |
+| `AO=1` to `3` | Ambient occlusion | Works. Not together with the T-buffer or multisampling: it is then left out, and `glide_pi` says so |
 | `BETWEEN=1` | A made-up frame before each real one | The frames are good at 30 to 60. Showing them evenly in time is not done |
-| `ENLARGE=2`, `4` | The game's textures, enlarged by the Pi | Works, but takes too long to do while a game waits |
+| `ENLARGE=2`, `4` | The game's textures, enlarged by the Pi | Works, in the background: a texture is sharpened a moment after it first appears |
 | `PACK=folder` | Better textures from the SD card | Works |
 | `DUMP=folder` | Saves the game's textures, to make a pack from | Works |
 
@@ -30,7 +33,7 @@ The moving pictures below are short pieces of videos. Off is on the left of the 
 A game's textures arrive once, when a level loads. `glide_pi` makes a number from the contents of each one and looks for a file of that name in the pack. If there is one, it goes to the GPU in place of the game's. The PC and the ISA bus do not notice.
 The game's own smaller copies (mipmaps) are kept, so only what is seen close up changes. Light maps are left alone: they have no mipmaps.
 
-**Enlarged by the Pi.** Each new pixel is a mix of the 16 old ones around it. Where the picture has an edge, the mix is stretched along it, so slanting edges stay lines. It sharpens, but it cannot know what was never there. One 128x128 texture takes 0.1 s on this PC and will take several times as long on the Pi, so it should be done once, in the background, and kept on the SD card.
+**Enlarged by the Pi.** Each new pixel is a mix of the 16 old ones around it. Where the picture has an edge, the mix is stretched along it, so slanting edges stay lines. It sharpens, but it cannot know what was never there. On a Zero W, one 128x128 texture takes about 0.8 s at twice the size and 3 s at four times. So it is done in the background, and the game's own texture is shown until it is ready. Keeping the results on the SD card is not done.
 
 **A pack made on a PC.** [`tools/textures/make_pack.py`](../tools/textures/make_pack.py) runs a neural network (Real-ESRGAN) that has learnt what rock, metal and wood look like, and makes up plausible grain. About 5 s a texture, once. Our three levels use 28 textures worth enlarging. The files can also be repainted by hand.
 The tool leaves out results that no longer look like the original: 4 of the 28, all fine 64x64 patterns.
@@ -51,6 +54,8 @@ On rock it looks natural. On anything with a design, such as a door or brickwork
 The texture's brightness stands for its height. The light's direction is the nice part: Quake sends a light map for each wall, and it gets brighter towards the light. So the bumps are lit from where the level's lamps are. When a rocket goes off, Quake changes the light map, and the bumped walls around it light up too: it is at the end of the video.
 That needs `gl_flashblend 0`. GLQuake normally draws a glowing ball in place of the light.
 It needs a game that sends light maps as a second texture: Quake, Quake II and Half-Life do; most others do not.
+The Pi's GPU has room for only a small calculation at each pixel, so the relief is one comparison with the wall a little nearer the light, without shine. The first version, with which the picture and video above were made, looked at more points and did not fit on the Pi.
+The relief fades out far away, where it only made noise.
 Seen: dark paint counts as a dent, and there is a visible step where the texture changes to its smaller copy.
 
 ## Ambient occlusion
@@ -60,7 +65,7 @@ Seen: dark paint counts as a dent, and there is a visible step where the texture
 
 ![Ambient occlusion](experiments/occlusion.jpg)
 
-Corners and creases get a little darker, because less light reaches them. It is worked out from the depth buffer at half the size, with 8 samples a pixel, and multiplied in before the game draws its status bar.
+Corners and creases get a little darker, because less light reaches them. It is worked out from the depth buffer at a third of the size, with 8 samples a pixel, and multiplied in before the game draws its status bar.
 Quake's light maps already hold much of this for the walls, so games without them should gain more.
 
 ## Frame generation

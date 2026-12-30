@@ -215,6 +215,7 @@ int main(int argc, char **argv) {
         else if (v && !strcmp(a, "--link-delay")) { link_extra_reads = atoi(v); i++; }
         else { usage(); return strcmp(a, "--help") ? 2 : 0; }
     }
+    lab.now = offscreen && !web_port;
     signal(SIGINT, on_signal); signal(SIGTERM, on_signal);
     screen = !offscreen && mode != BENCH && mode != LOOKS;
     if (screen ? !kms_open(want_w, want_h, &w, &h) : !offscreen_open(want_w ? want_w : w, want_h ? want_h : h, &fbo)) { if (screen) kms_close(); return 1; }
@@ -261,7 +262,7 @@ int main(int argc, char **argv) {
         if (pthread_create(&th, NULL, link_thread, NULL)) { perror("thread"); gpio_close(); kms_close(); return 1; }
         for (unsigned quiet = 0; !stop && (!frames || rstats.swaps < frames);) {
             uint32_t n; bool reset; const uint32_t *d = link_peek(&n, &reset);
-            if (!d) { if (++quiet == 50) render_pause(); usleep(100); if (stats) report(); continue; }
+            if (!d) { if (++quiet == 50) render_pause(); usleep(quiet > 10000 ? 1000 : 100); if (stats) report(); continue; }
             quiet = 0;
             if (reset) render_reset();
             uint32_t before = rstats.swaps; render_feed(d, n); if (rstats.swaps != before) frame_over();

@@ -10,13 +10,13 @@ typedef struct { GLuint tex, fbo; int w, h; } target_t;
 static target_t work[2], small[2], done;
 static int now_;                                         // work[now_] is the newest
 static bool have_last;
-static GLuint mix_prog, bright_prog, blur_prog, out_prog, stats_tex;
+static GLuint mix_prog, bright_prog, blur_prog, bits_prog, out_prog, stats_tex;
 static uint32_t mix_key = ~0u, out_key = ~0u;
 
 void post_forget(void) { have_last = false; }
 void post_lost(void) {
     memset(work, 0, sizeof work); memset(small, 0, sizeof small); memset(&done, 0, sizeof done);
-    mix_prog = bright_prog = blur_prog = out_prog = stats_tex = 0; mix_key = out_key = ~0u; have_last = false;
+    mix_prog = bright_prog = blur_prog = bits_prog = out_prog = stats_tex = 0; mix_key = out_key = ~0u; have_last = false;
 }
 bool post_wanted(uint32_t l) {
     unsigned aa = GS_LOOK_GET(l, GS_LOOK_AA);
@@ -99,20 +99,23 @@ static const char fs_blur[] = HEAD "uniform vec2 u_dir;\n"
     "void main() { vec3 c = texture2D(u_tex, v_uv).rgb * 0.18; for (int i = 1; i < 6; i++) { float w = 0.16 - float(i) * 0.026; vec2 d = u_dir * (float(i) * 1.6);\n"
     " c += (texture2D(u_tex, v_uv + d).rgb + texture2D(u_tex, v_uv - d).rgb) * w; } gl_FragColor = vec4(c, 1.0); }\n";
 // A Voodoo keeps 5, 6 and 5 bits of each colour. It adds a small pattern first, so that shades in between become dots.
-static const char fs_out[] = HEAD
-    "vec3 voodoo(vec2 at) {\n vec2 p = clamp(at, vec2(0.5), 1.0 / u_px - 0.5); vec3 v = floor(texture2D(u_tex, p * u_px).rgb * 255.0 + 0.5);\n"
+// Two passes: the first gives each pixel its 16-bit colour, kept exactly as whole steps in 8 bits. The second is the filter on the way to the monitor.
+static const char fs_16bit[] = HEAD
+    "void main() {\n vec3 v = floor(texture2D(u_tex, v_uv).rgb * 255.0 + 0.5);\n"
     "#ifdef DITHER\n"
-    " vec2 q = mod(floor(p), 4.0), hi = floor(q * 0.5), lo = q - hi * 2.0;\n"
+    " vec2 q = mod(floor(v_uv / u_px), 4.0), hi = floor(q * 0.5), lo = q - hi * 2.0;\n"
     " float d = 8.0 * abs(lo.x - lo.y) + 4.0 * lo.y + 2.0 * abs(hi.x - hi.y) + hi.y;\n"
-    " vec2 rb = floor((2.0 * v.rb - floor(v.rb / 16.0) + floor(v.rb / 128.0) + d) / 16.0); float g = floor((4.0 * v.g - floor(v.g / 16.0) + floor(v.g / 64.0) + d) / 16.0);\n"
-    " return vec3(rb.x / 31.0, g / 63.0, rb.y / 31.0);\n"
-    "#else\n return floor(v / vec3(8.0, 4.0, 8.0)) / vec3(31.0, 63.0, 31.0);\n#endif\n}\n"
-    // The filter on the way to the monitor: neighbours that are within a step or so are averaged in.
-    "void take(inout vec3 sum, inout vec3 n, vec3 c, vec3 o) { vec3 w = step(abs(o - c), vec3(0.049, 0.033, 0.049)); sum += o * w; n += w; }\n"
-    "void main() {\n vec2 at = v_uv / u_px; vec3 c = voodoo(at), sum = c, n = vec3(1.0);\n"
-    "#if OUT == 1\n take(sum, n, c, voodoo(at + vec2(-1.0, 0.0))); take(sum, n, c, voodoo(at + vec2(1.0, 0.0))); take(sum, n, c, voodoo(at + vec2(2.0, 0.0)));\n#endif\n"
-    "#if OUT == 2\n take(sum, n, c, voodoo(at + vec2(1.0, 0.0))); take(sum, n, c, voodoo(at + vec2(0.0, 1.0))); take(sum, n, c, voodoo(at + vec2(1.0, 1.0)));\n#endif\n"
-    " gl_FragColor = vec4(sum / n, 1.0);\n}\n";
+    " v = floor((vec3(2.0, 4.0, 2.0) * v - floor(v / 16.0) + floor(v / vec3(128.0, 64.0, 128.0)) + d) / 16.0);\n"
+    "#else\n v = floor(v / vec3(8.0, 4.0, 8.0));\n#endif\n"
+    "#if OUT == 0\n gl_FragColor = vec4(v / vec3(31.0, 63.0, 31.0), 1.0);\n"
+    "#else\n gl_FragColor = vec4(v * vec3(8.0, 4.0, 8.0) / 255.0, 1.0);\n#endif\n}\n";
+// Neighbours that are within a step or so are averaged in.
+static const char fs_out[] = HEAD
+    "void take(inout vec3 sum, inout vec3 n, vec3 c, vec2 by) { vec3 o = texture2D(u_tex, v_uv + by * u_px).rgb, w = step(abs(o - c), vec3(12.0, 10.0, 12.0) / 255.0); sum += o * w; n += w; }\n"
+    "void main() {\n vec3 c = texture2D(u_tex, v_uv).rgb, sum = c, n = vec3(1.0);\n"
+    "#if OUT == 1\n take(sum, n, c, vec2(-1.0, 0.0)); take(sum, n, c, vec2(1.0, 0.0)); take(sum, n, c, vec2(2.0, 0.0));\n#endif\n"
+    "#if OUT == 2\n take(sum, n, c, vec2(1.0, 0.0)); take(sum, n, c, vec2(0.0, 1.0)); take(sum, n, c, vec2(1.0));\n#endif\n"
+    " gl_FragColor = vec4(sum / n * 255.0 / vec3(248.0, 252.0, 248.0), 1.0);\n}\n";
 
 static GLuint build(const char *defs, const char *fs) { static char s[9000]; snprintf(s, sizeof s, "%s%s", defs, fs); return post_program(vs, s); }
 
@@ -137,7 +140,10 @@ unsigned post_frame(uint32_t l, unsigned src, int w, int h, bool four) {
         glUseProgram(blur_prog); u1i(blur_prog, "u_tex", 0);
         for (int i = 0; i < 2; i++) { target(&small[i ^ 1], sw, sh); input(0, small[i].tex, true); u2f(blur_prog, "u_dir", i ? 0 : 1.0f / (float)sw, i ? 1.0f / (float)sh : 0); post_quad(0, 2); }
     }
+    static const uint32_t bits = GS_LOOK_PUT(1, GS_LOOK_16BIT) | GS_LOOK_PUT(1, GS_LOOK_DITHER) | GS_LOOK_PUT(3, GS_LOOK_OUT);
+    bool only_bits = GS_LOOK_GET(l, GS_LOOK_16BIT) && !four && !post_wanted(l & ~bits);     // then the picture can be used as it is
     int to = now_ ^ 1;
+    if (!only_bits) {
     target(&work[to], w, h);
     glUseProgram(mix_prog); u1i(mix_prog, "u_tex", 0); u1i(mix_prog, "u_last", 2); u1i(mix_prog, "u_glow", 3); u2f(mix_prog, "u_px", 1.0f / (float)w, 1.0f / (float)h);
     u1f(mix_prog, "u_blur", have_last && work[now_].w == w ? trail[blur] : 0); u1f(mix_prog, "u_bloom", glow[bloom]); u1f(mix_prog, "u_vib", 1.0f + 0.3f * (float)vib); u1f(mix_prog, "u_dof", wide[dof] * (float)h / 480.0f);
@@ -146,15 +152,18 @@ unsigned post_frame(uint32_t l, unsigned src, int w, int h, bool four) {
     input(0, src, !four);
     post_quad(0, 2);
     now_ = to; have_last = true;
+    }
     if (!GS_LOOK_GET(l, GS_LOOK_16BIT)) { done = work[to]; return work[to].tex; }
-    static target_t last;                                // a picture of its own, so that the trail keeps its 24 bits
+    static target_t last, exact;                         // pictures of their own, so that the trail keeps its 24 bits
+    unsigned filter = GS_LOOK_GET(l, GS_LOOK_OUT);
     key = l & (GS_LOOK_PUT(1, GS_LOOK_DITHER) | GS_LOOK_PUT(3, GS_LOOK_OUT));
     if (key != out_key) {
         char d[60]; snprintf(d, sizeof d, "%s#define OUT %u\n", GS_LOOK_GET(l, GS_LOOK_DITHER) ? "#define DITHER\n" : "", GS_LOOK_GET(l, GS_LOOK_OUT));
-        if (out_prog) glDeleteProgram(out_prog); else memset(&last, 0, sizeof last);
-        out_prog = build(d, fs_out); out_key = key;
+        if (bits_prog) { glDeleteProgram(bits_prog); glDeleteProgram(out_prog); } else { memset(&last, 0, sizeof last); memset(&exact, 0, sizeof exact); }
+        bits_prog = build(d, fs_16bit); out_prog = filter ? build(d, fs_out) : 0; out_key = key;
     }
-    target(&last, w, h); glUseProgram(out_prog); u1i(out_prog, "u_tex", 0); u2f(out_prog, "u_px", 1.0f / (float)w, 1.0f / (float)h); input(0, work[to].tex, false); post_quad(0, 2);
+    target(filter ? &exact : &last, w, h); glUseProgram(bits_prog); u1i(bits_prog, "u_tex", 0); u2f(bits_prog, "u_px", 1.0f / (float)w, 1.0f / (float)h); input(0, only_bits ? src : work[to].tex, false); post_quad(0, 2);
+    if (filter) { target(&last, w, h); glUseProgram(out_prog); u1i(out_prog, "u_tex", 0); u2f(out_prog, "u_px", 1.0f / (float)w, 1.0f / (float)h); input(0, exact.tex, false); post_quad(0, 2); }
     done = last;
     return last.tex;
 }

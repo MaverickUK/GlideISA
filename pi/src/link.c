@@ -104,7 +104,7 @@ void link_run(volatile bool *stop) {
         }
         unsigned h = atomic_load_explicit(&head, memory_order_relaxed);
         if (h - atomic_load_explicit(&tail, memory_order_acquire) >= QUEUE) { nap(50); continue; }
-        if (!(gpio_lev() >> P_DREQ & 1)) { if (++idle > 2000) nap(50); continue; }
+        if (!(gpio_lev() >> P_DREQ & 1)) { if (++idle > 2000) nap(idle > 12000 ? 1000 : 50); if (idle > 20000) idle = 20000; continue; }     // nothing for about a second: no game, so let the processor rest
         idle = 0;
         uint32_t *b = queue[h % QUEUE], sum;
         (void)gpio_lev(); (void)gpio_lev();      // DREQ can rise just before the first byte is on the pins

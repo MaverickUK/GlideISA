@@ -12,7 +12,7 @@ glide_pi: $(SRC) src/web_page.h $(wildcard src/*.h tools/*.h)
 test: tests/test_render tests/test_link tests/test_lab
 	./tests/test_lab
 	./tests/test_link
-	./tests/test_render
+	LSAN_OPTIONS=suppressions=tests/mesa.supp:print_suppressions=0 ./tests/test_render
 	./tests/test_flash.sh
 	./tests/test_setup.sh
 tests/test_render: tests/test_render.c src/render.c src/post.c src/enlarge.c src/between.c src/output.c tools/demo.c $(wildcard src/*.h tools/*.h)

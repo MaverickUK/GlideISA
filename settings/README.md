@@ -44,7 +44,7 @@ All are off unless chosen, and then the picture is what it was before driver 0.1
 
 The other settings are in the [DOS driver's list](../driver/dos/README.md).
 
-**What they cost on a real Pi is not known.** `./glide_pi --looks` measures it, and [the first run on a bare Pi](../docs/before-the-card.md) includes it. It is also the only way to find out whether the Pi's driver gives us the four samples that `AA=MSAA` needs; if not, it draws without.
+**What they cost has been measured on a Pi Zero W**, which has the Zero 2 W's type of GPU: [the table](../docs/status.md#without-a-game). There, all but the T-buffer and `SCALE=2` (only just) fit in 60 frames a second when tried one at a time on a simple scene, and `AA=MSAA` gets its four samples. On the card's Zero 2 W, `./glide_pi --looks` measures it, and [the first run on a bare Pi](../docs/before-the-card.md) includes it.
 
 ## How it works
 | File | Job |
