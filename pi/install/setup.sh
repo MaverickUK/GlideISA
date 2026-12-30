@@ -18,15 +18,17 @@ if [ "$want" = --fast ] || [ "$want" = --try-fast ]; then
     if [ -f "$mesa" ]; then $SUDO rm -rf "$DEST/opt/glide"; $SUDO mkdir -p "$DEST/opt"; $SUDO tar xzf "$mesa" -C "$DEST/opt"
     elif [ ! -e "$DEST/opt/glide/lib/libEGL.so.1" ]; then echo "No $mesa: using the system's Mesa, about 2.4 s slower to start. install/mesa.sh makes it."; fi
     # our own kernel and the small firmware: only tried on a Zero 2 W, the kernel with a 32-bit system
-    img=$KIT/glide-kernel-$(dpkg --print-architecture).img; zero2=
+    img=$KIT/glide-kernel-$(dpkg --print-architecture).img; zero2=; speed=initial_turbo=60; slow=
     case $(tr -d '\0' < "${MODEL:-/proc/device-tree/model}" 2>/dev/null) in *"Zero 2"*)
         zero2='start_file=start_cd.elf fixup_file=fixup_cd.dat gpu_mem=16'
+        # a raised speed that a game can ask for. The normal speeds become the lowest, so the Pi always starts at them
+        speed='arm_freq=1100 arm_freq_min=1000 core_freq_min=400 v3d_freq_min=300 sdram_freq_min=450 initial_turbo=0'; slow=' cpufreq.default_governor=powersave'
         if [ -f "$img" ]; then $SUDO cp "$img" "$BOOT/glide-kernel.img"; zero2="$zero2 kernel=glide-kernel.img"
         else echo "No $img: using the system's kernel, about 2 s slower to start. install/kernel.sh makes it."; fi;;
     esac
     trial=; to=config.txt; [ "$want" = --try-fast ] && { trial=' glide.trial=90'; to=tryboot.txt; $SUDO cp "$BOOT/config.txt" "$BOOT/$to"; }
-    tr ' ' '\n' < "$BOOT/cmdline.txt" | grep -v -E '^(init=.*|rw|ro|rootwait|)$' | tr '\n' ' ' | sed "s|\$|ro rootwait panic=5 initcall_blacklist=dwc_otg_driver_init init=/usr/local/sbin/glide-init$trial\n|" | $SUDO tee "$BOOT/cmdline_fast.txt" >/dev/null
-    printf '%s\n' "$mark" '[all]' cmdline=cmdline_fast.txt auto_initramfs=0 camera_auto_detect=0 display_auto_detect=0 initial_turbo=60 kernel_watchdog_timeout=60 $zero2 | $SUDO tee -a "$BOOT/$to" >/dev/null
+    tr ' ' '\n' < "$BOOT/cmdline.txt" | grep -v -E '^(init=.*|rw|ro|rootwait|)$' | tr '\n' ' ' | sed "s|\$|ro rootwait panic=5 initcall_blacklist=dwc_otg_driver_init init=/usr/local/sbin/glide-init$slow$trial\n|" | $SUDO tee "$BOOT/cmdline_fast.txt" >/dev/null
+    printf '%s\n' "$mark" '[all]' cmdline=cmdline_fast.txt auto_initramfs=0 camera_auto_detect=0 display_auto_detect=0 $speed kernel_watchdog_timeout=60 $zero2 | $SUDO tee -a "$BOOT/$to" >/dev/null
     sync; if [ -n "$trial" ]; then echo 'Ready. Start it with: sudo reboot "0 tryboot"'; else echo "Ready. From the next start only glide_pi runs."; fi; exit 0
 fi
 if [ "$want" = --undo ]; then

@@ -6,9 +6,15 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/tmp XDG_CACHE_HOME=/tmp
 mount -t proc proc /proc; mount -t sysfs sys /sys; [ -c /dev/null ] || mount -t devtmpfs dev /dev
 mount -t tmpfs tmp /tmp; mount -t tmpfs run /run
 say() { echo "glide-init: $1" > /dev/kmsg; }
-for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g"; done
+# Where setup.sh gave the processor a raised speed too, the normal one is the lowest, and glide_pi raises it when a game asks (src/speed.c)
+p=/sys/devices/system/cpu/cpufreq/policy0; g=performance; [ "$(cat $p/cpuinfo_min_freq)" != 1000000 ] || g=powersave; echo $g > $p/scaling_governor
 # The firmware starts the watchdog (kernel_watchdog_timeout): it must be fed, or the Pi restarts after 60 s. It also restarts a frozen one.
-( exec 3> /dev/watchdog; while :; do echo >&3; sleep 10; done ) &
+# While the speed is raised, glide_pi counts in /run/glide-fast. If that stands still for 10 s it hangs: end it, and it starts again at the
+# normal speed. If it cannot be ended, stop feeding.
+( exec 3> /dev/watchdog; was=; same=0; while [ $same -lt 3 ]; do
+    echo >&3; sleep 10; now=$(cat /run/glide-fast 2> /dev/null)
+    if [ -n "$now" ] && [ "$now" = "$was" ]; then same=$((same + 1)); say "glide_pi stands still"; kill -9 "$(pidof glide_pi)"; else same=0; fi; was=$now
+done ) &
 trial=$(sed -n 's/.*glide\.trial=\([0-9]*\).*/\1/p' /proc/cmdline)
 if [ -n "$trial" ]; then (
     sleep "$trial"; cat /sys/block/mmcblk0/stat > /tmp/stat
@@ -19,6 +25,6 @@ if [ -n "$trial" ]; then (
 # The last two: without them the screen driver does not start. Our own kernel has them all built in, and no /proc/modules
 [ ! -e /proc/modules ] || modprobe -a vc4 raspberrypi_gpiomem i2c_bcm2835 snd_soc_hdmi_codec 2> /dev/kmsg
 n=0; while [ ! -e /dev/dri/card0 ] || [ ! -e /dev/gpiomem ]; do sleep 0.02; n=$((n + 1)); [ $n -gt 500 ] && break; done
-say "devices ready"
+say "devices ready"; say "10 ms at each speed so far: $(tr '\n' ';' < $p/stats/time_in_state)"
 [ -e /opt/glide/lib/libEGL.so.1 ] && export LD_LIBRARY_PATH=/opt/glide/lib
 while :; do nice -n -10 /usr/local/bin/glide_pi --card > /dev/kmsg 2>&1; say "glide_pi ended ($?)"; sleep 1; done

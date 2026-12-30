@@ -17,10 +17,12 @@
 #include "lab.h"
 #include "link.h"
 #include "output.h"
+#include "post.h"
 #include "render.h"
+#include "speed.h"
 #include "web.h"
 
-static volatile bool stop;
+static volatile bool stop; static bool any_start;
 static bool screen, card; static int web_port; static double pace;
 static FILE *record; static int out_w, out_h;
 static void on_signal(int s) { (void)s; stop = true; }
@@ -191,6 +193,7 @@ static void usage(void) {
          "                           AUTHENTIC AA SCALE FILTER SHARP COLOR DITHER OUTFILTER BLUR DOF BLOOM VIBRANCE STYLE STATS\n"
          "         --link-delay N    slow the card link down\n"
          "         --link-pins       read the card's pins one at a time, not with the SMI hardware\n"
+         "         --any-start       let a game raise the processor's speed after a restart too, not only after a power-on. For testing\n"
          "         --stats           print speeds once a second");
 }
 
@@ -216,6 +219,7 @@ int main(int argc, char **argv) {
         else if (v && !strcmp(a, "--web")) { web_port = atoi(v); i++; }
         else if (v && !strcmp(a, "--pace")) { pace = 1 / atof(v); i++; }
         else if (!strcmp(a, "--link-pins")) link_pins = true;
+        else if (!strcmp(a, "--any-start")) any_start = true;
         else if (!strcmp(a, "--offscreen")) offscreen = true;
         else if (!strcmp(a, "--stats")) stats = true;
         else if (!strcmp(a, "--follow")) follow = true;
@@ -280,12 +284,12 @@ int main(int argc, char **argv) {
         }
     } else if (!gpio_open()) rc = 1;
     else {
-        card = true; render_answer = link_answer; render_intro = intro_command;
+        card = true; render_answer = link_answer; render_intro = intro_command; render_speed = speed_command; speed_sum = speed_work; speed_init(any_start);
         if (!link_pins && smi_open()) link_smi = 0;
         fprintf(stderr, "card link: %s\n", link_smi < 0 ? "reading the pins one at a time" : "SMI");
         if (pthread_create(&th, NULL, link_thread, NULL)) { perror("thread"); gpio_close(); kms_close(); return 1; }
         for (unsigned quiet = 0; !stop && (!frames || rstats.swaps < frames);) {
-            uint32_t n; bool reset; intro_tick(); const uint32_t *d = link_peek(&n, &reset);
+            uint32_t n; bool reset; intro_tick(); speed_tick(rstats.swaps); post_note = speed_note(); const uint32_t *d = link_peek(&n, &reset);
             if (!d) { if (++quiet == 50) render_pause(); usleep(quiet > 10000 ? 1000 : 100); if (stats) report(); continue; }
             quiet = 0;
             if (reset) render_reset();
@@ -294,7 +298,7 @@ int main(int argc, char **argv) {
             link_pop();
             if (stats) report();
         }
-        stop = true; pthread_join(th, NULL); gpio_close();
+        speed_end(); stop = true; pthread_join(th, NULL); gpio_close();
     }
     if (shot && !save_ppm(shot)) rc = 1;
     if (record) fclose(record);

@@ -14,14 +14,14 @@
 #define VERSION "0.1"
 #define APP "Glide ISA Properties"
 #define WM_TRAY (WM_USER + 1)
-enum { PG_QUALITY, PG_COLOUR, PG_FX, PG_OTHER, PG_BRIGHT, PG_STATS, PG_CARD, PG_GAMES, PG_ABOUT, PAGES };
-static const char *const page_name[PAGES] = { "3D Quality", "Colour", "Voodoo 5 Effects", "Other Cards", "Brightness", "Statistics", "Card Options", "Game Profiles", "About" };
-static const int learn[PAGES][6] = { { T_AA, T_SCALE, T_FILTER, T_SHARP, T_PRESET, -1 }, { T_COLOR, T_AUTH, T_DITHER, T_OUT, T_NVIDIA, -1 }, { T_TBUF, T_BLUR, T_DOF, T_V5, -1 }, { T_LOOK, T_VIB, T_BLOOM, T_STYLE, -1 }, { T_GAMMA, -1 }, { T_STATS, -1 }, { -1 }, { -1 }, { -1 } };
+enum { PG_QUALITY, PG_COLOUR, PG_FX, PG_OTHER, PG_BRIGHT, PG_STATS, PG_CARD, PG_OVER, PG_GAMES, PG_ABOUT, PAGES };
+static const char *const page_name[PAGES] = { "3D Quality", "Colour", "Voodoo 5 Effects", "Other Cards", "Brightness", "Statistics", "Card Options", "Overclocking", "Game Profiles", "About" };
+static const int learn[PAGES][6] = { { T_AA, T_SCALE, T_FILTER, T_SHARP, T_PRESET, -1 }, { T_COLOR, T_AUTH, T_DITHER, T_OUT, T_NVIDIA, -1 }, { T_TBUF, T_BLUR, T_DOF, T_V5, -1 }, { T_LOOK, T_VIB, T_BLOOM, T_STYLE, -1 }, { T_GAMMA, -1 }, { T_STATS, -1 }, { -1 }, { -1 }, { -1 }, { -1 } };
 #define HAS_PICTURE(p) (learn[p][0] >= 0)
 
 /* ------------------------------------------------------------------ what is on each page */
 enum { LABEL, GROUP, RADIO, CHECK, COMBO, SLIDER, PUSH };
-enum { X_NONE = -1, X_PRESET = 100, X_CARD, X_OWNGAMMA, X_GAMMA, X_TRAY, X_ADD, X_REMOVE, X_SHARED, X_CURVE };
+enum { X_NONE = -1, X_PRESET = 100, X_CARD, X_OWNGAMMA, X_GAMMA, X_TRAY, X_ADD, X_REMOVE, X_SHARED, X_CURVE, X_TEXT };
 typedef struct { signed char page, kind; short x, y, w, h, key, val; const char *text; } ctl_t;
 #define A 10
 #define B 176
@@ -41,9 +41,11 @@ static const ctl_t ctl[] = {
     { PG_CARD, LABEL, A, 4, 126, 13, K_PORT, 0, "Port:" }, { PG_CARD, COMBO, A + 136, 0, 180, 120, K_PORT, 0, 0 }, { PG_CARD, LABEL, A, 34, 126, 13, K_BOARD, 0, "Tell games it is a:" }, { PG_CARD, COMBO, A + 136, 30, 180, 120, K_BOARD, 0, 0 }, { PG_CARD, LABEL, A, 64, 126, 13, K_TMUS, 0, "Texture units:" }, { PG_CARD, COMBO, A + 136, 60, 180, 120, K_TMUS, 0, 0 },
     { PG_CARD, LABEL, A, 94, 126, 13, K_WAIT, 0, "Wait for the Pi:" }, { PG_CARD, COMBO, A + 136, 90, 180, 120, K_WAIT, 0, 0 }, { PG_CARD, LABEL, A, 124, 126, 13, K_INTRO, 0, "Start-up animation:" }, { PG_CARD, COMBO, A + 136, 120, 180, 120, K_INTRO, 0, 0 }, { PG_CARD, CHECK, A, 152, 400, 16, K_READBACK, 0, "Let games read the picture back" }, { PG_CARD, CHECK, A, 172, 400, 16, K_LOG, 1, "Write speed figures to GLIDEISA.LOG when a game closes" }, { PG_CARD, CHECK, A, 192, 400, 16, X_TRAY, 1, "Show the Glide ISA icon on the taskbar, and start it with Windows" },
     { PG_CARD, LABEL, A, 222, 500, 52, X_NONE, 0, "The port must match the jumper on the card. Choose one texture unit, or stop games reading the picture back, only for a game that misbehaves or is slow." },
+    { PG_OVER, GROUP, A, 0, 200, 60, X_NONE, 0, "The Raspberry Pi's processor" }, { PG_OVER, RADIO, A + 10, 17, 180, 16, K_SPEED, 0, 0 }, { PG_OVER, RADIO, A + 10, 36, 180, 16, K_SPEED, 1, 0 },
+    { PG_OVER, GROUP, A, 70, 540, 56, X_NONE, 0, 0 }, { PG_OVER, LABEL, A + 10, 87, 520, 34, X_TEXT, 0, 0 }, { PG_OVER, GROUP, A, 134, 540, 56, X_NONE, 1, 0 }, { PG_OVER, LABEL, A + 10, 151, 520, 34, X_TEXT, 1, 0 }, { PG_OVER, GROUP, A, 198, 540, 72, X_NONE, 2, 0 }, { PG_OVER, LABEL, A + 10, 215, 520, 50, X_TEXT, 3, 0 },
     { PG_GAMES, LABEL, A, 0, 540, 13, X_NONE, 0, "Choose what the other pages change. A game with settings of its own ignores the ones for all games." }, { PG_GAMES, PUSH, A, 212, 90, 23, X_ADD, 0, "&Add a Game..." }, { PG_GAMES, PUSH, A + 98, 212, 90, 23, X_REMOVE, 0, "&Remove" }, { PG_GAMES, PUSH, A + 196, 212, 160, 23, X_SHARED, 0, "&Use Settings for All Games" },
     { PG_GAMES, LABEL, A, 246, 540, 40, X_NONE, 0, "Settings for one game are saved in its folder as GLIDEISA.CFG, the same file the DOS program uses. The game's folder also needs our glide2x.dll." },
-    { PG_ABOUT, LABEL, A, 130, 80, 13, X_NONE, 0, "Card:" }, { PG_ABOUT, LABEL, A + 84, 130, 190, 13, X_NONE, 0, "Glide ISA, rev A" }, { PG_ABOUT, LABEL, A, 148, 80, 13, X_NONE, 0, "This program:" }, { PG_ABOUT, LABEL, A + 84, 148, 190, 13, X_NONE, 0, VERSION }, { PG_ABOUT, LABEL, A, 166, 80, 13, X_NONE, 0, "Works with:" }, { PG_ABOUT, LABEL, A + 84, 166, 190, 26, X_NONE, 0, "Driver 0.17 and later, with glide_pi 0.14" },
+    { PG_ABOUT, LABEL, A, 130, 80, 13, X_NONE, 0, "Card:" }, { PG_ABOUT, LABEL, A + 84, 130, 190, 13, X_NONE, 0, "Glide ISA, rev A" }, { PG_ABOUT, LABEL, A, 148, 80, 13, X_NONE, 0, "This program:" }, { PG_ABOUT, LABEL, A + 84, 148, 190, 13, X_NONE, 0, VERSION }, { PG_ABOUT, LABEL, A, 166, 80, 13, X_NONE, 0, "Works with:" }, { PG_ABOUT, LABEL, A + 84, 166, 190, 26, X_NONE, 0, "Driver 0.18 and later, with glide_pi 0.15" },
     { PG_ABOUT, LABEL, 300, 130, 250, 52, X_NONE, 0, "A 3D card for PCs with only ISA slots. It speaks Glide, the language of the 3dfx Voodoo, and a Raspberry Pi draws the picture." }, { PG_ABOUT, LABEL, 300, 186, 250, 13, X_NONE, 0, "Nostalgia by Peter Bridger" },
     { PG_ABOUT, LABEL, A, 226, 540, 40, X_NONE, 0, "3dfx, Voodoo and Glide were trademarks of 3dfx Interactive, Inc. Other names belong to their owners. This card was not made by or for any of them." },
 };
@@ -233,7 +235,7 @@ static void leave(int save) {
     if (tray) { ShowWindow(win, SW_HIDE); refresh(); } else DestroyWindow(win);
 }
 static void restore(void) {
-    static const signed char of[PG_GAMES][9] = { { K_AUTH, K_AA, K_SCALE, K_FILTER, K_SHARP, -1 }, { K_AUTH, K_COLOR, K_DITHER, K_OUT, -1 }, { K_BLUR, K_DOF, -1 }, { K_VIB, K_BLOOM, K_STYLE, -1 }, { K_GAMMA, -1 }, { K_STATS, -1 }, { K_PORT, K_BOARD, K_TMUS, K_WAIT, K_READBACK, K_LOG, K_INTRO, -1 } };
+    static const signed char of[PG_GAMES][9] = { { K_AUTH, K_AA, K_SCALE, K_FILTER, K_SHARP, -1 }, { K_AUTH, K_COLOR, K_DITHER, K_OUT, -1 }, { K_BLUR, K_DOF, -1 }, { K_VIB, K_BLOOM, K_STYLE, -1 }, { K_GAMMA, -1 }, { K_STATS, -1 }, { K_PORT, K_BOARD, K_TMUS, K_WAIT, K_READBACK, K_LOG, K_INTRO, -1 }, { K_SPEED, -1 } };
     set_t *s = mine(); int i, was = s->v[K_AUTH]; for (i = 0; of[page][i] >= 0; i++) s->v[of[page][i]] = 0;
     if (was && !s->v[K_AUTH]) set_change(s, K_AUTH, 0);
     changed();
@@ -244,7 +246,7 @@ static void add_dialog(void) {
     p = strrchr(f, '\\'); if (!p) return; p[p == f + 2 ? 1 : 0] = 0; game = add_game(f); save_list(); fill_games(); refresh();
 }
 static void topic_for(int key) {
-    static const signed char t[KEYS] = { T_AUTH, T_AA, T_SCALE, T_FILTER, T_SHARP, T_COLOR, T_DITHER, T_OUT, T_BLUR, T_DOF, T_BLOOM, T_VIB, T_STYLE, T_GAMMA, T_STATS, -1, -1, -1, -1, -1, -1, -1 };
+    static const signed char t[KEYS] = { T_AUTH, T_AA, T_SCALE, T_FILTER, T_SHARP, T_COLOR, T_DITHER, T_OUT, T_BLUR, T_DOF, T_BLOOM, T_VIB, T_STYLE, T_GAMMA, T_STATS, -1, -1, -1, -1, -1, -1, -1, -1 };
     set_topic(key == X_PRESET ? T_PRESET : key == X_CARD ? T_LOOK : key >= 0 && key < KEYS ? t[key] : -1);
 }
 static void command(int id, int code, HWND from) {
@@ -295,6 +297,7 @@ static void create(void) {
         case LABEL: cls = "STATIC"; st = c->val == 2 ? SS_RIGHT : SS_LEFT; break; case GROUP: st = BS_GROUPBOX; break;
         case RADIO: st = BS_RADIOBUTTON | (c->val == 0 ? WS_TABSTOP | WS_GROUP : 0); tx = options[c->key].c[c->val].shown; break; case CHECK: st = BS_CHECKBOX | WS_TABSTOP | WS_GROUP; break;
         case COMBO: cls = "COMBOBOX"; st = CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP; break; case SLIDER: cls = TRACKBAR_CLASS; st = TBS_AUTOTICKS | WS_TABSTOP | WS_GROUP; break; case PUSH: st = (c->key == X_CURVE ? BS_OWNERDRAW : BS_PUSHBUTTON | WS_TABSTOP) | WS_GROUP; break; }
+        if (c->page == PG_OVER && !tx) tx = speed_text[c->val == 3 ? 2 : c->val][c->key == X_TEXT];      /* 3: not 2, which is on the right */
         hw[i] = make(cls, tx ? tx : "", st, 0, c->x, top + c->y, c->w, c->h, ID(i));
         if (c->kind == SLIDER) SendMessage(hw[i], TBM_SETRANGE, TRUE, MAKELONG(0, c->val));
         if (c->kind == COMBO) { const char *const *names = c->key == X_PRESET ? preset_names : card_names; int n = c->key == X_PRESET ? PRESETS + 1 : c->key == X_CARD ? CARDS + 1 : options[c->key].n; for (j = 0; j < n; j++) SendMessage(hw[i], CB_ADDSTRING, 0, (LPARAM)(c->key < KEYS ? options[c->key].c[j].shown : names[j])); }

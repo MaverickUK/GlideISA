@@ -9,6 +9,7 @@ unsigned post_frame(uint32_t look, unsigned src, int w, int h, bool four);
 void post_forget(void);                                  // no trail from pictures before this one
 unsigned post_fbo(void);                                 // to read the finished picture from
 // Counts a frame and gives the figures as a texture. Its size in pixels goes to w, h.
+extern const char *post_note;                               // a word for the end of the statistics
 unsigned post_stats(int level, uint32_t tris, uint64_t dwords, int *w, int *h);
 unsigned post_program(const char *vs, const char *fs);   // in render.c
 void post_quad(int attr_pos, int attr_tex);              // draws the whole target

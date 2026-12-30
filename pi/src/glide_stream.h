@@ -86,6 +86,10 @@
  * 2 = only the first time since the Pi started. Sent straight after HELLO and LOOK. The Pi has all it needs for it.
  * It is over by the game's first picture, which waits for it, about 3 seconds (renderer 0.14 and later; earlier ones skip it). */
 #define GS_INTRO    0x14
+/* SPEED: may the Pi run its processor faster than normal? From the player's settings. One dword: 1 = yes, at the one raised speed there is,
+ * 1100 instead of 1000 MHz. Other values are ignored. Sent after HELLO and LOOK, before INTRO, each time the card is opened: without it
+ * the Pi goes back to normal. The Pi decides whether it can, and goes back by itself (renderer 0.15 and later; earlier ones skip it). */
+#define GS_SPEED    0x15
 /* GAMMA: float. */
 #define GS_GAMMA    0x0B
 /* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the

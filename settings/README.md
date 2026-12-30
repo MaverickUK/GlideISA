@@ -53,6 +53,18 @@ When a game switches the card on, the Glide ISA logo spins in over a circuit boa
 - A game that opens the card again within 15 seconds, for another resolution say, does not get it twice.
 - It needs driver 0.17 and `glide_pi` 0.14. With an older one there is no animation and no wait.
 
+## Overclocking the Pi
+`PISPEED=FAST` runs the Pi's processor at 1100 MHz instead of 1000 while that game is open. Off unless chosen.
+- **What it gains**, measured on a Pi Zero 2 W: 8% in a busy Quake scene, 1% in a light one. Not the graphics, and not the ISA bus.
+- **Side effects:** the Pi runs warmer and takes more power from the PC's 5 volts. An overclocked part can freeze or draw wrongly.
+- **It cannot stop the card from working.** The Pi always starts at its normal speed, and nothing is written to its SD card.
+- Before a game runs fast, the Pi checks its processor and graphics against known results, in about 0.1 seconds.
+- At 80 °C it goes back to normal until it is below 70. It also goes back 30 seconds after the last picture.
+- If the voltage drops, a check fails or something freezes, it stays at normal speed until the PC has been switched off and on.
+- `STATS=2` shows `FAST` while it is on, or why it is not: `TOO HOT`, `LOW 5V`, `FAILED` or `HUNG`. Nothing there: the Pi cannot do it.
+
+It needs driver 0.18, `glide_pi` 0.15, a Zero 2 W and the [quick start](../pi/README.md#the-quick-start). [What was measured](../docs/status.md#overclocking-the-pi).
+
 ## How it works
 | File | Job |
 |---|---|

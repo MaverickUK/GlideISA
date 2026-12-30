@@ -19,12 +19,13 @@ cp "$C" "$T/c2"
 run --try-fast; ok "one quick start: only the trial's own file changes" "[ $? = 0 ] && cmp -s $C $T/c2 && cmp -s $L $T/l1 && grep -q '^cmdline=cmdline_fast.txt' $T/boot/tryboot.txt && grep -q glide.trial=90 $T/boot/cmdline_fast.txt"
 run --fast; run --fast; F=$T/boot/cmdline_fast.txt
 ok "quick start, twice: one block at the end, the trial gone" "[ \$(grep -c '^cmdline=' $C) = 1 ] && [ ! -e $T/boot/tryboot.txt ] && [ -x $T/root/usr/local/sbin/glide-init ]"
-ok "its command line" "[ \"\$(cat $F)\" = 'console=tty1 root=PARTUUID=ab-02 rootfstype=ext4 quiet isolcpus=3 video=HDMI-A-1:640x480@60D ro rootwait panic=5 initcall_blacklist=dwc_otg_driver_init init=/usr/local/sbin/glide-init' ]"
+ok "its command line" "[ \"\$(cat $F)\" = 'console=tty1 root=PARTUUID=ab-02 rootfstype=ext4 quiet isolcpus=3 video=HDMI-A-1:640x480@60D ro rootwait panic=5 initcall_blacklist=dwc_otg_driver_init init=/usr/local/sbin/glide-init cpufreq.default_governor=powersave' ]"
+ok "the raised speed is only a ceiling: the normal ones are the lowest" "grep -q '^arm_freq=1100$' $C && grep -q '^arm_freq_min=1000$' $C && grep -q '^core_freq_min=400$' $C && grep -q '^initial_turbo=0$' $C && ! grep -q -E '^(force_turbo|over_voltage|initial_turbo=60)' $C"
 ok "the normal command line is left alone" "cmp -s $L $T/l1"
 ok "without our kernel, the system's own" "! grep -q '^kernel=' $C"
 echo k >"$T/kit/glide-kernel-armhf.img"; run --fast
 ok "with it, only in the quick start's block" "[ \$(grep -c '^kernel=glide-kernel.img' $C) = 1 ] && [ \"\$(cat $T/boot/glide-kernel.img)\" = k ]"
-printf 'Raspberry Pi 4 Model B Rev 1.1\0' >"$T/model"; run --fast; ok "neither that nor the small firmware on another Pi" "! grep -q -E '^(kernel|start_file)=' $C"; printf 'Raspberry Pi Zero 2 W Rev 1.0\0' >"$T/model"; run --fast
+printf 'Raspberry Pi 4 Model B Rev 1.1\0' >"$T/model"; run --fast; ok "neither that, the small firmware nor the raised speed on another Pi" "! grep -q -E '^(kernel|start_file|arm_freq|arm_freq_min)=' $C && grep -q '^initial_turbo=60$' $C && ! grep -q cpufreq $F"; printf 'Raspberry Pi Zero 2 W Rev 1.0\0' >"$T/model"; run --fast
 run --normal; ok "back to normal" "cmp -s $C $T/c2 && [ ! -e $F ] && [ ! -e $T/boot/glide-kernel.img ]"
 run --fast; run --undo; ok "undo" "cmp -s $C $T/was/config.txt && cmp -s $L $T/was/cmdline.txt"
 run; ok "a bare Pi: the start-up files are left alone" "cmp -s $C $T/was/config.txt && cmp -s $L $T/was/cmdline.txt"

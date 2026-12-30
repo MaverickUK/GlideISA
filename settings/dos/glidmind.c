@@ -22,10 +22,10 @@ static set_t nogame; static char ini[90], message[80];
 #define CUR (game < 0 ? &nogame : &games[game]->now)
 
 enum { X_PRESET = 100, X_CARD, X_END = -1 };
-static const struct { const char *name; int rows[9]; int story[8]; } pages[7] = {
+static const struct { const char *name; int rows[9]; int story[8]; } pages[8] = {
     { "Game", { X_END }, { X_END } }, { "3D quality", { X_PRESET, K_AA, K_SCALE, K_FILTER, K_SHARP, X_END }, { T_PRESET, T_AA, T_SCALE, T_FILTER, T_SHARP, X_END } },
     { "Colour", { K_AUTH, K_COLOR, K_DITHER, K_OUT, X_END }, { T_AUTH, T_COLOR, T_DITHER, T_OUT, T_NVIDIA, X_END } }, { "Voodoo 5 effects", { K_BLUR, K_DOF, X_END }, { T_BLUR, T_DOF, T_TBUF, T_V5, X_END } },
-    { "Other cards", { X_CARD, K_VIB, K_BLOOM, K_STYLE, X_END }, { T_LOOK, T_VIB, T_BLOOM, T_STYLE, X_END } }, { "Screen and card", { K_GAMMA, K_STATS, K_PORT, K_BOARD, K_TMUS, K_INTRO, K_WAIT, K_READBACK, X_END }, { T_GAMMA, T_STATS, X_END } }, { "About", { X_END }, { X_END } } };
+    { "Other cards", { X_CARD, K_VIB, K_BLOOM, K_STYLE, X_END }, { T_LOOK, T_VIB, T_BLOOM, T_STYLE, X_END } }, { "Screen and card", { K_GAMMA, K_STATS, K_PORT, K_BOARD, K_TMUS, K_INTRO, K_WAIT, K_READBACK, X_END }, { T_GAMMA, T_STATS, X_END } }, { "Overclocking", { K_SPEED, X_END }, { X_END } }, { "About", { X_END }, { X_END } } };
 static int have_mouse, page, sel, zoom, story = -1, full, plain, top;                /* top: the first game shown in the list */
 #define LIST 12
 
@@ -75,7 +75,7 @@ static int save_all(void) {
 /* ------------------------------------------------------------------ drawing */
 static void nav(void) {
     int i, y = 81; char n[4];
-    for (i = 0; i < 7; i++, y += 28) { int on = i == page, bg = on ? C_BG : C_GREEN, fg = on ? C_HOT : C_WHITE; fill(0, y, 160, 8, bg); text(&font_bold, 0, y + 8, 16, LEFT, "", fg, bg); text(&font_bold, 16, y + 8, 116, LEFT, pages[i].name, fg, bg); sprintf(n, "%d", i + 1); text(&font_plain, 132, y + 8, 28, LEFT, n, fg, bg); fill(0, y + 8 + font_bold.height, 160, 20 - font_bold.height, bg); }
+    for (i = 0; i < 8; i++, y += 28) { int on = i == page, bg = on ? C_BG : C_GREEN, fg = on ? C_HOT : C_WHITE; fill(0, y, 160, 8, bg); text(&font_bold, 0, y + 8, 16, LEFT, "", fg, bg); text(&font_bold, 16, y + 8, 116, LEFT, pages[i].name, fg, bg); sprintf(n, "%d", i + 1); text(&font_plain, 132, y + 8, 28, LEFT, n, fg, bg); fill(0, y + 8 + font_bold.height, 160, 20 - font_bold.height, bg); }
 }
 static void status(void) {
     fill(0, 412, 160, 68, C_GREEN);
@@ -110,7 +110,7 @@ static int topic(void) { return pages[page].story[0] == X_END ? -1 : page == 5 ?
 static int has_picture(void) { return page > 0 && page < 5; }
 static void info(void) {
     static const char *const why[4] = { "", "Turned off by Authentic Voodoo mode, on the Colour page.", "Only for 16-bit colour.", "Set by the kind of card, above." }; int y, lock;
-    if (page && nrows()) { row_value(pages[page].rows[sel], &lock); y = page == 5 ? 238 : 204; text(&font_plain, 194, y, 412, LEFT, why[lock], C_HOT, C_BG); }
+    if (page && nrows()) { row_value(pages[page].rows[sel], &lock); y = page == 5 ? 238 : page == 6 ? 86 : 204; text(&font_plain, 194, y, 412, LEFT, why[lock], C_HOT, C_BG); }
     if (has_picture()) { const topic_t *t = &topics[topic()]; text(&font_bold, 424, 222, 200, LEFT, t->title, C_GOLD, C_BG); y = wrapped(&font_plain, 424, 238, 200, 14, t->how, C_CREAM, C_BG); fill(424, y, 200, 436 - y, C_BG); }
     if (page == 5) { y = wrapped(&font_plain, 194, 254, 412, 15, options[pages[page].rows[sel]].help, C_CREAM, C_BG); fill(194, y, 412, 300 - y, C_BG); }
 }
@@ -134,7 +134,7 @@ static void show_scene(void) {
     scene_set(l, g);
 }
 static void keys_line(void) {
-    static const char *const k[6] = { "Arrows change", "1-7 page", "F5 full screen", "F9 defaults", "F10 save", "F3 exit" }; int i, x = 184;
+    static const char *const k[6] = { "Arrows change", "1-8 page", "F5 full screen", "F9 defaults", "F10 save", "F3 exit" }; int i, x = 184;
     fill(184, 446, 432, 1, C_LINE); for (i = 0; i < 6; i++) { text(&font_plain, x, 455, 74, LEFT, k[i], C_SOFT, C_BG); x += i == 1 ? 60 : i == 0 || i == 2 ? 82 : 72; }
 }
 static void game_list(void) {
@@ -156,7 +156,7 @@ static void about(void) {
     y = wrapped(&font_plain, 184, 56, 432, 15, "Glide ISA is a 3D card for PCs with only ISA slots. It speaks Glide, the language of the 3dfx Voodoo, and a Raspberry Pi draws the picture. This program sets how. It does not need the card.", C_CREAM, C_BG) + 10;
     for (i = 0; i < 4; i++, y += 16) {
         text(&font_plain, 184, y, 120, LEFT, c[i], C_SOFT, C_BG);
-        if (i == 0) strcpy(s, "GlideMinder " VERSION); if (i == 1) strcpy(s, "0.17 and later, with glide_pi 0.14"); if (i == 2) sprintf(s, "640 x 480, %ld colours%s", video_bits == 4 ? 16L : video_bits == 8 ? 256L : video_bits < 24 ? (video_bits == 15 ? 32768L : 65536L) : 16777216L, video_bits < 24 ? ". The preview shows more on a better card" : ""); if (i == 3) strcpy(s, have_mouse ? "Yes" : "None found");
+        if (i == 0) strcpy(s, "GlideMinder " VERSION); if (i == 1) strcpy(s, "0.18 and later, with glide_pi 0.15"); if (i == 2) sprintf(s, "640 x 480, %ld colours%s", video_bits == 4 ? 16L : video_bits == 8 ? 256L : video_bits < 24 ? (video_bits == 15 ? 32768L : 65536L) : 16777216L, video_bits < 24 ? ". The preview shows more on a better card" : ""); if (i == 3) strcpy(s, have_mouse ? "Yes" : "None found");
         text(&font_plain, 304, y, 312, LEFT, s, C_CREAM, C_BG);
     }
     y += 10; n = cfg_lines(CUR, l, KEYS); text(&font_bold, 184, y, 432, LEFT, game < 0 ? "GLIDEISA.CFG would hold" : join(games[game]->dir, "GLIDEISA.CFG"), C_GOLD, C_BG); y += 16;
@@ -167,7 +167,8 @@ static void about(void) {
 static void body(void) {
     fill(160, 0, 480, 480, C_BG);
     text(&font_big, 184, 20, 432, LEFT, page ? pages[page].name : "Which game?", C_GOLD, C_BG);
-    if (page == 0) game_list(); else if (page == 6) about(); else rows();
+    if (page == 0) game_list(); else if (page == 7) about(); else rows();
+    if (page == 6) { int i, y = 104; for (i = 0; i < 3; i++) { text(&font_bold, 194, y, 412, LEFT, speed_text[i][0], C_GOLD, C_BG); y = wrapped(&font_plain, 194, y + 16, 412, 15, speed_text[i][1], C_CREAM, C_BG) + 14; } }
     info();
     if (has_picture()) { picture(); text(&font_plain, 184, 398, 100, LEFT, zoom ? "Z  Whole picture" : "Z  Zoom in", C_SOFT, C_BG); }
     if (topic() >= 0) text(&font_plain, 308, has_picture() ? 398 : 420, 100, RIGHT, "F1  History", C_SOFT, C_BG);
@@ -268,7 +269,7 @@ static int leave(void) {                             /* 1 = go */
     }
 }
 static int turn(int d) { const int *l = pages[page].story; int n = 0, i = 0; while (l[n] != X_END) { if (l[n] == story) i = n; n++; } return l[(i + d + n) % n]; }
-static void defaults(void) { set_t *s = CUR, n = *s; int k; for (k = 0; k <= K_STATS; k++) n.v[k] = 0; *s = n; after_change(); if (page == 6) body(); }
+static void defaults(void) { set_t *s = CUR, n = *s; int k; for (k = 0; k <= K_STATS; k++) n.v[k] = 0; n.v[K_SPEED] = 0; *s = n; after_change(); if (page == 7) body(); }
 
 /* 1 = the program ends */
 static int press(int k) {
@@ -285,15 +286,15 @@ static int press(int k) {
     case F9: defaults(); break;
     case F10: save(); break;
     case F3: case 27: return leave();
-    case PGDN: case 9: go((page + 1) % 7); break;
-    case PGUP: go((page + 6) % 7); break;
+    case PGDN: case 9: go((page + 1) % 8); break;
+    case PGUP: go((page + 7) % 8); break;
     case UP: if (n) pick((sel + n - 1) % n); break;
     case DOWN: if (n) pick((sel + 1) % n); break;
     case LEFT_: if (page && n) step(-1); break;
     case RIGHT_: case ' ': if (page && n) step(1); break;
     case 13: if (page && n) step(1); else if (!page) choose(); break;
     case 'z': case 'Z': if (has_picture()) { zoom = !zoom; mouse_hide(); text(&font_plain, 184, 398, 100, LEFT, zoom ? "Z  Whole picture" : "Z  Zoom in", C_SOFT, C_BG); picture(); } break;
-    default: if (k >= '1' && k <= '7') go(k - '1');
+    default: if (k >= '1' && k <= '8') go(k - '1');
     }
     return 0;
 }
@@ -302,7 +303,7 @@ static int click(void) {
     int i;
     if (full) return press(in(424, 456, 216, 24) ? ' ' : in(0, 456, 216, 24) ? F5 : 0);
     if (story >= 0) return in(0, 446, 640, 34) ? press(mouse_x < 268 ? LEFT_ : mouse_x < 372 ? F1 : RIGHT_) : 0;
-    if (in(0, 81, 160, 196)) return press('1' + (mouse_y - 81) / 28);
+    if (in(0, 81, 160, 224)) return press('1' + (mouse_y - 81) / 28);
     if (in(184, 446, 432, 34)) return press(mouse_x < 326 ? 0 : mouse_x < 408 ? F5 : mouse_x < 480 ? F9 : mouse_x < 552 ? F10 : F3);
     if (has_picture() && in(184, 392, 224, 24)) return press(mouse_x < 296 ? 'z' : F1);
     if (page && in(184, 56, 432, ROW * nrows())) { i = (mouse_y - 56) / ROW; if (i != sel) pick(i); else step(mouse_x >= 394 && mouse_x < 440 ? -1 : 1); return 0; }

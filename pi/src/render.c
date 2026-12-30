@@ -721,7 +721,7 @@ static void take_steps(int i) {
 }
 static bool show_middle;                       // the made-up frame, not the real one
 static bool finished;                          // the last frame went through post_frame()
-intro_fn render_intro;
+intro_fn render_intro, render_speed;
 static void middle_4_3(int *x, int *y, int *w, int *h) {                 // whatever the display
     if (out_w * 3 > out_h * 4) { *w = out_h * 4 / 3; *h = out_h; } else { *w = out_w; *h = out_w * 3 / 4; }
     *x = (out_w - *w) / 2; *y = (out_h - *h) / 2;
@@ -1119,7 +1119,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
             fprintf(stderr, "HELLO not understood: magic %08x, version %u, %dx%d\n", p[0], p[1], w, h);
             rstats.bad++; session = false; return;
         }
-        hello(w, h); if (render_intro) render_intro(-1);
+        hello(w, h); if (render_speed) render_speed(-1); if (render_intro) render_intro(-1);
         break; }
     case GS_SWAP:
         flush();
@@ -1145,6 +1145,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
         game_look = p[0];
         if (!forced && p[0] != look) { flush(); look = p[0]; set_size(scr_w, scr_h); }
         break;
+    case GS_SPEED: if (!len) rstats.bad++; else if (render_speed && p[0] == 1) { flush(); render_speed(1); known.all = false; } break;
     case GS_INTRO: if (!len || !p[0] || p[0] > 2) rstats.bad++; else if (render_intro) render_intro((int)p[0]); break;
     case GS_CLEAR: clear_buf(p[0], p[1]); front_drawn |= to_front; break;
     case GS_STATE:

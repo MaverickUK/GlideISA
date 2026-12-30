@@ -1,4 +1,4 @@
-# glide_pi 0.14: the Pi renderer for the Glide card
+# glide_pi 0.15: the Pi renderer for the Glide card
 
 Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU (OpenGL ES 2, no desktop needed).
 **Tested on a PC with a software GPU and a model of the card, and [on a bare Pi Zero 2 W](../docs/status.md#first-run-on-the-cards-own-pi-a-zero-2-w). Not yet on HDMI or with a real card.**
@@ -40,11 +40,13 @@ What to look for:
 3. `./install/setup.sh --fast` makes it the start for good.
 
 To get back in, for example to update `glide_pi`: put the SD card in any PC and delete the last lines of `config.txt`, from "glide_pi quick start" on. `setup.sh --fast` turns it on again.
+It also lets a game ask for a [faster processor](../settings/README.md#overclocking-the-pi) on a Zero 2 W. The Pi itself still starts at its normal speed.
 If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was measured](../docs/status.md#starting-quickly-and-losing-power-safely).
 
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.15: runs the Pi's processor at 1100 MHz for a game that asks (`GS_SPEED`, `src/speed.c`), only with the quick start and only after a power-on. `--any-start` allows it after any start, for testing.
 New in 0.14: the [start-up animation](../settings/README.md#the-start-up-animation) (`GS_INTRO`, `src/intro.c`). The logo comes from the board's artwork: `python3 tools/logo3d.py > src/logo3d.h` after a change to it.
 Since 0.13: reads the card with the Pi's SMI hardware, [6.8 MB/s on wires](../docs/status.md#smi-the-pis-hardware-reads-the-pins) against about 4.
 New in 0.13: what a first run on a real Pi showed. The experiments work on its GPU, several picture settings are faster, `ENLARGE` works in the background, and cut-outs are right with `AA=MSAA`. Quake is about half as fast again on a Zero W, and `glide_pi` rests while no game runs. With nothing set the picture is the same as before.

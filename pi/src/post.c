@@ -186,6 +186,7 @@ static void text(int row, const char *s) {
     }
 }
 static double clock_s(clockid_t c) { struct timespec t; clock_gettime(c, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
+const char *post_note = "";
 unsigned post_stats(int level, uint32_t tris, uint64_t dwords, int *w, int *h) {
     static double t0, cpu0; static uint32_t frames, tris0; static uint64_t d0;
     double t = clock_s(CLOCK_MONOTONIC); frames++;
@@ -198,7 +199,7 @@ unsigned post_stats(int level, uint32_t tris, uint64_t dwords, int *w, int *h) {
         else snprintf(s[0], sizeof s[0], level > 1 ? "%.0f FPS  %.1f MS" : "%.0f FPS", frames / dt, dt * 1000 / frames);
         snprintf(s[1], sizeof s[1], "ISA %.1f MB/S  %.0f KB", first ? 0 : kb / 1024 / dt, first ? 0 : kb / frames);
         snprintf(s[2], sizeof s[2], "%.0f TRIANGLES", first ? 0 : (double)(tris - tris0) / frames);
-        if (temp) snprintf(s[3], sizeof s[3], "CPU %.0f%%  %d C", first ? 0 : (cpu - cpu0) * 100 / dt, temp / 1000); else snprintf(s[3], sizeof s[3], "CPU %.0f%%", first ? 0 : (cpu - cpu0) * 100 / dt);
+        if (temp) snprintf(s[3], sizeof s[3], "CPU %.0f%%  %d C  %s", first ? 0 : (cpu - cpu0) * 100 / dt, temp / 1000, post_note); else snprintf(s[3], sizeof s[3], "CPU %.0f%%", first ? 0 : (cpu - cpu0) * 100 / dt);
         for (unsigned i = 0; i < sizeof pic / sizeof *pic; i++) pic[i] = 0xff000000;
         for (int i = 0; i < (level > 1 ? 4 : 1); i++) text(i, s[i]);
         t0 = t; cpu0 = cpu; frames = 0; tris0 = tris; d0 = dwords;
