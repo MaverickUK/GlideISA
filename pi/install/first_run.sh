@@ -8,7 +8,7 @@ play() {      # the last line of the faster of two runs: they are short, and any
 {
     echo "Glide ISA, first run on a bare Pi, $(date '+%F %H:%M')"
     [ -r /proc/device-tree/model ] && tr -d '\0' < /proc/device-tree/model && echo; uname -srm; . /etc/os-release 2>/dev/null; echo "$PRETTY_NAME"
-    echo; echo "-- Can it read the card's pins fast enough? ISA brings 3 to 4 MB/s, so this must be well above 4."; ./glide_pi --link-speed 2>&1
+    echo; echo "-- Can it read the card's pins fast enough? ISA brings 3 to 4 MB/s, so this must be well above 4."; sudo ./glide_pi --link-speed 2>&1
     echo; echo "-- The GPU. It must name VC4, not llvmpipe."; ./glide_pi --bench 2>&1
     echo; echo "-- What each picture setting costs. A whole picture has to fit in 16.7 ms for 60 a second. \"4 samples\" must not say it is missing."; ./glide_pi --looks 2>&1
     echo; echo "-- Recorded games, as fast as it goes. The card itself cannot bring more than about 3000 KB a second."

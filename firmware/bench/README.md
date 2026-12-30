@@ -51,11 +51,11 @@ Each board has its own USB power. **Do not connect 5 V or 3.3 V between them.** 
 2. Copy `pico2_link.uf2` to the Pico 2, as above, and open its serial port.
 3. A floor with crates and coloured lights appears on the monitor. Every few seconds there is a line like this:
 
-       ok       4.9 MB/s (ISA needs 4)   picture back: 3 of 3 right   blocks sent again: 0   60.0 frames/s
+       ok       6.8 MB/s (ISA needs 4)   picture back: 3 of 3 right   blocks sent again: 0   60.0 frames/s
 
 `LOOK` instead of `ok` means one of the four figures is not right. If nothing gets through, it says which wires to check.
 A block sent again now and then is only a sign of long wires: damaged data is noticed and never drawn.
-Below 4 MB/s, the Pi needs its SMI hardware for the link. The card already has the wiring for it.
+Below 4 MB/s, see whether `glide_pi` says `card link: SMI` when it starts (`journalctl -u glide_pi`). If not, it is reading the pins one at a time.
 
 `./install/setup.sh --undo` puts the Pi back.
 

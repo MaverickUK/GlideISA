@@ -16,8 +16,7 @@ Last updated 30 December 2026.
 | Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 72,028 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome. All of it [on a Pi Zero W](#first-run-on-a-real-pi-a-zero-w), the page over Wi-Fi; the effects on a Zero 2 W too | Wi-Fi while reading a real card. No game but Quake |
 
 ## Open questions, most important first
-1. **Can the Pi read its pins fast enough?** Perhaps only just: [5.2 MB/s on a bare Zero 2 W, 4.3 while it draws](#first-run-on-the-cards-own-pi-a-zero-2-w). ISA needs up to 4. [On wires, with everything running: about 4.0](#the-link-on-real-wires).
-   If it is too slow, use the Pi's SMI hardware: the board already has its two strobe pins wired.
+1. **Can the Pi read its pins fast enough?** On wires, yes: [6.8 MB/s with the Pi's SMI hardware](#smi-the-pis-hardware-reads-the-pins), with everything running. ISA needs up to 4. Not yet tried with the card itself.
 2. **How fast are real games on a real PC?** DOSBox does not imitate ISA speed. GTA's byte counts below are encouraging.
 
 ## First run on the card's own Pi: a Zero 2 W
@@ -30,8 +29,8 @@ Last updated 30 December 2026.
 | Heat and power after the report | 46 °C, not throttled |
 | **Reading the card's pins** | **5.2 MB/s with nothing else running, about 4.3 while Quake is drawn** |
 
-**The pins are the tightest part.** ISA brings 3 to 4 MB/s, and blocks also need checking and answering, so little is left over. If it falls short, the PC should have to wait, not lose data; only the card can show that.
-One pin read takes 61 ns, and each byte needs two: one to fetch it, one to give the card its 40 ns to change it. The processor's clock governor makes no difference. Ways to gain: a shorter wait than a second read, to be tried with a Pico 2 on wires, or the Pi's SMI hardware.
+**Read one at a time, the pins are the tightest part.** ISA brings 3 to 4 MB/s, and blocks also need checking and answering, so little is left over. [SMI](#smi-the-pis-hardware-reads-the-pins) has since solved this.
+One pin read takes 61 ns, and each byte needs two: one to fetch it, one to give the card its 40 ns to change it. The processor's clock governor makes no difference.
 
 | Quake, frames a second | Temple | Demo 1 | Demo 2 |
 |---|---|---|---|
@@ -52,20 +51,41 @@ Not tried: HDMI, the real card, the 64-bit system.
 
 | How the Pi waits between bytes | MB/s, checks and answers included | Blocks sent again |
 |---|---|---|
-| A second read of the pins (as now) | 3.8 to 4.2 | 0 |
+| A second read of the pins (as in 0.13, and still there with `--link-pins`) | 3.8 to 4.2 | 0 |
 | "Next byte" signal written 8 times | 4.1 to 4.6 | 0, in 29 s |
 | 7 times | 3.9 to 4.6 | 0, in 29 s |
 | 6 times | 5.0 to 5.1 | 0, in 8 s only |
 | 4 times | 0.5 | 347 |
 | A delay in the processor | 0.4 at best | 323 and more: the signal leaves the processor late |
 
-So the present way is right on ISA's limit. Repeating the signal gains about 10%, but its pause gets shorter when the chip is busy, while a second read always waits long enough: **keep the second read**.
+So this way is right on ISA's limit. Repeating the signal gains about 10%, but its pause gets shorter when the chip is busy, while a second read always waits long enough: **keep the second read**.
 
 **Tried and dropped: a new byte at both edges of the signal**, so that every read counts. It needs a changed pin program on the card.
 - Reading the byte from *before* the edge takes about 100 ns a byte instead of 187. But now and then the chip holds a read up, and then it catches the next byte. While Quake was drawn, 5 to 35% of blocks came whole, and holding each byte 13 to 73 ns longer on the card did not help.
 - Reading the byte from *after* the edge needs a pause again. The shortest that was safe while drawing gave 4.9 MB/s with little to spare, or 4.2 to 4.4 with some.
 
-So software that reads the pins one at a time ends at about 5 MB/s. Next: SMI, where the Pi's hardware does the timing; or a higher core clock. Rev B could also send 16 bits at a time, if both chips have the pins.
+So software that reads the pins one at a time ends at about 5 MB/s.
+
+### SMI: the Pi's hardware reads the pins
+30 December 2026, on the same wires. SMI is a parallel port inside the Pi's chip, and the card already has its pins wired. The card's firmware is unchanged.
+
+| | One pin read at a time | SMI, 80 ns a byte |
+|---|---|---|
+| Speed with a scene drawn, checks and answers included | 3.8 to 4.2 MB/s | **6.7 to 6.8 MB/s** |
+| `--link-speed`, nothing else running | 4.7 to 5.2 MB/s | 9.6 to 9.8 MB/s |
+
+In a run of 2.5 minutes, for one of them with all four cores kept busy, 27 of 27 pictures came back right and 6 blocks were sent again. 50 °C, not throttled.
+Single blocks also came whole at 48 ns a byte, and not at 40. 80 leaves room for the card.
+
+What it took, for whoever changes `pi/src/gpio.c`:
+- **SMI drives the data lines low whenever it is idle or full.** That is against the card's outputs, and the noise made the card skip or repeat whole blocks, which the check of a block cannot see. So SMI has the lines only during a transfer.
+- **Linux can stop a program in the middle of that**, so the Pi's DMA does the whole block by itself.
+- While the GPU draws, even the DMA is sometimes late. The card then misses the first pulse, and the bytes are one place too far on: they are moved back, and checked again.
+- Changing SMI's speed too soon after the start lost a byte in about 1 block of 1,300. Eight reads of a register before it cured that.
+
+Refusing 284 good blocks on purpose, without SMI, brought back the same block each time: the sending again itself is sound.
+SMI needs root, which the service has: it came up with SMI by itself after a restart of the Pi. Without it, or if four blocks in a row are damaged at both speeds, the Pi reads the pins one at a time and says so. That was tried with SMI set too fast.
+Not tried: SMI on a Zero W or on a 64-bit system, and the real card. The lines were not looked at with an oscilloscope.
 
 ## First run on a real Pi: a Zero W
 29 and 30 December 2026. A Pi Zero W Rev 1.1, bare, no monitor, Raspberry Pi OS Lite 32-bit (trixie), Mesa 26.2.8, renderer 0.13.

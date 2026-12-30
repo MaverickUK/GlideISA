@@ -22,4 +22,10 @@ static inline void gpio_clr(int pin) { gpio_regs[0x28 / 4] = 1u << pin; }
 static inline uint32_t gpio_lev(void) { return gpio_regs[0x34 / 4]; }
 static inline void gpio_byte(uint8_t v) { gpio_regs[0x28 / 4] = (uint32_t)(uint8_t)~v << P_D0; gpio_regs[0x1c / 4] = (uint32_t)v << P_D0; }
 void gpio_bus(bool out);              // the eight data lines
+// The Pi's SMI hardware can step SOE# and take the bytes by itself. It needs root (/dev/mem), and a Pi Zero, Zero W or Zero 2 W.
+#define GPIO_SMI
+bool smi_open(void);                  // after gpio_open(). False: not there, and nothing has changed
+void smi_close(void);                 // SOE# and the data lines are ours again. gpio_close() does it too
+bool smi_read(uint32_t *b, int ns);    // a block, ns for each byte. False: it did not work
+bool smi_late(uint32_t *b, int places); // the same block again, moved. False: it was not late
 #endif

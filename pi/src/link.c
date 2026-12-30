@@ -1,5 +1,6 @@
 #include "link.h"
 #include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include "gpio.h"
@@ -11,6 +12,10 @@ static uint32_t queue[QUEUE][WORDS];
 static atomic_uint head, tail;
 link_stats_t lstats;
 int link_extra_reads;
+#ifdef GPIO_SMI
+static const int smi_ns[] = { 80, 160 };         // a byte. Right down to 48 on short wires: status.md
+int link_smi = -1;                               // which of them. -1 = not SMI but one pin read after another
+#endif
 
 #if !defined LINK_TEST && !defined LINK_BENCH
 static void nap(long us) { struct timespec t = { 0, us * 1000 }; nanosleep(&t, NULL); }
@@ -35,6 +40,9 @@ static void restart(void) {                      // the card then offers the sam
 
 static void read_block(uint8_t *p) {
     int extra = link_extra_reads;
+#ifdef GPIO_SMI
+    if (link_smi >= 0) { if (!smi_read((uint32_t *)p, smi_ns[link_smi] + 16 * extra)) memset(p, 0xff, WORDS * 4); return; }
+#endif
     for (int i = 0; i < WORDS * 4; i++) {
         gpio_clr(P_SOE);
         uint32_t v = gpio_lev();                 // the card holds the byte until SOE# rises
@@ -46,6 +54,11 @@ static void read_block(uint8_t *p) {
     }
 }
 
+static bool whole(const uint32_t *b) {
+    uint32_t sum = b[0] & 0xffff;
+    for (int i = 1; i < WORDS; i++) sum += b[i];
+    return (b[0] & 0xff) < WORDS && b[0] >> 16 == ((sum ^ sum >> 16) & 0xffff);
+}
 static bool wait_dreq(bool high, int tries) {    // a register read takes 40 ns or more
     for (int i = 0; (gpio_lev() >> P_DREQ & 1) != high; i++) if (i > tries) return false;
     return true;
@@ -90,7 +103,7 @@ void link_answer(const uint32_t *p, uint32_t n) {
 }
 
 void link_run(volatile bool *stop) {
-    int idle = 0, last_seq = -1;
+    int idle = 0, last_seq = -1, bad = 0;
     gpio_clr(P_READY);
     nap(12000);
     gpio_set(P_READY);
@@ -106,18 +119,26 @@ void link_run(volatile bool *stop) {
         if (h - atomic_load_explicit(&tail, memory_order_acquire) >= QUEUE) { nap(50); continue; }
         if (!(gpio_lev() >> P_DREQ & 1)) { if (++idle > 2000) nap(idle > 12000 ? 1000 : 50); if (idle > 20000) idle = 20000; continue; }     // nothing for about a second: no game, so let the processor rest
         idle = 0;
-        uint32_t *b = queue[h % QUEUE], sum;
+        uint32_t *b = queue[h % QUEUE];
         (void)gpio_lev(); (void)gpio_lev();      // DREQ can rise just before the first byte is on the pins
         read_block((uint8_t *)b);
-        sum = b[0] & 0xffff;
-        for (int i = 1; i < WORDS; i++) sum += b[i];
-        sum ^= sum >> 16;
+        bool right = whole(b);
+#ifdef GPIO_SMI
+        for (int i = 1; !right && link_smi >= 0 && smi_late(b, i); i++) right = whole(b);
+#endif
         uint32_t hd = b[0], n = hd & 0xff;
-        if (n >= WORDS || hd >> 16 != (sum & 0xffff) || !(gpio_lev() >> P_DREQ & 1)) {
+        if (!right || !(gpio_lev() >> P_DREQ & 1)) {
             lstats.resent++;
+#ifdef GPIO_SMI
+            if (link_smi >= 0 && ++bad == 4) {   // four in a row: more time for each byte, and then the old way
+                bad = 0; if (++link_smi >= (int)(sizeof smi_ns / sizeof *smi_ns)) { link_smi = -1; smi_close(); }
+                fprintf(stderr, "card link: too many damaged blocks, now %s\n", link_smi < 0 ? "reading the pins one at a time" : "slower");
+            }
+#endif
             restart();
             continue;
         }
+        bad = 0; (void)bad;
         int seq = hd >> 8 & 0x7f;
         if (last_seq >= 0 && seq != ((last_seq + 1) & 0x7f) && !(hd >> 15 & 1)) lstats.errors++;
         last_seq = seq;
@@ -155,7 +176,7 @@ void link_sync(void) {
 
 #if !defined LINK_TEST && !defined LINK_BENCH
 double link_speed(void) {
-    static uint8_t b[WORDS * 4]; struct timespec a, z; const int n = 4000;
+    static uint32_t w[WORDS]; uint8_t *b = (uint8_t *)w; struct timespec a, z; const int n = 4000;
     clock_gettime(CLOCK_MONOTONIC, &a);
     for (int i = 0; i < n; i++) read_block(b);
     clock_gettime(CLOCK_MONOTONIC, &z);

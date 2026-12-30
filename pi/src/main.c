@@ -180,13 +180,14 @@ static void usage(void) {
          "         --set A=B,C=D     picture settings, as in GLIDEISA.CFG, for games that send none:\n"
          "                           AUTHENTIC AA SCALE FILTER SHARP COLOR DITHER OUTFILTER BLUR DOF BLOOM VIBRANCE STYLE STATS\n"
          "         --link-delay N    slow the card link down\n"
+         "         --link-pins       read the card's pins one at a time, not with the SMI hardware\n"
          "         --stats           print speeds once a second");
 }
 
 int main(int argc, char **argv) {
     enum { CARD, DEMO, PLAY, BENCH, LOOKS } mode = CARD;
     const char *file = NULL, *shot = NULL; int want_w = 0, want_h = 0, w = 640, h = 480; unsigned frames = 0, fbo = 0;
-    bool offscreen = false, stats = false, follow = false, loop = false;
+    bool offscreen = false, stats = false, follow = false, loop = false, link_pins = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(a, "--card")) mode = CARD;
@@ -197,10 +198,13 @@ int main(int argc, char **argv) {
         else if (v && !strcmp(a, "--set")) { if (!set_look(v)) { fprintf(stderr, "not understood: %s\n", v); return 2; } i++; }
         else if (!strcmp(a, "--link-speed")) {
             if (!gpio_open()) return 1;
-            printf("card link: up to %.1f MB/s\n", link_speed());
+            printf("card link: up to %.1f MB/s, reading the pins one at a time\n", link_speed());
+            if (smi_open()) { link_smi = 0; printf("card link: up to %.1f MB/s with the Pi's SMI hardware, as the card uses it\n", link_speed()); }
+            else puts("card link: no SMI hardware. It needs root: try sudo");
             gpio_close(); return 0; }
         else if (v && !strcmp(a, "--web")) { web_port = atoi(v); i++; }
         else if (v && !strcmp(a, "--pace")) { pace = 1 / atof(v); i++; }
+        else if (!strcmp(a, "--link-pins")) link_pins = true;
         else if (!strcmp(a, "--offscreen")) offscreen = true;
         else if (!strcmp(a, "--stats")) stats = true;
         else if (!strcmp(a, "--follow")) follow = true;
@@ -259,6 +263,8 @@ int main(int argc, char **argv) {
     } else if (!gpio_open()) rc = 1;
     else {
         card = true; render_answer = link_answer;
+        if (!link_pins && smi_open()) link_smi = 0;
+        fprintf(stderr, "card link: %s\n", link_smi < 0 ? "reading the pins one at a time" : "SMI");
         if (pthread_create(&th, NULL, link_thread, NULL)) { perror("thread"); gpio_close(); kms_close(); return 1; }
         for (unsigned quiet = 0; !stop && (!frames || rstats.swaps < frames);) {
             uint32_t n; bool reset; const uint32_t *d = link_peek(&n, &reset);

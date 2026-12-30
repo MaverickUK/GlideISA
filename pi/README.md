@@ -13,7 +13,7 @@ Use Raspberry Pi OS Lite, 64-bit. Power the Pi from its own USB supply, **never 
     git clone <this repository> && cd <it>/pi && make
     ./glide_pi --bench                # GPU speed, nothing shown
     ./glide_pi --looks                # the cost of each picture setting
-    ./glide_pi --link-speed           # how fast the card's pins can be read
+    sudo ./glide_pi --link-speed      # how fast the card's pins can be read
     ./glide_pi --demo --stats         # test scene on HDMI, Ctrl-C to stop
 
 Run these at the Pi or over SSH. `--demo` needs the display to itself, so stop any desktop first (`sudo systemctl stop lightdm`).
@@ -22,7 +22,7 @@ If it says permission denied, add yourself to the groups with `sudo usermod -aG 
 What to look for:
 - `--bench`: the 500-triangle line is a busy ISA frame. It must be well above 30 frames/s, and the first line must name VC4, not llvmpipe.
 - `--looks`: what each [picture setting](../settings/README.md#the-picture-settings) costs. If it says that multisampling is missing, `AA=MSAA` will do nothing. `--set AA=FXAA,BLOOM=1` tries some with `--demo` or `--play`.
-- `--link-speed`: ISA delivers 3-4 MB/s at most. If the result is lower than that, the link needs the Pi's SMI hardware instead of plain GPIO reads.
+- `--link-speed`: ISA delivers 3-4 MB/s at most, and the SMI line must be well above that. SMI is the Pi's own parallel port, and needs root. Without it the pins are read one at a time, which is only just enough. `--link-pins` asks for that.
 
 ## Use it with the card
 `./install/setup.sh --card` does all of this, and `--undo` takes it back. By hand:
@@ -35,6 +35,7 @@ What to look for:
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+Since 0.13: reads the card with the Pi's SMI hardware, [6.8 MB/s on wires](../docs/status.md#smi-the-pis-hardware-reads-the-pins) against about 4.
 New in 0.13: what a first run on a real Pi showed. The experiments work on its GPU, several picture settings are faster, `ENLARGE` works in the background, and cut-outs are right with `AA=MSAA`. Quake is about half as fast again on a Zero W, and `glide_pi` rests while no game runs. With nothing set the picture is the same as before.
 New in 0.12: [picture settings](../settings/README.md#the-picture-settings) (`GS_LOOK`). With none set the picture is the same as before.
 New in 0.11: copies a rectangle from one of its two pictures to the other (`GS_COPY`).

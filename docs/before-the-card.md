@@ -45,7 +45,7 @@ An SD card already set up in a Zero W, with the 32-bit system, has the files a Z
 
 | Question | Good | If not |
 |---|---|---|
-| Can the Pi read the card's pins fast enough? | Well above 4 MB/s | Use the Pi's SMI hardware. Its two pins are already wired |
+| Can the Pi read the card's pins fast enough? | The SMI line is well above 4 MB/s | If it says there is no SMI hardware, run it with `sudo` |
 | Is the GPU fast enough? | The recorded games run well above 30 frames a second | Lower the resolution, look at the slow case |
 | What does each picture setting cost, and does multisampling work? | Under 16.7 ms a picture | Leave the dear ones for older games, or use FXAA |
 
