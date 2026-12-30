@@ -38,7 +38,7 @@ Raspberry Pi OS Lite, 64-bit, on its own USB power, with network. Then:
     # log out and in again
     ./install/first_run.sh scenes --show
 
-An SD card already set up in a Zero W, with the 32-bit system, has the files a Zero 2 W needs as well: move it over, run `setup.sh` once more, then `first_run.sh`. Not tried yet. For the finished card, use the 64-bit system.
+An SD card already set up in a Zero W, with the 32-bit system, has the files a Zero 2 W needs as well: move it over, run `setup.sh` once more, then `first_run.sh`. This works. For the finished card, use the 64-bit system.
 
 `scenes` is a folder of recorded games (`*.gs`). It is optional, and not in this repository because the games' pictures are not ours to publish.
 `first_run.sh` answers the big questions, and writes them to `glide_report.txt`:

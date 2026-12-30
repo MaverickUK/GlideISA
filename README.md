@@ -89,7 +89,7 @@ The pictures with a line show one moment of a game, without the feature on the l
 
 **[How each one works, with videos, screenshots and test results](docs/experiments.md)**
 
-They are all off to begin with, and unfinished. They have run on a PC and on an older Pi Zero W, with recordings of Quake: [the speeds](docs/status.md#quake). Whether the card's Pi Zero 2 W is fast enough for each is not known yet.
+They are all off to begin with, and unfinished. They have run on a PC and on a bare Pi Zero 2 W, the card's Pi, with recordings of Quake: [the speeds](docs/status.md#first-run-on-the-cards-own-pi-a-zero-2-w). Frame generation is still too slow there.
 Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) contributors, [BSD-3-Clause](LICENSES/LibreQuake-BSD-3-Clause.txt).
 
 ## Games tested

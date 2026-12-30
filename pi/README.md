@@ -1,7 +1,7 @@
 # glide_pi 0.13: the Pi renderer for the Glide card
 
 Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU (OpenGL ES 2, no desktop needed).
-**Tested on a PC with a software GPU and a model of the card, and [on a bare Pi Zero W](../docs/status.md#first-run-on-a-real-pi-a-zero-w). Not yet on a Pi Zero 2 W, on HDMI or with a real card.**
+**Tested on a PC with a software GPU and a model of the card, and [on a bare Pi Zero 2 W](../docs/status.md#first-run-on-the-cards-own-pi-a-zero-2-w). Not yet on HDMI or with a real card.**
 It needs card firmware 0.2 or later.
 
 ## Try it on a bare Pi Zero 2 W (no card)

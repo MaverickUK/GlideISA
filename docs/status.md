@@ -8,17 +8,43 @@ Last updated 30 December 2026.
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | Firmware | 0.3 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it | A real Pico 2 |
-| Pi renderer | 0.13 | 91,086 pixel checks on a software GPU, the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real Pi Zero W** (not the Zero 2 W): the same checks, and [Quake recordings](#first-run-on-a-real-pi-a-zero-w) | A Zero 2 W. HDMI and the real link on any Pi |
+| Pi renderer | 0.13 | 91,086 pixel checks on a software GPU, the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the same checks, and Quake recordings | HDMI and the real link on any Pi |
 | DOS driver | 0.16 | 258,818 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
 | Windows driver | 0.16 | The real DLLs under Wine, acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases | Real Windows, any real PC, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
 | Settings programs | 0.1 | 110,012 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98 | Any real PC, real graphics card or real Windows |
-| Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 72,028 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome. All of it [on a Pi Zero W](#first-run-on-a-real-pi-a-zero-w), the page over Wi-Fi | A Zero 2 W. Wi-Fi while reading a real card. No game but Quake |
+| Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 72,028 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome. All of it [on a Pi Zero W](#first-run-on-a-real-pi-a-zero-w), the page over Wi-Fi; the effects on a Zero 2 W too | Wi-Fi while reading a real card. No game but Quake |
 
 ## Open questions, most important first
-1. **Can the Pi read its pins fast enough?** `./glide_pi --link-speed` on a bare Pi Zero 2 W answers it, and a Pico 2 on wires shows it with everything running. ISA needs up to 4 MB/s.
+1. **Can the Pi read its pins fast enough?** Perhaps only just: [5.2 MB/s on a bare Zero 2 W, 4.3 while it draws](#first-run-on-the-cards-own-pi-a-zero-2-w). ISA needs up to 4. A Pico 2 on wires shows it with everything running.
    If it is too slow, use the Pi's SMI hardware: the board already has its two strobe pins wired.
 2. **How fast are real games on a real PC?** DOSBox does not imitate ISA speed. GTA's byte counts below are encouraging.
+
+## First run on the card's own Pi: a Zero 2 W
+30 December 2026. A bare Pi Zero 2 W Rev 1.0, no monitor, with the Zero W's SD card moved over (32-bit system, Linux 6.18, Mesa 26.2.8), renderer 0.13.
+
+| Check | Result |
+|---|---|
+| `test_render` on the GPU | 91,086 checks, 0 failed |
+| `test_lab`, `test_link` (a model of the card) | 72,028 checks, 0 failed; pass |
+| Heat and power after the report | 46 °C, not throttled |
+| **Reading the card's pins** | **5.2 MB/s with nothing else running, about 4.3 while Quake is drawn** |
+
+**The pins are the tightest part.** ISA brings 3 to 4 MB/s, and blocks also need checking and answering, so little is left over. If it falls short, the PC should have to wait, not lose data; only the card can show that.
+One pin read takes 61 ns, and each byte needs two: one to fetch it, one to give the card its 40 ns to change it. The processor's clock governor makes no difference. Ways to gain: a shorter wait than a second read, to be tried with a Pico 2 on wires, or the Pi's SMI hardware.
+
+| Quake, frames a second | Temple | Demo 1 | Demo 2 |
+|---|---|---|---|
+| **Nothing added** | **107.6** | **62.1** | **221.2** |
+| `BUMP=2` | 90.4 | 55.3 | 102.6 |
+| `DETAIL=2` | 97.9 | 58.2 | 157.6 |
+| `AO=2` | 59.5 | 44.0 | 67.0 |
+| All three | 51.2 | 36.3 | 51.0 |
+| `BETWEEN=1` (the game's own frames are counted) | 17.8 | 11.6 | 38.6 |
+
+About three times the Zero W. Demo 1 needs 80 KB a frame, so at 3 MB/s ISA allows about 37: with nothing added, **the Pi is faster than the bus**. Frame generation is still too slow in the heavier scenes.
+Picture settings on the simple demo scene, ms a picture: nothing 5.2, bloom 8.7, FXAA 9.7, cel shading 11.5, 4 samples 11.6, `AUTHENTIC=1` 13.0, depth of field 15.0, `SCALE=2` 16.0, T-buffer 20.4. Only the T-buffer misses 60 a second.
+Not tried: HDMI, the real link, the 64-bit system.
 
 ## First run on a real Pi: a Zero W
 29 and 30 December 2026. A Pi Zero W Rev 1.1, bare, no monitor, Raspberry Pi OS Lite 32-bit (trixie), Mesa 26.2.8, renderer 0.13.
@@ -30,7 +56,7 @@ Last updated 30 December 2026.
 | `test_lab` | 72,028 checks, 0 failed |
 | `test_link` (a model of the card, not a real one) | Pass |
 | `test_render` on the real GPU | 91,086 checks, 0 failed, with 2x, T-buffer and four samples too |
-| `--link-speed` | 6.2 MB/s, with nothing else running. Says nothing about the Zero 2 W |
+| `--link-speed` | 6.2 MB/s, with nothing else running. The Zero 2 W is slower at this: 5.2 |
 | Web page over Wi-Fi, every setting, while a scene plays | Works |
 | Texture packs, `DUMP`, `ENLARGE` | Work |
 | `setup.sh --card`, then a restart | `glide_pi` starts by itself, ready about 2 minutes after power on this slow Pi. With no card it now uses 7% of the processor (34% before) |
@@ -57,7 +83,7 @@ These are the faster of two runs. They still vary by about 10%.
 In the temple, FXAA, 4 samples, bloom, depth of field, cel shading, `AUTHENTIC=1` and `SCALE=2` each give 25 to 31, and the T-buffer 12.
 **The processor is the limit here, not the GPU**: in demo 1, about 39% of its time goes to the GPU driver, 20% to `glide_pi`, 14% to Linux, 10% to copying memory.
 The speed-ups: `glide_pi` tells the GPU driver only what has changed, works out a corner that several triangles share once, and turns 16-bit textures into 32 bits with a table. **The pictures did not change**: 819 pictures from the three scenes, with ten sets of options, and 732 from random command streams are the same as before, bit for bit, on a software GPU. The one change is meant: relief from bump mapping now fades out far away.
-Demo 1 sends 80 KB a frame, so ISA would allow about 37. Whether the Zero 2 W's processor is fast enough to keep up is the first thing to measure on it.
+Demo 1 sends 80 KB a frame, so ISA would allow about 37. The Zero 2 W is fast enough for that.
 
 ### Without a game
 | 640x480 | ms a picture. 60 a second needs 16.7 |
@@ -206,6 +232,13 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 - All 5 V comes through one ISA contact (B3). B29 and D16 are spare: add a wire if the Pi reports low voltage.
 
 ## Ideas for next
+- **Overclocking the Pi (processor, GPU, memory) from the DOS and Windows settings programs.** The rule: a bad setting must never leave a card that does not start.
+  - A few tested steps to choose from, not free numbers. One setting for the card, not one for each game.
+  - The normal `config.txt` always keeps the safe speeds. The Pi's firmware can try another file for one start only (`tryboot.txt`), so a hang followed by power off and on should be back at the safe speeds. To check on a Zero 2 W first.
+  - After a trial start, `glide_pi` runs a short test: a picture with a known result, memory, temperature, low voltage. Only a pass counts. If it fails, or never reports back, the setting is turned off and the settings program says why.
+  - A way out that needs no working picture: "safe speeds" in the settings programs and a switch for the driver.
+  - To find out: how much longer the second start takes, what it gains in Quake and in link speed, and the heat and current in a closed PC (all 5 V comes through one ISA contact). Keep away from settings that mark the Pi for good (`force_turbo` with extra voltage).
+  - It needs a new command in the stream, so driver, `glide_pi` and settings programs change together.
 - Detail textures (3dfx's test 21, and some games' close-up walls).
 - Glide 3 (`glide3x.dll`) for Windows, for later games such as Diablo II.
 - Custom Quake: the Pi holds the maps and textures, the PC sends only positions. A few KB a frame.

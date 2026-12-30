@@ -1,7 +1,7 @@
 # Experiments: what a 1990s card never did
 
 In `glide_pi`, all off unless asked for. They are not in the DOS and Windows settings programs yet. With none on, 758 recorded Quake frames are exactly the same as from renderer 0.12.
-**Tried on a PC with a software GPU, with recordings of our DOS Quake and LibreQuake's levels, and with the same kind of recordings on a bare Pi Zero W ([speeds](status.md#quake)). Not yet on the card's Zero 2 W.**
+**Tried on a PC with a software GPU, with recordings of our DOS Quake and LibreQuake's levels, and with the same kind of recordings on a bare Pi Zero W and Zero 2 W ([speeds](status.md#first-run-on-the-cards-own-pi-a-zero-2-w)). Not yet with a real card.**
 
 ![Quake on a Pi Zero W](experiments/real-pi.jpg)
 Drawn by the Zero W's own GPU: nothing added, bump mapping; detail textures, ambient occlusion.

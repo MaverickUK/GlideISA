@@ -44,7 +44,7 @@ All are off unless chosen, and then the picture is what it was before driver 0.1
 
 The other settings are in the [DOS driver's list](../driver/dos/README.md).
 
-**What they cost has been measured on a Pi Zero W**, which has the Zero 2 W's type of GPU: [the table](../docs/status.md#without-a-game). There, all but the T-buffer and `SCALE=2` (only just) fit in 60 frames a second when tried one at a time on a simple scene, and `AA=MSAA` gets its four samples. On the card's Zero 2 W, `./glide_pi --looks` measures it, and [the first run on a bare Pi](../docs/before-the-card.md) includes it.
+**What they cost has been measured on a Pi Zero 2 W**, the card's own: [the figures](../docs/status.md#first-run-on-the-cards-own-pi-a-zero-2-w). All but the T-buffer fit in 60 frames a second when tried one at a time on a simple scene, and `AA=MSAA` gets its four samples. `./glide_pi --looks` measures it again.
 
 ## How it works
 | File | Job |
