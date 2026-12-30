@@ -8,7 +8,8 @@ The first is an experiment, off unless asked for: night in GTA, with headlights.
 
 Drawn by a Pi Zero 2 W from a recording of GTA's 3dfx demo. Switch it on with **Night with headlights, in GTA** on the [web page](../experiments.md#the-web-page), or `--lab NIGHT=1`.
 
-- Every car has headlights and tail lights. Buildings and other cars block the beams.
+- Everything that drives has headlights and tail lights: cars, buses, lorries, and motorbikes with one of each. Buildings and other cars block the beams.
+- Parked cars are dark. Lamps come on when a car first moves over the street, and stay on while it is in view. So traffic that is already waiting when it comes into view is dark until it drives off.
 - Lit windows are found by their colour. Five shining signs from the demo's first streets are known by their pictures.
 - Text keeps its colours.
 - There are no street lamps. In the first mock-up they looked placed at random. They should be real ones that stay in place in the street.
@@ -22,13 +23,14 @@ Night is left out, without a message, with multisampling, the T-buffer or more t
 | Question | Answer |
 |---|---|
 | Where is the light blocked? | Each corner of the street and buildings comes with its distance from the camera. The street is at 320, and each storey is 64 nearer. So the Pi can tell a road from a roof |
-| Which shapes are cars? | Cars, people, trees and text all come at distance 1. Cars can be told by the size and shape of the solid part of the picture. Tried on every fifth frame: nothing else was taken for a car. It missed the motorbike, and sometimes a car partly off the screen, so the renderer remembers its size from when it was whole |
+| Which shapes are cars? | Cars, people, trees and text all come at distance 1. Cars can be told by the size and shape of the solid part of the picture. Tried on all 1,034 sprites in the demo's `STYLE001.G24`: it finds every car and bus. Some objects and explosions look like cars too, but they do not drive |
+| Is a car parked? | The street's tiles form a grid, which tells how the camera moves. Over the street, parked cars stay within 0.05 of a tile, and driving ones pass 0.12 within a few frames |
 | Which end is the front? | The bottom edge of the picture, on every car looked at |
 | Can a picture be recognised? | Yes, but only by the part the game uses. The rest of the texture is left over from other pictures and changes |
 | Does the size stay the same? | No. The camera climbs as the player drives faster, so beams are measured in car lengths |
 
 ## Not known
-- Street lamps that stay in place as the view moves. The game sends no position in the city, so they must be tied to street pictures, or the movement followed.
+- Street lamps that stay in place as the view moves. The game sends no position in the city, so they must be tied to street pictures. The movement can now be followed, which should help.
 - Damaged cars, police cars, night colours for other cities, and the full game: only the demo's first streets have been recorded.
 
 [tools/night](../../tools/night) holds the scripts that read the recording and made the first mock-ups.

@@ -941,9 +941,9 @@ static char name_[GS_NAME_MAX + 1];
 static bool night_on(void) { return lab.night && views == 1 && !samples && !to_front && !making && night_game(name_); }
 static void night_note(const vert_t *v, int n) {
     if (!night_on()) return;
-    uint32_t a = reg[GS_R_TEXADDR] & ~3u, f = reg[GS_R_TEXFORMAT]; bool whole = (f & 15) == 0xb && (f >> 12 & 15) == 2 && (f >> 16 & 7) == 3 && a + 8192 <= GS_TEXMEM_TOTAL;      // 64 x 64
-    uint32_t st = 0; if (whole) for (uint32_t p = a / PAGE; p <= (a + 8191) / PAGE; p++) if (page_stamp[p] > st) st = page_stamp[p];
-    float k = night_shape(v, n, whole ? (const uint16_t *)(texmem + a) : NULL, st, a);
+    uint32_t a = reg[GS_R_TEXADDR] & ~3u, f = reg[GS_R_TEXFORMAT]; int size = 256 >> (f >> 12 & 15); uint32_t len = (uint32_t)(size * size * 2); bool whole = (f & 15) == 0xb && (size == 64 || size == 128) && (f >> 16 & 7) == 3 && a + len <= GS_TEXMEM_TOTAL;
+    uint32_t st = 0; if (whole) for (uint32_t p = a / PAGE; p <= (a + len - 1) / PAGE; p++) if (page_stamp[p] > st) st = page_stamp[p];
+    float k = night_shape(v, n, whole ? (const uint16_t *)(texmem + a) : NULL, size, st, a);
     if (k != night_kind) { flush(); night_kind = k; }
 }
 // The night is drawn from fbo[i] into a picture of its own, and the two change places.

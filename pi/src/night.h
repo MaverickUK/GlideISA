@@ -5,10 +5,10 @@
 #include "lab.h"
 bool night_game(const char *program);
 void night_lost(void);                                   // a new GL context
-// Before a shape is drawn: what is it? tex: its 64 x 64 texture of 16-bit pixels (1555), or NULL. stamp: changes when the texture may have.
+// Before a shape is drawn: what is it? tex: its texture of 16-bit pixels (1555), size x size (64 or 128), or NULL. stamp: changes when the texture may have.
 // Gives the value for the shader's u_night: 0 = street or roof, 1 = a wall with windows, 2 = a sign, less than 0 = a car, minus its distance. NIGHT_FLAT = other things that lie flat on the screen.
 #define NIGHT_FLAT 9.0f
-float night_shape(const vert_t *v, int n, const uint16_t *tex, uint32_t stamp, uint32_t addr);
+float night_shape(const vert_t *v, int n, const uint16_t *tex, int size, uint32_t stamp, uint32_t addr);
 // The whole picture (w x h pixels, big of them for each of the game's) is in tex, its alpha as the shader below leaves it. Draws it as night into fbo.
 void night_frame(unsigned tex, unsigned fbo, int w, int h, int big);
 // Added to the game's own shaders. Alpha: the distance from the camera in steps of 3.2, times two, plus one for what shines by itself. 255 = text.
