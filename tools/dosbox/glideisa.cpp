@@ -9,6 +9,7 @@
  * For DOSBox 0.74-3 and its later source. DOSBox is GPL-2.0-or-later, and so is this file. */
 #include "dosbox.h"
 #include "inout.h"
+#include "keyboard.h"
 #include "regs.h"
 #include "setup.h"
 #include "timer.h"
@@ -25,6 +26,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 /* ------------------------------------------------------------------ live: the BB48R on USB. The words are in firmware/bench/usb_card.c */
@@ -71,6 +73,15 @@ static bool usb_open(const char *name) {
 static void live_reset(void) { pthread_mutex_lock(&usb_lock); start_no++; sent_at = put_at = 0; back_put = back_got = 0; live_swaps = live_taken = 0; made = 0; pthread_cond_signal(&usb_more); pthread_mutex_unlock(&usb_lock); }
 static void live_put(Bit32u v) { to_go[put_at % RING] = v; __sync_synchronize(); put_at++; made++; if (!(put_at & 255)) pthread_cond_signal(&usb_more); }
 
+/* The driver counts its looks at a register to know how long it has waited. A look takes a real PC about a microsecond, and DOSBox next to
+ * nothing. So one that keeps finding the same is held up, which also leaves this computer's processor alone. */
+static void live_look(Bitu r) {
+	static Bit32u same, ready, swaps, taken, back; static Bitu last;
+	if (r != last || ready != live_ready || swaps != live_swaps || taken != live_taken || back != back_put) { last = r; ready = live_ready; swaps = live_swaps; taken = live_taken; back = back_put; same = 0; return; }
+	if (++same == 8) pthread_cond_signal(&usb_more);
+	if (same > 32) usleep(20);
+}
+
 /* ------------------------------------------------------------------ the Pi's pictures in the window */
 bool glideisa_view; void RENDER_Again(void); static char view_host[100], view_port[10] = "7300"; static Bit16u view_px[2][1024 * 1024]; static int view_w[2], view_h[2]; static volatile int view_new = -1; static volatile bool view_busy; static Bit32u view_quiet;
 static void *viewer(void *) {
@@ -90,6 +101,22 @@ static void *viewer(void *) {
 }
 void GLIDEISA_NewMode(void) { if (glideisa_view) { glideisa_view = false; view_quiet = 0; } }      /* the game has gone back to VGA */
 static void view_callback(GFX_CallBackFunctions_t) { }
+/* For tests: GLIDEISA_KEYS="20:enter 24:up+" presses Enter after 20 seconds, and Up after 24, held down */
+static void key_tick(void) {
+	static const struct { const char *name; KBD_KEYS key; } names[] = { { "enter", KBD_enter }, { "esc", KBD_esc }, { "space", KBD_space }, { "up", KBD_up }, { "down", KBD_down }, { "left", KBD_left }, { "right", KBD_right } };
+	static const char *next = getenv("GLIDEISA_KEYS"); static time_t t0 = time(0); static Bit32u ms, release_at; static KBD_KEYS down;
+	if (++ms == release_at) KEYBOARD_AddKey(down, false);
+	int at, n = 0; char name[16], plus = 0; if (!next || ms < release_at || ms % 100 || sscanf(next, " %d:%15[a-z]%n", &at, name, &n) != 2 || time(0) - t0 < at) return;
+	next += n; if (*next == '+') plus = *next++;
+	for (size_t i = 0; i < sizeof names / sizeof *names; i++) if (!strcmp(name, names[i].name)) { KEYBOARD_AddKey(down = names[i].key, true); if (!plus) release_at = ms + 100; }
+}
+static void live_tick(void) {      /* every emulated millisecond. A line now and then, while something moves */
+	static Bit32u ms, swaps, taken; static time_t t0; if (++ms % 1000) return;
+	time_t t = time(0); if (!t0) t0 = t; if (t - t0 < 10) return;
+	Bit32u s = live_swaps, k = live_taken; if (s < swaps || k < taken) swaps = taken = 0;
+	if (k != taken) LOG_MSG("GLIDEISA: %.1f frames/s, %.2f MB/s, %u frames, view %d", (double)(s - swaps) / (t - t0), (k - taken) * 4e-6 / (t - t0), (unsigned)s, (int)glideisa_view);
+	swaps = s; taken = k; t0 = t;
+}
 static void view_tick(void) {
 	static int w, h; int k = view_new; Bit8u *to; Bitu pitch;
 	if (k < 0) { if (glideisa_view && ++view_quiet > 5000) { glideisa_view = false; RENDER_Again(); } return; }
@@ -156,6 +183,7 @@ static void write_port(Bitu port, Bitu val, Bitu len) {
 }
 static Bitu read_port(Bitu port, Bitu len) {
 	if (port - base < 0x10) return take();
+	if (usb >= 0) live_look(port - base);
 	switch (port - base) {
 	case 0x10: return 0x4733;
 	case 0x12: return answers_path || usb >= 0 ? 3 : 2;
@@ -173,6 +201,8 @@ void GLIDEISA_Init(Section *) {
 	if (b) base = (Bit32u)strtoul(b, 0, 16);
 	if (u) { if (!usb_open(u)) return; path = u; }
 	if (!path) return;
+	if (u) TIMER_AddTickHandler(live_tick);
+	if (getenv("GLIDEISA_KEYS")) TIMER_AddTickHandler(key_tick);
 	if (v) { pthread_t t; snprintf(view_host, sizeof view_host, "%s", v); char *c = strrchr(view_host, ':'); if (c) { *c = 0; snprintf(view_port, sizeof view_port, "%s", c + 1); } TIMER_AddTickHandler(view_tick); pthread_create(&t, 0, viewer, 0); }
 	if (!u) out = fopen(path, "wb");
 	if (!u && !out) { LOG_MSG("GLIDEISA: cannot write %s", path); return; }

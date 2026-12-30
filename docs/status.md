@@ -61,6 +61,14 @@ About three times the Zero W. Demo 1 needs 80 KB a frame, so at 3 MB/s ISA allow
 Picture settings on the simple demo scene, ms a picture: nothing 5.2, bloom 8.7, FXAA 9.7, cel shading 11.5, 4 samples 11.6, `AUTHENTIC=1` 13.0, depth of field 15.0, `SCALE=2` 16.0, T-buffer 20.4. Only the T-buffer misses 60 a second.
 Not tried: HDMI, the real card, the 64-bit system.
 
+### On a monitor
+30 December 2026, over the Pi's own HDMI, at 640x480 and 60 Hz. The Pi found the monitor when the cable went in, without a restart. Peter saw the scenes play. By the Pi's own count:
+
+| Held to the monitor's 60 a second | Frames a second |
+|---|---|
+| Quake: temple, `demo1`, `demo2` | 49.8, 44.8, 59.6 |
+| Start-up animation | 47 |
+
 ### The link on real wires
 30 December 2026. An Olimex BB48R (RP2350B, the card's type of chip) ran the card's own link firmware on the card's own pins, with 16 jumper wires to the Zero 2 W. [How](../firmware/bench/README.md). No ISA side, no monitor.
 **It worked the first time**: textures, a scene at 53 to 55 frames a second with the tests in between, and every picture sent back was right. No block had to be sent again.
@@ -332,7 +340,7 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 - The game's pictures are the same with it as without, in six picture settings: 102 checks, on a software GPU and on the Pi's, with frames of the animation drawn between the pieces of the game's own data.
 - The driver gives up on a card that does nothing for about 4 seconds or more, so the animation must not get longer.
 - **The Windows driver 0.17 has only been compiled.** Its tests need Wine on a real x86 processor: on the Mac's emulated one the driver's port instructions stop it, 0.16 as well. The file it shares with the DOS driver, which sends the command, is tested there.
-- Not tried: a monitor, a real card, a real game with the animation on.
+- Not tried: a real card, a real game with the animation on.
 
 ## Overclocking the Pi
 30 December 2026, on the Zero 2 W, bare on the desk. While a game is open, [`PISPEED` and `PIGRAPHICS`](../settings/README.md#overclocking-the-pi) raise the processor from 1000 MHz to as much as 1300, and the graphics from 300 to as much as 400, in steps of 25.
@@ -376,8 +384,16 @@ Not tried:
 
 ## DOS games on this desk, drawn by the real Pi
 30 December 2026. [DOSBox on a Mac](../tools/dosbox/README.md#on-a-mac-live) runs the game with our DOS driver, and shows the Pi's pictures in its own window.
-**Over the network, without the wires:** Quake's `demo1` plays at 14.6 frames a second, loading included, with 63 KB a frame. The GTA demo's menu is drawn right and moves; no level was tried.
-**Through the BB48R and the wires:** the programs are built, not yet run.
+**Over the network, without the wires:** Quake's `demo1` plays at 14.6 frames a second, loading included, with 63 KB a frame. GTA was not tried in a level this way: its menu is ordinary DOS graphics and never reaches the card.
+**Through the BB48R and the wires**, with the card's own firmware, the picture on a monitor and in DOSBox's window at once:
+- Quake's `demo1` plays at about 10 frames a second. USB is the limit: 0.85 MB/s at best.
+- The GTA demo, in a level: right by eye, 22 frames a second, with sound. Its menu is the PC's own graphics, so the Pi's monitor keeps the last picture until the level starts.
+- Quake was played for a moment with the keyboard.
+- Games one after the other started without touching the board or the Pi. A Quake recording sent without DOSBox arrived whole, 100 of 100 frames.
+- Once, before the last changes, Quake ran but DOSBox's window kept showing DOS. The cause is not known; it has not come back since.
+
+Not tried: a long session, games that read the picture back.
+
 DOSBox does not imitate ISA's speed, and USB brings about 1 MB/s, so this shows whether games work, not how fast they will be.
 
 ## Ideas for next
