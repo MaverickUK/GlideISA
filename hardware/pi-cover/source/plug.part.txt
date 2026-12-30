@@ -1,0 +1,14 @@
+partdown 3
+part "HDMI ribbon plug" {
+  // rough: a typical low mini HDMI ribbon plug. The real one is not chosen yet
+  material "ABS"
+  color "#3a3d42"
+  bought
+  designation "Mini HDMI ribbon plug, low profile"
+  sketch grip_plan on xy(3.75 mm) { grip = rect(13.4 mm, 3.4 mm, center: [20.1 mm, 17.9 mm], corner: 0.6 mm) }
+  grip = extrude(grip_plan, 4 mm)
+  sketch nose_plan on xz(-16.3 mm) { nose = rect(9.4 mm, 1.8 mm, center: [20.1 mm, 5.8 mm], corner: 0.3 mm) }
+  nose = extrude(nose_plan, 5.6 mm)
+  color nose "#c4c7cc"
+  frame zero = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,12 @@
+partdown 3
+assembly "Glide ISA Pi cover" {
+  use card = part("card.part")
+  use pi = part("pi.part")
+  use plug = part("plug.part")
+  use cover = part("cover.part")
+  joint pi_fit = fixed(card.zero, pi.zero, same_way: true)
+  joint plug_fit = fixed(card.zero, plug.zero, same_way: true)
+  // The cover pushes straight down on to the Pi, and pulls straight off
+  joint lift = prismatic(card.zero, cover.zero, limit: 0..30 mm, at: 0 mm, same_way: true)
+  check no_collisions(sweep: [])
+}

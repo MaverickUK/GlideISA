@@ -146,7 +146,7 @@ The 3D is drawn by the Pi's own graphics chip, through OpenGL ES 2. The PC only 
 | 3 | The RP2354B buffers 256 KB and passes it on over an 8-bit link. | [`firmware`](firmware) |
 | 4 | The Pi's GPU draws it and shows it on HDMI. | [`pi`](pi) |
 
-The board, the JLCPCB order files and the printed bracket are in [`hardware`](hardware/kicad/README.md).
+The board, the JLCPCB order files and the printed bracket are in [`hardware`](hardware/kicad/README.md). The clip-on Pi cover, for rev B, is in [`hardware/pi-cover`](hardware/pi-cover/README.md).
 
 ## Where to start
 - **Waiting for the card?** [docs/before-the-card.md](docs/before-the-card.md): checks and the settings programs for the old PC, and a first run for the Pi

@@ -1,0 +1,521 @@
+partdown 3
+part "Pi cover" {
+  material "PETG"
+  color "#f0b43c"
+  made by print(walls: 3, infill: 100)
+  or made by print(process: "SLS"), material "PA12"
+  or made by print(process: "MJF"), material "PA12"
+  or made by print(walls: 3, infill: 100), material "PLA", warning "PLA may soften over a warm Pi inside a PC case"
+
+  param wall = 1.2 mm in 1..1.8 mm "Wall thickness"
+  param roof = 2.2 mm in 2.2..2.8 mm "Roof thickness"
+  param tongue = 1.4 mm in 1.2..1.8 mm "Clip tongues' thickness"
+  param head_room = 4 mm in 3.7..6 mm "Space above the Pi's board"
+  param gap = 0.3 mm in 0.2..0.5 mm "Gap around the Pi's board"
+  param grab = 0.6 mm in 0.4..0.7 mm "How far each clip reaches under the Pi"
+  param clip_w = 6 mm in 5..8 mm "Clip width"
+  param clip_run = 6 mm in 4..7 mm "Clip's flexible length in the roof"
+  param peg_d = 2.4 mm in 2..2.6 mm "Pegs in the Pi's holes"
+
+  // why: heights count from the card's front face, and x = y = 0 is the middle of the Pi. Its header side faces the front
+  let board_low = 2.5 mm
+  let board_top = 3.9 mm
+  let inner = board_top + head_room
+  let top_z = inner + roof
+  let ox = 32.5 mm + gap + wall
+  let oy = 15 mm + gap + wall
+  let clip_x = 19 mm
+  let front_clips = [-clip_x, clip_x]
+  let back_clip = 4 mm
+  let slit = 0.8 mm
+
+  // The outside, with a deeper stretch at the back that covers the two USB sockets
+  sketch outside_plan on xy(board_low - 0.2 mm) {
+    body = rect(2 * ox, 2 * oy, corner: 3 mm + gap + wall)
+    usb_bulge = polygon([[-28.2 mm, 10 mm], [-2.6 mm, 10 mm], [-2.6 mm, 16.5 mm], [-4 mm, 17.9 mm], [-26.8 mm, 17.9 mm], [-28.2 mm, 16.5 mm]])
+    outline = body + usb_bulge
+  }
+  hood = extrude(outside_plan, top_z - board_low + 0.2 mm)
+
+  // Softens the rim that you see, and prints with no support
+  rim = chamfer(edges(hood.top, hood.sides), 1.2 mm)
+
+  // Room for the Pi and its sockets
+  sketch inside_plan on xy(board_low - 0.2 mm) {
+    room = rect(65 mm + 2 * gap, 30 mm + 2 * gap, corner: 3 mm + gap)
+    usb_room = rect(22.4 mm, 6.7 mm, center: [-15.4 mm, 13.35 mm])
+    hollow = room + usb_room
+  }
+  hollow = cut(inside_plan, from: -(inner - board_low + 0.2 mm), depth: inner - board_low + 0.2 mm)
+
+  // Four feet stand on the corners of the Pi's board
+  let corners = [[-29 mm, -11.5 mm], [29 mm, -11.5 mm], [-29 mm, 11.5 mm], [29 mm, 11.5 mm]]
+  sketch feet_plan on xy(board_top) { feet = repeat(circle(d: 5.2 mm), at: corners) }
+  feet = extrude(feet_plan, head_room + 0.2 mm)
+
+  // Pegs drop into the Pi's own mounting holes, so the cover can't slide
+  sketch pegs_plan on xy(board_top + 0.2 mm) { pegs = repeat(circle(d: peg_d), at: corners) }
+  pegs = extrude(pegs_plan, 1.3 mm, down: true)
+  peg_tips = chamfer(edges(pegs.end), 0.35 mm)
+
+  // The front clips' hooks, just outside the header strip
+  sketch front_hook_side on yz(front_clips[0] - clip_w / 2) {
+    hook = polygon([[-oy, board_low], [-oy, 0.7 mm], [-15.4 mm, 0.7 mm], [-15 mm + grab, 1.55 mm], [-15 mm + grab, 2.4 mm - grab], [-15 mm - gap, 2.4 mm + gap], [-15 mm - gap, 3.4 mm], [-oy, 3.4 mm]])
+  }
+  front_hook = extrude(front_hook_side, clip_w)
+  sketch front_hook_side_b on yz(front_clips[1] - clip_w / 2) {
+    hook = polygon([[-oy, board_low], [-oy, 0.7 mm], [-15.4 mm, 0.7 mm], [-15 mm + grab, 1.55 mm], [-15 mm + grab, 2.4 mm - grab], [-15 mm - gap, 2.4 mm + gap], [-15 mm - gap, 3.4 mm], [-oy, 3.4 mm]])
+  }
+  front_hook_b = extrude(front_hook_side_b, clip_w)
+
+  // The back clip's hook, between the USB and HDMI sockets
+  sketch back_hook_side on yz(back_clip - clip_w / 2) {
+    hook = polygon([[oy, 3.4 mm], [oy, 0.7 mm], [15.4 mm, 0.7 mm], [15 mm - grab, 1.55 mm], [15 mm - grab, 2.4 mm - grab], [15 mm + gap, 2.4 mm + gap], [15 mm + gap, 3.4 mm]])
+  }
+  back_hook = extrude(back_hook_side, clip_w)
+
+  // why: the slits run on into the roof, so each clip bends along a long tongue and is not overstretched
+  sketch slits_plan on xy(top_z + 1 mm) {
+    front = repeat(rect(slit, wall + gap + clip_run + 1 mm, center: [0, -oy + (wall + gap + clip_run - 1 mm) / 2]), at: [[front_clips[0] - clip_w / 2 - slit / 2, 0], [front_clips[0] + clip_w / 2 + slit / 2, 0], [front_clips[1] - clip_w / 2 - slit / 2, 0], [front_clips[1] + clip_w / 2 + slit / 2, 0]])
+    back = repeat(rect(slit, wall + gap + clip_run + 1 mm, center: [0, oy - (wall + gap + clip_run - 1 mm) / 2]), at: [[back_clip - clip_w / 2 - slit / 2, 0], [back_clip + clip_w / 2 + slit / 2, 0]])
+  }
+  clip_slits = cut(slits_plan, depth: 20 mm)
+
+  // why: the faceted roof is too stiff for the clips, so it is thinned from inside over their tongues
+  sketch relief_plan on xy(inner - 0.2 mm) {
+    relief_front = repeat(rect(clip_w + slit, clip_run + 0.1 mm, center: [0, -15 mm - gap + (clip_run + 0.1 mm) / 2]), at: [[front_clips[0], 0], [front_clips[1], 0]])
+    relief_back = rect(clip_w + slit, clip_run + 0.1 mm, center: [back_clip, 15 mm + gap - (clip_run + 0.1 mm) / 2])
+  }
+  relief = cut(relief_plan, from: -(roof - tongue + 0.2 mm), depth: roof - tongue + 0.2 mm)
+
+  // Open notch for the HDMI plug and its ribbon, whatever the plug's height
+  sketch hdmi_plan on xy(top_z + 1 mm) {
+    notch = rect(15.2 mm, 8 mm, center: [20.1 mm, 18.4 mm], corner: [0.8 mm, 0.8 mm, 0, 0])
+  }
+  hdmi_notch = cut(hdmi_plan, depth: 20 mm)
+
+  // A finger scoop, so that the microSD card comes out with the cover on
+  sketch card_plan on xy(top_z + 1 mm) {
+    scoop = slot(from: [32 mm, -1.9 mm], to: [40 mm, -1.9 mm], width: 13.4 mm)
+  }
+  card_scoop = cut(card_plan, depth: 20 mm)
+
+  // The top is a mesh of uneven triangles. Some corners stay level with the top and the others sink by up to 1.1 mm, so each triangle slopes its own way
+  frame tilt_1 = place(origin: [-27.53 mm, 13.60 mm, top_z - 0.00 mm], z: [0.09784286, -0.07823166, 0.99212226], x: [-0.62448751, -0.78103479, 0.00000000])
+  sketch low_1 on tilt_1 { low = polygon([[0, 0], [5.876819 mm, 0], [3.237415 mm, 5.667605 mm]]) }
+  sketch high_1 on xy(top_z + 1 mm) { high = polygon([[-27.53 mm, 13.60 mm], [-31.20 mm, 9.01 mm], [-25.16 mm, 7.56 mm]]) }
+  facet_1 = cut(loft: [low_1, high_1])
+  frame tilt_2 = place(origin: [-27.53 mm, 13.60 mm, top_z - 0.00 mm], z: [0.00000000, -0.11674584, 0.99316182], x: [0.36310338, -0.92537739, -0.10877781])
+  sketch low_2 on tilt_2 { low = polygon([[0, 0], [6.527067 mm, 0], [2.392851 mm, 6.140225 mm]]) }
+  sketch high_2 on xy(top_z + 1 mm) { high = polygon([[-27.53 mm, 13.60 mm], [-25.16 mm, 7.56 mm], [-20.94 mm, 13.60 mm]]) }
+  facet_2 = cut(loft: [low_2, high_2])
+  frame tilt_3 = place(origin: [-20.94 mm, 13.60 mm, top_z - 0.00 mm], z: [0.10181049, -0.18600898, 0.97725907], x: [-0.57009279, -0.81596220, -0.09591609])
+  sketch low_3 on tilt_3 { low = polygon([[0, 0], [7.402304 mm, 0], [2.797886 mm, 4.397503 mm]]) }
+  sketch high_3 on xy(top_z + 1 mm) { high = polygon([[-20.94 mm, 13.60 mm], [-25.16 mm, 7.56 mm], [-18.95 mm, 8.91 mm]]) }
+  facet_3 = cut(loft: [low_3, high_3])
+  frame tilt_4 = place(origin: [-20.94 mm, 13.60 mm, top_z - 0.00 mm], z: [0.00000000, -0.22834505, 0.97358027], x: [0.38180238, -0.89982571, -0.21104654])
+  sketch low_4 on tilt_4 { low = polygon([[0, 0], [5.212120 mm, 0], [1.825015 mm, 4.417886 mm]]) }
+  sketch high_4 on xy(top_z + 1 mm) { high = polygon([[-20.94 mm, 13.60 mm], [-18.95 mm, 8.91 mm], [-16.16 mm, 13.60 mm]]) }
+  facet_4 = cut(loft: [low_4, high_4])
+  frame tilt_5 = place(origin: [-16.16 mm, 13.60 mm, top_z - 0.00 mm], z: [-0.13683159, -0.14831781, 0.97942787], x: [-0.50117802, -0.84248204, -0.19759707])
+  sketch low_5 on tilt_5 { low = polygon([[0, 0], [5.566884 mm, 0], [1.607614 mm, 6.537131 mm]]) }
+  sketch high_5 on xy(top_z + 1 mm) { high = polygon([[-16.16 mm, 13.60 mm], [-18.95 mm, 8.91 mm], [-11.38 mm, 8.86 mm]]) }
+  facet_5 = cut(loft: [low_5, high_5])
+  frame tilt_6 = place(origin: [-16.16 mm, 13.60 mm, top_z - 0.00 mm], z: [0.00000000, -0.01054794, 0.99994437], x: [0.71005196, -0.70411011, -0.00742732])
+  sketch low_6 on tilt_6 { low = polygon([[0, 0], [6.731902 mm, 0], [4.288714 mm, 4.253062 mm]]) }
+  sketch high_6 on xy(top_z + 1 mm) { high = polygon([[-16.16 mm, 13.60 mm], [-11.38 mm, 8.86 mm], [-10.12 mm, 13.60 mm]]) }
+  facet_6 = cut(loft: [low_6, high_6])
+  frame tilt_7 = place(origin: [-10.12 mm, 13.60 mm, top_z - 0.00 mm], z: [0.16610218, -0.05453981, 0.98459914], x: [-0.25688781, -0.96638747, -0.01019396])
+  sketch low_7 on tilt_7 { low = polygon([[0, 0], [4.904865 mm, 0], [3.027097 mm, 6.068549 mm]]) }
+  sketch high_7 on xy(top_z + 1 mm) { high = polygon([[-10.12 mm, 13.60 mm], [-11.38 mm, 8.86 mm], [-5.12 mm, 9.15 mm]]) }
+  facet_7 = cut(loft: [low_7, high_7])
+  frame tilt_8 = place(origin: [-10.12 mm, 13.60 mm, top_z - 0.00 mm], z: [0.00000000, -0.23791075, 0.97128702], x: [0.73728512, -0.65618375, -0.16072816])
+  sketch low_8 on tilt_8 { low = polygon([[0, 0], [6.781637 mm, 0], [4.866082 mm, 4.458839 mm]]) }
+  sketch high_8 on xy(top_z + 1 mm) { high = polygon([[-10.12 mm, 13.60 mm], [-5.12 mm, 9.15 mm], [-3.52 mm, 13.60 mm]]) }
+  facet_8 = cut(loft: [low_8, high_8])
+  frame tilt_9 = place(origin: [-3.52 mm, 13.60 mm, top_z - 0.00 mm], z: [-0.15253700, -0.18304439, 0.97119885], x: [-0.32970004, -0.91697823, -0.22460815])
+  sketch low_9 on tilt_9 { low = polygon([[0, 0], [4.852896 mm, 0], [1.355479 mm, 3.828456 mm]]) }
+  sketch high_9 on xy(top_z + 1 mm) { high = polygon([[-3.52 mm, 13.60 mm], [-5.12 mm, 9.15 mm], [-0.40 mm, 11.00 mm]]) }
+  facet_9 = cut(loft: [low_9, high_9])
+  frame tilt_10 = place(origin: [-31.20 mm, 9.01 mm, top_z - 0.00 mm], z: [0.08071554, -0.14653263, 0.98590729], x: [0.46687493, -0.86835696, -0.16728418])
+  sketch low_10 on tilt_10 { low = polygon([[0, 0], [6.575637 mm, 0], [4.197814 mm, 4.633202 mm]]) }
+  sketch high_10 on xy(top_z + 1 mm) { high = polygon([[-31.20 mm, 9.01 mm], [-28.13 mm, 3.30 mm], [-25.16 mm, 7.56 mm]]) }
+  facet_10 = cut(loft: [low_10, high_10])
+  frame tilt_11 = place(origin: [-31.20 mm, 2.83 mm, top_z - 0.00 mm], z: [0.33730749, -0.00000000, 0.94139453], x: [0.93176729, 0.14264841, -0.33385799])
+  sketch low_11 on tilt_11 { low = polygon([[0, 0], [3.294814 mm, 0], [0.881567 mm, 6.116800 mm]]) }
+  sketch high_11 on xy(top_z + 1 mm) { high = polygon([[-31.20 mm, 2.83 mm], [-28.13 mm, 3.30 mm], [-31.20 mm, 9.01 mm]]) }
+  facet_11 = cut(loft: [low_11, high_11])
+  frame tilt_12 = place(origin: [-31.20 mm, -2.49 mm, top_z - 0.00 mm], z: [0.33730749, -0.00000000, 0.94139453], x: [0.46198594, 0.87130248, -0.16553242])
+  sketch low_12 on tilt_12 { low = polygon([[0, 0], [6.645224 mm, 0], [4.635329 mm, 2.610771 mm]]) }
+  sketch high_12 on xy(top_z + 1 mm) { high = polygon([[-31.20 mm, -2.49 mm], [-28.13 mm, 3.30 mm], [-31.20 mm, 2.83 mm]]) }
+  facet_12 = cut(loft: [low_12, high_12])
+  frame tilt_13 = place(origin: [-31.20 mm, -2.49 mm, top_z - 0.00 mm], z: [0.17263648, 0.09472678, 0.98042005], x: [0.97048494, -0.18652384, -0.15286540])
+  sketch low_13 on tilt_13 { low = polygon([[0, 0], [7.130456 mm, 0], [2.067568 mm, 6.315391 mm]]) }
+  sketch high_13 on xy(top_z + 1 mm) { high = polygon([[-31.20 mm, -2.49 mm], [-24.28 mm, -3.82 mm], [-28.13 mm, 3.30 mm]]) }
+  facet_13 = cut(loft: [low_13, high_13])
+  frame tilt_14 = place(origin: [-31.20 mm, -2.49 mm, top_z - 0.00 mm], z: [0.13865473, -0.08706826, 0.98650595], x: [0.50817466, -0.84873150, -0.14633302])
+  sketch low_14 on tilt_14 { low = polygon([[0, 0], [7.517101 mm, 0], [4.804885 mm, 5.268442 mm]]) }
+  sketch high_14 on xy(top_z + 1 mm) { high = polygon([[-31.20 mm, -2.49 mm], [-27.38 mm, -8.87 mm], [-24.28 mm, -3.82 mm]]) }
+  facet_14 = cut(loft: [low_14, high_14])
+  frame tilt_15 = place(origin: [-31.20 mm, -9.26 mm, top_z - 0.00 mm], z: [0.27671402, -0.00000000, 0.96095232], x: [0.95636079, 0.09763893, -0.27539185])
+  sketch low_15 on tilt_15 { low = polygon([[0, 0], [3.994308 mm, 0], [0.661016 mm, 6.737652 mm]]) }
+  sketch high_15 on xy(top_z + 1 mm) { high = polygon([[-31.20 mm, -9.26 mm], [-27.38 mm, -8.87 mm], [-31.20 mm, -2.49 mm]]) }
+  facet_15 = cut(loft: [low_15, high_15])
+  frame tilt_16 = place(origin: [-31.20 mm, -13.60 mm, top_z - 0.00 mm], z: [0.27671402, -0.00000000, 0.96095232], x: [0.61826140, 0.76554357, -0.17803339])
+  sketch low_16 on tilt_16 { low = polygon([[0, 0], [6.178616 mm, 0], [3.322459 mm, 2.792287 mm]]) }
+  sketch high_16 on xy(top_z + 1 mm) { high = polygon([[-31.20 mm, -13.60 mm], [-27.38 mm, -8.87 mm], [-31.20 mm, -9.26 mm]]) }
+  facet_16 = cut(loft: [low_16, high_16])
+  frame tilt_17 = place(origin: [-26.25 mm, -13.60 mm, top_z - 0.00 mm], z: [0.00000000, 0.22651349, 0.97400803], x: [-0.22663638, 0.94866379, -0.22061949])
+  sketch low_17 on tilt_17 { low = polygon([[0, 0], [4.985960 mm, 0], [1.121850 mm, 4.821198 mm]]) }
+  sketch high_17 on xy(top_z + 1 mm) { high = polygon([[-26.25 mm, -13.60 mm], [-27.38 mm, -8.87 mm], [-31.20 mm, -13.60 mm]]) }
+  facet_17 = cut(loft: [low_17, high_17])
+  frame tilt_18 = place(origin: [-26.25 mm, -13.60 mm, top_z - 0.00 mm], z: [-0.16865161, 0.18486811, 0.96818408], x: [0.73876602, 0.67396199, 0.00000000])
+  sketch low_18 on tilt_18 { low = polygon([[0, 0], [3.857784 mm, 0], [2.353035 mm, 4.395797 mm]]) }
+  sketch high_18 on xy(top_z + 1 mm) { high = polygon([[-26.25 mm, -13.60 mm], [-23.40 mm, -11.00 mm], [-27.38 mm, -8.87 mm]]) }
+  facet_18 = cut(loft: [low_18, high_18])
+  frame tilt_19 = place(origin: [-25.16 mm, 7.56 mm, top_z - 0.71 mm], z: [-0.20018166, 0.04998384, 0.97848297], x: [-0.57030451, -0.81801252, -0.07488847])
+  sketch low_19 on tilt_19 { low = polygon([[0, 0], [5.207744 mm, 0], [2.595865 mm, 4.444051 mm]]) }
+  sketch high_19 on xy(top_z + 1 mm) { high = polygon([[-25.16 mm, 7.56 mm], [-28.13 mm, 3.30 mm], [-23.10 mm, 2.89 mm]]) }
+  facet_19 = cut(loft: [low_19, high_19])
+  frame tilt_20 = place(origin: [-25.16 mm, 7.56 mm, top_z - 0.71 mm], z: [0.02891737, 0.15237338, 0.98789986], x: [0.40025966, -0.90738475, 0.12823853])
+  sketch low_20 on tilt_20 { low = polygon([[0, 0], [5.146659 mm, 0], [1.210630 mm, 6.250846 mm]]) }
+  sketch high_20 on xy(top_z + 1 mm) { high = polygon([[-25.16 mm, 7.56 mm], [-23.10 mm, 2.89 mm], [-18.95 mm, 8.91 mm]]) }
+  facet_20 = cut(loft: [low_20, high_20])
+  frame tilt_21 = place(origin: [-24.28 mm, -3.82 mm, top_z - 1.09 mm], z: [-0.21186255, -0.11319714, 0.97072173], x: [0.17121582, 0.97360860, 0.15090208])
+  sketch low_21 on tilt_21 { low = polygon([[0, 0], [6.891887 mm, 0], [6.271403 mm, 5.117275 mm]]) }
+  sketch high_21 on xy(top_z + 1 mm) { high = polygon([[-24.28 mm, -3.82 mm], [-23.10 mm, 2.89 mm], [-28.13 mm, 3.30 mm]]) }
+  facet_21 = cut(loft: [low_21, high_21])
+  frame tilt_22 = place(origin: [-18.95 mm, 8.91 mm, top_z - 1.10 mm], z: [0.14390121, 0.07293287, 0.98690083], x: [-0.56180995, -0.81496286, 0.14214469])
+  sketch low_22 on tilt_22 { low = polygon([[0, 0], [7.386840 mm, 0], [3.107107 mm, 5.788470 mm]]) }
+  sketch high_22 on xy(top_z + 1 mm) { high = polygon([[-18.95 mm, 8.91 mm], [-23.10 mm, 2.89 mm], [-15.98 mm, 3.05 mm]]) }
+  facet_22 = cut(loft: [low_22, high_22])
+  frame tilt_23 = place(origin: [-18.95 mm, 8.91 mm, top_z - 1.10 mm], z: [-0.13750763, -0.06969243, 0.98804586], x: [0.45207784, -0.89197849, 0.00000000])
+  sketch low_23 on tilt_23 { low = polygon([[0, 0], [6.569665 mm, 0], [3.466828 mm, 6.811094 mm]]) }
+  sketch high_23 on xy(top_z + 1 mm) { high = polygon([[-18.95 mm, 8.91 mm], [-15.98 mm, 3.05 mm], [-11.38 mm, 8.86 mm]]) }
+  facet_23 = cut(loft: [low_23, high_23])
+  frame tilt_24 = place(origin: [-11.38 mm, 8.86 mm, top_z - 0.05 mm], z: [0.02449132, -0.19653370, 0.98019115], x: [-0.61459880, -0.77626500, -0.14028886])
+  sketch low_24 on tilt_24 { low = polygon([[0, 0], [7.484557 mm, 0], [3.235903 mm, 4.120417 mm]]) }
+  sketch high_24 on xy(top_z + 1 mm) { high = polygon([[-11.38 mm, 8.86 mm], [-15.98 mm, 3.05 mm], [-10.12 mm, 3.88 mm]]) }
+  facet_24 = cut(loft: [low_24, high_24])
+  frame tilt_25 = place(origin: [-11.38 mm, 8.86 mm, top_z - 0.05 mm], z: [0.16895639, -0.15845426, 0.97280316], x: [0.24049612, -0.95053228, -0.19659603])
+  sketch low_25 on tilt_25 { low = polygon([[0, 0], [5.239170 mm, 0], [1.434311 mm, 6.188380 mm]]) }
+  sketch high_25 on xy(top_z + 1 mm) { high = polygon([[-11.38 mm, 8.86 mm], [-10.12 mm, 3.88 mm], [-5.12 mm, 9.15 mm]]) }
+  facet_25 = cut(loft: [low_25, high_25])
+  frame tilt_26 = place(origin: [-5.12 mm, 9.15 mm, top_z - 1.09 mm], z: [-0.11713902, 0.11300982, 0.98666470], x: [-0.68827836, -0.72544539, 0.00137656])
+  sketch low_26 on tilt_26 { low = polygon([[0, 0], [7.264503 mm, 0], [3.434385 mm, 6.360723 mm]]) }
+  sketch high_26 on xy(top_z + 1 mm) { high = polygon([[-5.12 mm, 9.15 mm], [-10.12 mm, 3.88 mm], [-2.93 mm, 2.34 mm]]) }
+  facet_26 = cut(loft: [low_26, high_26])
+  frame tilt_27 = place(origin: [-5.12 mm, 9.15 mm, top_z - 1.09 mm], z: [-0.21211528, 0.08052072, 0.97392172], x: [0.30295992, -0.94208084, 0.14387138])
+  sketch low_27 on tilt_27 { low = polygon([[0, 0], [7.228679 mm, 0], [2.293351 mm, 4.332383 mm]]) }
+  sketch high_27 on xy(top_z + 1 mm) { high = polygon([[-5.12 mm, 9.15 mm], [-2.93 mm, 2.34 mm], [-0.40 mm, 8.40 mm]]) }
+  facet_27 = cut(loft: [low_27, high_27])
+  frame tilt_28 = place(origin: [-5.12 mm, 9.15 mm, top_z - 1.09 mm], z: [-0.22501027, 0.00000000, 0.97435639], x: [0.96288440, -0.15300070, 0.22236102])
+  sketch low_28 on tilt_28 { low = polygon([[0, 0], [4.901938 mm, 0], [4.504137 mm, 2.569388 mm]]) }
+  sketch high_28 on xy(top_z + 1 mm) { high = polygon([[-5.12 mm, 9.15 mm], [-0.40 mm, 8.40 mm], [-0.40 mm, 11.00 mm]]) }
+  facet_28 = cut(loft: [low_28, high_28])
+  frame tilt_29 = place(origin: [-23.40 mm, -11.00 mm, top_z - 0.00 mm], z: [-0.26639459, 0.00000000, 0.96386406], x: [0.00000000, 1.00000000, 0.00000000])
+  sketch low_29 on tilt_29 { low = polygon([[0, 0], [2.600000 mm, 0], [2.130000 mm, 4.129213 mm]]) }
+  sketch high_29 on xy(top_z + 1 mm) { high = polygon([[-23.40 mm, -11.00 mm], [-23.40 mm, -8.40 mm], [-27.38 mm, -8.87 mm]]) }
+  facet_29 = cut(loft: [low_29, high_29])
+  frame tilt_30 = place(origin: [-27.38 mm, -8.87 mm, top_z - 1.10 mm], z: [-0.28116277, 0.17072496, 0.94435189], x: [0.95768031, 0.11309290, 0.26468551])
+  sketch low_30 on tilt_30 { low = polygon([[0, 0], [4.155875 mm, 0], [3.542575 mm, 4.750028 mm]]) }
+  sketch high_30 on xy(top_z + 1 mm) { high = polygon([[-27.38 mm, -8.87 mm], [-23.40 mm, -8.40 mm], [-24.28 mm, -3.82 mm]]) }
+  facet_30 = cut(loft: [low_30, high_30])
+  frame tilt_31 = place(origin: [-19.00 mm, -8.40 mm, top_z - 0.00 mm], z: [0.00000000, 0.23152481, 0.97282900], x: [-0.74638463, 0.64743212, -0.15408319])
+  sketch low_31 on tilt_31 { low = polygon([[0, 0], [7.074101 mm, 0], [3.284092 mm, 2.928265 mm]]) }
+  sketch high_31 on xy(top_z + 1 mm) { high = polygon([[-19.00 mm, -8.40 mm], [-24.28 mm, -3.82 mm], [-23.40 mm, -8.40 mm]]) }
+  facet_31 = cut(loft: [low_31, high_31])
+  frame tilt_32 = place(origin: [-19.00 mm, -8.40 mm, top_z - 0.00 mm], z: [-0.08911511, 0.13221143, 0.98720749], x: [0.09548481, 0.98771995, -0.12366066])
+  sketch low_32 on tilt_32 { low = polygon([[0, 0], [6.388451 mm, 0], [4.154388 mm, 5.725728 mm]]) }
+  sketch high_32 on xy(top_z + 1 mm) { high = polygon([[-19.00 mm, -8.40 mm], [-18.39 mm, -2.09 mm], [-24.28 mm, -3.82 mm]]) }
+  facet_32 = cut(loft: [low_32, high_32])
+  frame tilt_33 = place(origin: [-24.28 mm, -3.82 mm, top_z - 1.09 mm], z: [-0.00563776, -0.15219308, 0.98833470], x: [0.95832553, 0.28147762, 0.04881115])
+  sketch low_33 on tilt_33 { low = polygon([[0, 0], [6.146137 mm, 0], [3.070303 mm, 6.170198 mm]]) }
+  sketch high_33 on xy(top_z + 1 mm) { high = polygon([[-24.28 mm, -3.82 mm], [-18.39 mm, -2.09 mm], [-23.10 mm, 2.89 mm]]) }
+  facet_33 = cut(loft: [low_33, high_33])
+  frame tilt_34 = place(origin: [-23.10 mm, 2.89 mm, top_z - 0.05 mm], z: [0.14608255, -0.00883205, 0.98923298], x: [0.68316783, -0.72233031, -0.10733422])
+  sketch low_34 on tilt_34 { low = polygon([[0, 0], [6.894353 mm, 0], [4.861283 mm, 5.309466 mm]]) }
+  sketch high_34 on xy(top_z + 1 mm) { high = polygon([[-23.10 mm, 2.89 mm], [-18.39 mm, -2.09 mm], [-15.98 mm, 3.05 mm]]) }
+  facet_34 = cut(loft: [low_34, high_34])
+  frame tilt_35 = place(origin: [-19.00 mm, -8.40 mm, top_z - 0.00 mm], z: [-0.00000000, 0.12422827, 0.99225367], x: [1.00000000, 0.00000000, 0.00000000])
+  sketch low_35 on tilt_35 { low = polygon([[0, 0], [4.400000 mm, 0], [0.610000 mm, 6.359261 mm]]) }
+  sketch high_35 on xy(top_z + 1 mm) { high = polygon([[-19.00 mm, -8.40 mm], [-14.60 mm, -8.40 mm], [-18.39 mm, -2.09 mm]]) }
+  facet_35 = cut(loft: [low_35, high_35])
+  frame tilt_36 = place(origin: [-15.98 mm, 3.05 mm, top_z - 1.10 mm], z: [-0.11530318, 0.11357851, 0.98681564], x: [-0.42389260, -0.90406970, 0.05452560])
+  sketch low_36 on tilt_36 { low = polygon([[0, 0], [5.685402 mm, 0], [4.521351 mm, 5.272560 mm]]) }
+  sketch high_36 on xy(top_z + 1 mm) { high = polygon([[-15.98 mm, 3.05 mm], [-18.39 mm, -2.09 mm], [-13.16 mm, -3.21 mm]]) }
+  facet_36 = cut(loft: [low_36, high_36])
+  frame tilt_37 = place(origin: [-15.98 mm, 3.05 mm, top_z - 1.10 mm], z: [-0.02522644, 0.15430474, 0.98770121], x: [0.40600764, -0.90127937, 0.15117306])
+  sketch low_37 on tilt_37 { low = polygon([[0, 0], [6.945682 mm, 0], [1.634166 mm, 5.688444 mm]]) }
+  sketch high_37 on xy(top_z + 1 mm) { high = polygon([[-15.98 mm, 3.05 mm], [-13.16 mm, -3.21 mm], [-10.12 mm, 3.88 mm]]) }
+  facet_37 = cut(loft: [low_37, high_37])
+  frame tilt_38 = place(origin: [-13.16 mm, -3.21 mm, top_z - 0.05 mm], z: [-0.13034695, 0.04570719, 0.99041432], x: [-0.96860323, 0.20742555, -0.13704902])
+  sketch low_38 on tilt_38 { low = polygon([[0, 0], [5.399528 mm, 0], [0.311398 mm, 5.377288 mm]]) }
+  sketch high_38 on xy(top_z + 1 mm) { high = polygon([[-13.16 mm, -3.21 mm], [-18.39 mm, -2.09 mm], [-14.60 mm, -8.40 mm]]) }
+  facet_38 = cut(loft: [low_38, high_38])
+  frame tilt_39 = place(origin: [-10.66 mm, -9.32 mm, top_z - 1.10 mm], z: [0.25505464, -0.06147016, 0.96497075], x: [-0.37399093, 0.91403384, 0.15707619])
+  sketch low_39 on tilt_39 { low = polygon([[0, 0], [6.684654 mm, 0], [2.487219 mm, 3.375462 mm]]) }
+  sketch high_39 on xy(top_z + 1 mm) { high = polygon([[-10.66 mm, -9.32 mm], [-13.16 mm, -3.21 mm], [-14.60 mm, -8.40 mm]]) }
+  facet_39 = cut(loft: [low_39, high_39])
+  frame tilt_40 = place(origin: [-10.66 mm, -9.32 mm, top_z - 1.10 mm], z: [0.07275635, -0.13992933, 0.98748483], x: [0.58870252, 0.80524929, 0.07073136])
+  sketch low_40 on tilt_40 { low = polygon([[0, 0], [9.189701 mm, 0], [3.522585 mm, 5.681197 mm]]) }
+  sketch high_40 on xy(top_z + 1 mm) { high = polygon([[-10.66 mm, -9.32 mm], [-5.25 mm, -1.92 mm], [-13.16 mm, -3.21 mm]]) }
+  facet_40 = cut(loft: [low_40, high_40])
+  frame tilt_41 = place(origin: [-10.12 mm, 3.88 mm, top_z - 1.08 mm], z: [0.02863390, 0.13167263, 0.99087962], x: [-0.39060936, -0.91099354, 0.13234462])
+  sketch low_41 on tilt_41 { low = polygon([[0, 0], [7.782712 mm, 0], [3.464872 mm, 6.763761 mm]]) }
+  sketch high_41 on xy(top_z + 1 mm) { high = polygon([[-10.12 mm, 3.88 mm], [-13.16 mm, -3.21 mm], [-5.25 mm, -1.92 mm]]) }
+  facet_41 = cut(loft: [low_41, high_41])
+  frame tilt_42 = place(origin: [-10.12 mm, 3.88 mm, top_z - 1.08 mm], z: [-0.14474520, -0.01407012, 0.98936892], x: [0.64082387, -0.76319886, 0.08289919])
+  sketch low_42 on tilt_42 { low = polygon([[0, 0], [7.599592 mm, 0], [5.868236 mm, 4.548891 mm]]) }
+  sketch high_42 on xy(top_z + 1 mm) { high = polygon([[-10.12 mm, 3.88 mm], [-5.25 mm, -1.92 mm], [-2.93 mm, 2.34 mm]]) }
+  facet_42 = cut(loft: [low_42, high_42])
+  frame tilt_43 = place(origin: [-2.83 mm, -7.65 mm, top_z - 0.05 mm], z: [-0.13540824, 0.01197192, 0.99071756], x: [-0.38826100, 0.91931220, -0.06417537])
+  sketch low_43 on tilt_43 { low = polygon([[0, 0], [6.232921 mm, 0], [1.572216 mm, 7.920129 mm]]) }
+  sketch high_43 on xy(top_z + 1 mm) { high = polygon([[-2.83 mm, -7.65 mm], [-5.25 mm, -1.92 mm], [-10.66 mm, -9.32 mm]]) }
+  facet_43 = cut(loft: [low_43, high_43])
+  frame tilt_44 = place(origin: [-5.93 mm, -13.60 mm, top_z - 0.00 mm], z: [-0.15055510, 0.08671603, 0.98479109], x: [0.46204371, 0.88682584, -0.00745232])
+  sketch low_44 on tilt_44 { low = polygon([[0, 0], [6.709322 mm, 0], [1.618345 mm, 6.267556 mm]]) }
+  sketch high_44 on xy(top_z + 1 mm) { high = polygon([[-5.93 mm, -13.60 mm], [-2.83 mm, -7.65 mm], [-10.66 mm, -9.32 mm]]) }
+  facet_44 = cut(loft: [low_44, high_44])
+  frame tilt_45 = place(origin: [0.96 mm, -13.60 mm, top_z - 0.00 mm], z: [0.00000000, 0.00840306, 0.99996469], x: [-0.53722884, 0.84340675, -0.00708745])
+  sketch low_45 on tilt_45 { low = polygon([[0, 0], [7.054722 mm, 0], [3.701507 mm, 5.811278 mm]]) }
+  sketch high_45 on xy(top_z + 1 mm) { high = polygon([[0.96 mm, -13.60 mm], [-2.83 mm, -7.65 mm], [-5.93 mm, -13.60 mm]]) }
+  facet_45 = cut(loft: [low_45, high_45])
+  frame tilt_46 = place(origin: [0.96 mm, -13.60 mm, top_z - 0.00 mm], z: [0.09357564, 0.06795230, 0.99329053], x: [0.43946007, 0.89240051, -0.10245081])
+  sketch low_46 on tilt_46 { low = polygon([[0, 0], [7.418194 mm, 0], [3.649352 mm, 6.037494 mm]]) }
+  sketch high_46 on xy(top_z + 1 mm) { high = polygon([[0.96 mm, -13.60 mm], [4.22 mm, -6.98 mm], [-2.83 mm, -7.65 mm]]) }
+  facet_46 = cut(loft: [low_46, high_46])
+  frame tilt_47 = place(origin: [6.03 mm, -13.60 mm, top_z - 0.00 mm], z: [0.00000000, 0.11405447, 0.99347450], x: [-0.26213143, 0.95873486, -0.11006624])
+  sketch low_47 on tilt_47 { low = polygon([[0, 0], [6.904933 mm, 0], [1.329006 mm, 4.892713 mm]]) }
+  sketch high_47 on xy(top_z + 1 mm) { high = polygon([[6.03 mm, -13.60 mm], [4.22 mm, -6.98 mm], [0.96 mm, -13.60 mm]]) }
+  facet_47 = cut(loft: [low_47, high_47])
+  frame tilt_48 = place(origin: [6.03 mm, -13.60 mm, top_z - 0.00 mm], z: [0.08977444, 0.13778616, 0.98638508], x: [0.64060838, 0.75034223, -0.16311788])
+  sketch low_48 on tilt_48 { low = polygon([[0, 0], [6.743590 mm, 0], [3.931734 mm, 5.676228 mm]]) }
+  sketch high_48 on xy(top_z + 1 mm) { high = polygon([[6.03 mm, -13.60 mm], [10.35 mm, -8.54 mm], [4.22 mm, -6.98 mm]]) }
+  facet_48 = cut(loft: [low_48, high_48])
+  frame tilt_49 = place(origin: [11.85 mm, -13.60 mm, top_z - 0.00 mm], z: [0.00000000, 0.21242964, 0.97717636], x: [-0.27823807, 0.93858976, -0.20404125])
+  sketch low_49 on tilt_49 { low = polygon([[0, 0], [5.391067 mm, 0], [1.619346 mm, 5.590181 mm]]) }
+  sketch high_49 on xy(top_z + 1 mm) { high = polygon([[11.85 mm, -13.60 mm], [10.35 mm, -8.54 mm], [6.03 mm, -13.60 mm]]) }
+  facet_49 = cut(loft: [low_49, high_49])
+  frame tilt_50 = place(origin: [11.85 mm, -13.60 mm, top_z - 0.00 mm], z: [-0.15632747, 0.16534636, 0.97376707], x: [0.72664665, 0.68701138, 0.00000000])
+  sketch low_50 on tilt_50 { low = polygon([[0, 0], [3.784508 mm, 0], [2.386308 mm, 4.834163 mm]]) }
+  sketch high_50 on xy(top_z + 1 mm) { high = polygon([[11.85 mm, -13.60 mm], [14.60 mm, -11.00 mm], [10.35 mm, -8.54 mm]]) }
+  facet_50 = cut(loft: [low_50, high_50])
+  frame tilt_51 = place(origin: [-5.93 mm, -13.60 mm, top_z - 0.00 mm], z: [0.00000000, 0.24891975, 0.96852411], x: [-0.73071394, 0.66119570, -0.16993347])
+  sketch low_51 on tilt_51 { low = polygon([[0, 0], [6.473121 mm, 0], [4.048155 mm, 3.782068 mm]]) }
+  sketch high_51 on xy(top_z + 1 mm) { high = polygon([[-5.93 mm, -13.60 mm], [-10.66 mm, -9.32 mm], [-11.47 mm, -13.60 mm]]) }
+  facet_51 = cut(loft: [low_51, high_51])
+  frame tilt_52 = place(origin: [-11.47 mm, -13.60 mm, top_z - 0.00 mm], z: [0.17724760, 0.21337884, 0.96075635], x: [0.18029182, 0.95265307, -0.24484074])
+  sketch low_52 on tilt_52 { low = polygon([[0, 0], [4.492716 mm, 0], [1.912585 mm, 3.591507 mm]]) }
+  sketch high_52 on xy(top_z + 1 mm) { high = polygon([[-11.47 mm, -13.60 mm], [-10.66 mm, -9.32 mm], [-14.60 mm, -11.00 mm]]) }
+  facet_52 = cut(loft: [low_52, high_52])
+  frame tilt_53 = place(origin: [-10.66 mm, -9.32 mm, top_z - 1.10 mm], z: [0.26890445, 0.00000000, 0.96316686], x: [-0.93969472, 0.21942110, 0.26235132])
+  sketch low_53 on tilt_53 { low = polygon([[0, 0], [4.192851 mm, 0], [3.622356 mm, 2.536639 mm]]) }
+  sketch high_53 on xy(top_z + 1 mm) { high = polygon([[-10.66 mm, -9.32 mm], [-14.60 mm, -8.40 mm], [-14.60 mm, -11.00 mm]]) }
+  facet_53 = cut(loft: [low_53, high_53])
+  frame tilt_54 = place(origin: [14.60 mm, -11.00 mm, top_z - 0.00 mm], z: [-0.25056688, 0.00000000, 0.96809929], x: [0.00000000, 1.00000000, 0.00000000])
+  sketch low_54 on tilt_54 { low = polygon([[0, 0], [2.600000 mm, 0], [2.460000 mm, 4.390046 mm]]) }
+  sketch high_54 on xy(top_z + 1 mm) { high = polygon([[14.60 mm, -11.00 mm], [14.60 mm, -8.40 mm], [10.35 mm, -8.54 mm]]) }
+  facet_54 = cut(loft: [low_54, high_54])
+  frame tilt_55 = place(origin: [10.35 mm, -8.54 mm, top_z - 1.10 mm], z: [-0.24677367, -0.08993901, 0.96489053], x: [0.96760739, 0.03187413, 0.25043956])
+  sketch low_55 on tilt_55 { low = polygon([[0, 0], [4.392277 mm, 0], [2.083065 mm, 6.674057 mm]]) }
+  sketch high_55 on xy(top_z + 1 mm) { high = polygon([[10.35 mm, -8.54 mm], [14.60 mm, -8.40 mm], [12.01 mm, -1.83 mm]]) }
+  facet_55 = cut(loft: [low_55, high_55])
+  frame tilt_56 = place(origin: [10.35 mm, -8.54 mm, top_z - 1.10 mm], z: [0.02447743, -0.16046315, 0.98673828], x: [0.23742843, 0.95972575, 0.15018063])
+  sketch low_56 on tilt_56 { low = polygon([[0, 0], [6.991581 mm, 0], [4.500542 mm, 6.074119 mm]]) }
+  sketch high_56 on xy(top_z + 1 mm) { high = polygon([[10.35 mm, -8.54 mm], [12.01 mm, -1.83 mm], [5.52 mm, -2.82 mm]]) }
+  facet_56 = cut(loft: [low_56, high_56])
+  frame tilt_57 = place(origin: [10.35 mm, -8.54 mm, top_z - 1.10 mm], z: [0.01097877, -0.17156296, 0.98511198], x: [-0.63891013, 0.75663891, 0.13889351])
+  sketch low_57 on tilt_57 { low = polygon([[0, 0], [7.559749 mm, 0], [5.144100 mm, 3.696531 mm]]) }
+  sketch high_57 on xy(top_z + 1 mm) { high = polygon([[10.35 mm, -8.54 mm], [5.52 mm, -2.82 mm], [4.22 mm, -6.98 mm]]) }
+  facet_57 = cut(loft: [low_57, high_57])
+  frame tilt_58 = place(origin: [4.22 mm, -6.98 mm, top_z - 0.76 mm], z: [-0.14839446, -0.12113907, 0.98148072], x: [0.29439429, 0.94206174, 0.16078458])
+  sketch low_58 on tilt_58 { low = polygon([[0, 0], [4.415846 mm, 0], [1.570979 mm, 5.690635 mm]]) }
+  sketch high_58 on xy(top_z + 1 mm) { high = polygon([[4.22 mm, -6.98 mm], [5.52 mm, -2.82 mm], [-0.69 mm, -3.72 mm]]) }
+  facet_58 = cut(loft: [low_58, high_58])
+  frame tilt_59 = place(origin: [4.22 mm, -6.98 mm, top_z - 0.76 mm], z: [0.07727721, 0.21785967, 0.97291593], x: [-0.83171015, 0.55221488, -0.05759296])
+  sketch low_59 on tilt_59 { low = polygon([[0, 0], [5.903499 mm, 0], [5.452682 mm, 4.574250 mm]]) }
+  sketch high_59 on xy(top_z + 1 mm) { high = polygon([[4.22 mm, -6.98 mm], [-0.69 mm, -3.72 mm], [-2.83 mm, -7.65 mm]]) }
+  facet_59 = cut(loft: [low_59, high_59])
+  frame tilt_60 = place(origin: [-2.83 mm, -7.65 mm, top_z - 0.05 mm], z: [0.19770954, 0.15111246, 0.96854322], x: [0.46558058, 0.85501480, -0.22843907])
+  sketch low_60 on tilt_60 { low = polygon([[0, 0], [4.596412 mm, 0], [3.863905 mm, 4.890760 mm]]) }
+  sketch high_60 on xy(top_z + 1 mm) { high = polygon([[-2.83 mm, -7.65 mm], [-0.69 mm, -3.72 mm], [-5.25 mm, -1.92 mm]]) }
+  facet_60 = cut(loft: [low_60, high_60])
+  frame tilt_61 = place(origin: [-2.93 mm, 2.34 mm, top_z - 0.05 mm], z: [0.08564783, -0.13927700, 0.98654263], x: [-0.47665643, -0.87523982, -0.08218214])
+  sketch low_61 on tilt_61 { low = polygon([[0, 0], [4.867237 mm, 0], [4.322534 mm, 4.915221 mm]]) }
+  sketch high_61 on xy(top_z + 1 mm) { high = polygon([[-2.93 mm, 2.34 mm], [-5.25 mm, -1.92 mm], [-0.69 mm, -3.72 mm]]) }
+  facet_61 = cut(loft: [low_61, high_61])
+  frame tilt_62 = place(origin: [-2.93 mm, 2.34 mm, top_z - 0.05 mm], z: [0.12564434, -0.12410124, 0.98428267], x: [0.34221933, -0.92582550, -0.16041531])
+  sketch low_62 on tilt_62 { low = polygon([[0, 0], [6.545510 mm, 0], [1.285522 mm, 7.227450 mm]]) }
+  sketch high_62 on xy(top_z + 1 mm) { high = polygon([[-2.93 mm, 2.34 mm], [-0.69 mm, -3.72 mm], [4.24 mm, 3.73 mm]]) }
+  facet_62 = cut(loft: [low_62, high_62])
+  frame tilt_63 = place(origin: [-2.93 mm, 2.34 mm, top_z - 0.05 mm], z: [0.11312864, -0.05541537, 0.99203379], x: [0.97672140, 0.18935045, -0.10080528])
+  sketch low_63 on tilt_63 { low = polygon([[0, 0], [7.340886 mm, 0], [3.613529 mm, 5.483558 mm]]) }
+  sketch high_63 on xy(top_z + 1 mm) { high = polygon([[-2.93 mm, 2.34 mm], [4.24 mm, 3.73 mm], [-0.40 mm, 8.40 mm]]) }
+  facet_63 = cut(loft: [low_63, high_63])
+  frame tilt_64 = place(origin: [4.24 mm, 3.73 mm, top_z - 0.79 mm], z: [-0.17696751, 0.07627655, 0.98125653], x: [-0.55152349, -0.83343814, -0.03467998])
+  sketch low_64 on tilt_64 { low = polygon([[0, 0], [8.938876 mm, 0], [4.727407 mm, 4.768661 mm]]) }
+  sketch high_64 on xy(top_z + 1 mm) { high = polygon([[4.24 mm, 3.73 mm], [-0.69 mm, -3.72 mm], [5.52 mm, -2.82 mm]]) }
+  facet_64 = cut(loft: [low_64, high_64])
+  frame tilt_65 = place(origin: [4.00 mm, 8.40 mm, top_z - 0.00 mm], z: [0.00000000, -0.16679515, 0.98599157], x: [-1.00000000, 0.00000000, 0.00000000])
+  sketch low_65 on tilt_65 { low = polygon([[0, 0], [4.400000 mm, 0], [-0.240000 mm, 4.736349 mm]]) }
+  sketch high_65 on xy(top_z + 1 mm) { high = polygon([[4.00 mm, 8.40 mm], [-0.40 mm, 8.40 mm], [4.24 mm, 3.73 mm]]) }
+  facet_65 = cut(loft: [low_65, high_65])
+  frame tilt_66 = place(origin: [4.00 mm, 8.40 mm, top_z - 0.00 mm], z: [0.00000000, -0.16679515, 0.98599157], x: [0.05060701, -0.98472817, -0.16658142])
+  sketch low_66 on tilt_66 { low = polygon([[0, 0], [4.742426 mm, 0], [0.222671 mm, 4.394362 mm]]) }
+  sketch high_66 on xy(top_z + 1 mm) { high = polygon([[4.00 mm, 8.40 mm], [4.24 mm, 3.73 mm], [8.40 mm, 8.40 mm]]) }
+  facet_66 = cut(loft: [low_66, high_66])
+  frame tilt_67 = place(origin: [4.24 mm, 3.73 mm, top_z - 0.79 mm], z: [0.07191621, 0.12583799, 0.98944068], x: [0.19062378, -0.97545762, 0.11020437])
+  sketch low_67 on tilt_67 { low = polygon([[0, 0], [6.714797 mm, 0], [1.119200 mm, 4.603204 mm]]) }
+  sketch high_67 on xy(top_z + 1 mm) { high = polygon([[4.24 mm, 3.73 mm], [5.52 mm, -2.82 mm], [8.96 mm, 3.47 mm]]) }
+  facet_67 = cut(loft: [low_67, high_67])
+  frame tilt_68 = place(origin: [4.24 mm, 3.73 mm, top_z - 0.79 mm], z: [0.05242906, -0.21179265, 0.97590730], x: [0.99634616, -0.05488348, -0.06543799])
+  sketch low_68 on tilt_68 { low = polygon([[0, 0], [4.737309 mm, 0], [3.836798 mm, 5.001758 mm]]) }
+  sketch high_68 on xy(top_z + 1 mm) { high = polygon([[4.24 mm, 3.73 mm], [8.96 mm, 3.47 mm], [8.40 mm, 8.40 mm]]) }
+  facet_68 = cut(loft: [low_68, high_68])
+  frame tilt_69 = place(origin: [8.96 mm, 3.47 mm, top_z - 1.10 mm], z: [-0.02732205, 0.17911124, 0.98344937], x: [-0.47476420, -0.86810082, 0.14491349])
+  sketch low_69 on tilt_69 { low = polygon([[0, 0], [7.245702 mm, 0], [3.305063 mm, 5.250863 mm]]) }
+  sketch high_69 on xy(top_z + 1 mm) { high = polygon([[8.96 mm, 3.47 mm], [5.52 mm, -2.82 mm], [12.01 mm, -1.83 mm]]) }
+  facet_69 = cut(loft: [low_69, high_69])
+  frame tilt_70 = place(origin: [13.41 mm, 9.22 mm, top_z - 1.08 mm], z: [0.23604687, -0.18599723, 0.95377508], x: [-0.96526775, -0.15798794, 0.20808167])
+  sketch low_70 on tilt_70 { low = polygon([[0, 0], [5.190270 mm, 0], [5.199710 mm, 5.082166 mm]]) }
+  sketch high_70 on xy(top_z + 1 mm) { high = polygon([[13.41 mm, 9.22 mm], [8.40 mm, 8.40 mm], [8.96 mm, 3.47 mm]]) }
+  facet_70 = cut(loft: [low_70, high_70])
+  frame tilt_71 = place(origin: [8.40 mm, 11.00 mm, top_z - 0.00 mm], z: [0.21072820, 0.00000000, 0.97754469], x: [0.00000000, -1.00000000, 0.00000000])
+  sketch low_71 on tilt_71 { low = polygon([[0, 0], [2.600000 mm, 0], [1.780000 mm, 5.125085 mm]]) }
+  sketch high_71 on xy(top_z + 1 mm) { high = polygon([[8.40 mm, 11.00 mm], [8.40 mm, 8.40 mm], [13.41 mm, 9.22 mm]]) }
+  facet_71 = cut(loft: [low_71, high_71])
+  frame tilt_72 = place(origin: [14.76 mm, 13.60 mm, top_z - 0.00 mm], z: [0.11032296, -0.26986694, 0.95655668], x: [-0.92563966, -0.37840615, 0.00000000])
+  sketch low_72 on tilt_72 { low = polygon([[0, 0], [6.870924 mm, 0], [2.907032 mm, 3.704384 mm]]) }
+  sketch high_72 on xy(top_z + 1 mm) { high = polygon([[14.76 mm, 13.60 mm], [8.40 mm, 11.00 mm], [13.41 mm, 9.22 mm]]) }
+  facet_72 = cut(loft: [low_72, high_72])
+  frame tilt_73 = place(origin: [14.76 mm, 13.60 mm, top_z - 0.00 mm], z: [-0.10863224, -0.20629730, 0.97244047], x: [-0.28669400, -0.93016275, -0.22935520])
+  sketch low_73 on tilt_73 { low = polygon([[0, 0], [4.708853 mm, 0], [4.825697 mm, 6.128633 mm]]) }
+  sketch high_73 on xy(top_z + 1 mm) { high = polygon([[14.76 mm, 13.60 mm], [13.41 mm, 9.22 mm], [19.21 mm, 7.25 mm]]) }
+  facet_73 = cut(loft: [low_73, high_73])
+  frame tilt_74 = place(origin: [14.76 mm, 13.60 mm, top_z - 0.00 mm], z: [0.00000000, -0.13267491, 0.99115961], x: [0.57047766, -0.81405239, -0.10896764])
+  sketch low_74 on tilt_74 { low = polygon([[0, 0], [7.800481 mm, 0], [3.303066 mm, 4.755403 mm]]) }
+  sketch high_74 on xy(top_z + 1 mm) { high = polygon([[14.76 mm, 13.60 mm], [19.21 mm, 7.25 mm], [20.55 mm, 13.60 mm]]) }
+  facet_74 = cut(loft: [low_74, high_74])
+  frame tilt_75 = place(origin: [20.55 mm, 13.60 mm, top_z - 0.00 mm], z: [0.09188401, -0.15113743, 0.98423310], x: [-0.20472790, -0.97016578, -0.12986471])
+  sketch low_75 on tilt_75 { low = polygon([[0, 0], [6.545273 mm, 0], [3.755458 mm, 5.098885 mm]]) }
+  sketch high_75 on xy(top_z + 1 mm) { high = polygon([[20.55 mm, 13.60 mm], [19.21 mm, 7.25 mm], [24.75 mm, 8.99 mm]]) }
+  facet_75 = cut(loft: [low_75, high_75])
+  frame tilt_76 = place(origin: [20.55 mm, 13.60 mm, top_z - 0.00 mm], z: [0.00000000, -0.23209592, 0.97269290], x: [0.66323240, -0.72797651, -0.17370372])
+  sketch low_76 on tilt_76 { low = polygon([[0, 0], [6.332622 mm, 0], [4.244687 mm, 4.789846 mm]]) }
+  sketch high_76 on xy(top_z + 1 mm) { high = polygon([[20.55 mm, 13.60 mm], [24.75 mm, 8.99 mm], [26.95 mm, 13.60 mm]]) }
+  facet_76 = cut(loft: [low_76, high_76])
+  frame tilt_77 = place(origin: [26.95 mm, 13.60 mm, top_z - 0.00 mm], z: [-0.19253365, -0.13987488, 0.97127020], x: [-0.42104126, -0.88227282, -0.21052063])
+  sketch low_77 on tilt_77 { low = polygon([[0, 0], [5.225141 mm, 0], [3.371871 mm, 6.396522 mm]]) }
+  sketch high_77 on xy(top_z + 1 mm) { high = polygon([[26.95 mm, 13.60 mm], [24.75 mm, 8.99 mm], [31.20 mm, 7.75 mm]]) }
+  facet_77 = cut(loft: [low_77, high_77])
+  frame tilt_78 = place(origin: [13.41 mm, 9.22 mm, top_z - 1.08 mm], z: [-0.07847329, 0.05726969, 0.99526988], x: [-0.61203217, -0.79082808, -0.00275071])
+  sketch low_78 on tilt_78 { low = polygon([[0, 0], [7.270860 mm, 0], [2.933546 mm, 6.055717 mm]]) }
+  sketch high_78 on xy(top_z + 1 mm) { high = polygon([[13.41 mm, 9.22 mm], [8.96 mm, 3.47 mm], [16.38 mm, 3.21 mm]]) }
+  facet_78 = cut(loft: [low_78, high_78])
+  frame tilt_79 = place(origin: [13.41 mm, 9.22 mm, top_z - 1.08 mm], z: [-0.00822815, 0.09202687, 0.99572253], x: [0.44138311, -0.89316919, 0.08619603])
+  sketch low_79 on tilt_79 { low = polygon([[0, 0], [6.728848 mm, 0], [4.339390 mm, 4.329375 mm]]) }
+  sketch high_79 on xy(top_z + 1 mm) { high = polygon([[13.41 mm, 9.22 mm], [16.38 mm, 3.21 mm], [19.21 mm, 7.25 mm]]) }
+  facet_79 = cut(loft: [low_79, high_79])
+  frame tilt_80 = place(origin: [8.96 mm, 3.47 mm, top_z - 1.10 mm], z: [-0.07434865, 0.15245693, 0.98550960], x: [0.49158393, -0.85422781, 0.16923381])
+  sketch low_80 on tilt_80 { low = polygon([[0, 0], [6.204434 mm, 0], [3.971192 mm, 6.301875 mm]]) }
+  sketch high_80 on xy(top_z + 1 mm) { high = polygon([[8.96 mm, 3.47 mm], [12.01 mm, -1.83 mm], [16.38 mm, 3.21 mm]]) }
+  facet_80 = cut(loft: [low_80, high_80])
+  frame tilt_81 = place(origin: [19.21 mm, 7.25 mm, top_z - 0.85 mm], z: [-0.06512737, 0.13131929, 0.98919850], x: [-0.57229554, -0.81698727, 0.07077860])
+  sketch low_81 on tilt_81 { low = polygon([[0, 0], [4.944997 mm, 0], [1.656543 mm, 5.318972 mm]]) }
+  sketch high_81 on xy(top_z + 1 mm) { high = polygon([[19.21 mm, 7.25 mm], [16.38 mm, 3.21 mm], [22.61 mm, 2.91 mm]]) }
+  facet_81 = cut(loft: [low_81, high_81])
+  frame tilt_82 = place(origin: [19.21 mm, 7.25 mm, top_z - 0.85 mm], z: [-0.01009098, 0.17361747, 0.98476147], x: [0.61030769, -0.77903982, 0.14360181])
+  sketch low_82 on tilt_82 { low = polygon([[0, 0], [5.570960 mm, 0], [1.989675 mm, 5.461034 mm]]) }
+  sketch high_82 on xy(top_z + 1 mm) { high = polygon([[19.21 mm, 7.25 mm], [22.61 mm, 2.91 mm], [24.75 mm, 8.99 mm]]) }
+  facet_82 = cut(loft: [low_82, high_82])
+  frame tilt_83 = place(origin: [24.75 mm, 8.99 mm, top_z - 1.10 mm], z: [0.14680721, 0.11793543, 0.98210940], x: [-0.32768902, -0.93100433, 0.16078200])
+  sketch low_83 on tilt_83 { low = polygon([[0, 0], [6.530582 mm, 0], [4.484776 mm, 4.703273 mm]]) }
+  sketch high_83 on xy(top_z + 1 mm) { high = polygon([[24.75 mm, 8.99 mm], [22.61 mm, 2.91 mm], [27.67 mm, 3.19 mm]]) }
+  facet_83 = cut(loft: [low_83, high_83])
+  frame tilt_84 = place(origin: [24.75 mm, 8.99 mm, top_z - 1.10 mm], z: [-0.17628673, -0.04467118, 0.98332470], x: [0.44931585, -0.89247670, 0.04000758])
+  sketch low_84 on tilt_84 { low = polygon([[0, 0], [6.498769 mm, 0], [4.048767 mm, 5.287494 mm]]) }
+  sketch high_84 on xy(top_z + 1 mm) { high = polygon([[24.75 mm, 8.99 mm], [27.67 mm, 3.19 mm], [31.20 mm, 7.75 mm]]) }
+  facet_84 = cut(loft: [low_84, high_84])
+  frame tilt_85 = place(origin: [31.20 mm, 7.75 mm, top_z - 0.00 mm], z: [-0.23149633, 0.00000000, 0.97283578], x: [-0.60574554, -0.78249282, -0.14414341])
+  sketch low_85 on tilt_85 { low = polygon([[0, 0], [5.827529 mm, 0], [4.507159 mm, 3.586519 mm]]) }
+  sketch high_85 on xy(top_z + 1 mm) { high = polygon([[31.20 mm, 7.75 mm], [27.67 mm, 3.19 mm], [31.20 mm, 1.99 mm]]) }
+  facet_85 = cut(loft: [low_85, high_85])
+  frame tilt_87 = place(origin: [31.20 mm, -3.25 mm, top_z - 0.00 mm], z: [0.00361852, 0.13128835, 0.99133762], x: [-0.47755012, 0.87122459, -0.11363799])
+  sketch low_87 on tilt_87 { low = polygon([[0, 0], [7.391894 mm, 0], [3.654949 mm, 5.548139 mm]]) }
+  sketch high_87 on xy(top_z + 1 mm) { high = polygon([[31.20 mm, -3.25 mm], [27.67 mm, 3.19 mm], [24.58 mm, -2.69 mm]]) }
+  facet_87 = cut(loft: [low_87, high_87])
+  frame tilt_88 = place(origin: [22.61 mm, 2.91 mm, top_z - 0.05 mm], z: [0.15116619, 0.05317811, 0.98707693], x: [0.33185069, -0.94333192, 0.00000000])
+  sketch low_88 on tilt_88 { low = polygon([[0, 0], [5.936405 mm, 0], [1.415032 mm, 4.929887 mm]]) }
+  sketch high_88 on xy(top_z + 1 mm) { high = polygon([[22.61 mm, 2.91 mm], [24.58 mm, -2.69 mm], [27.67 mm, 3.19 mm]]) }
+  facet_88 = cut(loft: [low_88, high_88])
+  frame tilt_89 = place(origin: [31.20 mm, -3.25 mm, top_z - 0.00 mm], z: [-0.02457189, -0.20307716, 0.97885438], x: [-0.99641295, 0.08428871, -0.00752578])
+  sketch low_89 on tilt_89 { low = polygon([[0, 0], [6.643832 mm, 0], [3.923986 mm, 5.187701 mm]]) }
+  sketch high_89 on xy(top_z + 1 mm) { high = polygon([[31.20 mm, -3.25 mm], [24.58 mm, -2.69 mm], [26.87 mm, -7.98 mm]]) }
+  facet_89 = cut(loft: [low_89, high_89])
+  frame tilt_90 = place(origin: [31.20 mm, -3.25 mm, top_z - 0.00 mm], z: [-0.24411620, 0.00000000, 0.96974599], x: [-0.66568213, -0.72717701, -0.16757356])
+  sketch low_90 on tilt_90 { low = polygon([[0, 0], [6.504606 mm, 0], [3.061415 mm, 2.889954 mm]]) }
+  sketch high_90 on xy(top_z + 1 mm) { high = polygon([[31.20 mm, -3.25 mm], [26.87 mm, -7.98 mm], [31.20 mm, -7.46 mm]]) }
+  facet_90 = cut(loft: [low_90, high_90])
+  frame tilt_91 = place(origin: [31.20 mm, -13.60 mm, top_z - 0.00 mm], z: [-0.24411620, 0.00000000, 0.96974599], x: [0.00000000, 1.00000000, 0.00000000])
+  sketch low_91 on tilt_91 { low = polygon([[0, 0], [6.140000 mm, 0], [5.620000 mm, 4.465087 mm]]) }
+  sketch high_91 on xy(top_z + 1 mm) { high = polygon([[31.20 mm, -13.60 mm], [31.20 mm, -7.46 mm], [26.87 mm, -7.98 mm]]) }
+  facet_91 = cut(loft: [low_91, high_91])
+  frame tilt_92 = place(origin: [31.20 mm, -13.60 mm, top_z - 0.00 mm], z: [0.08387547, 0.25162640, 0.96418311], x: [-0.60324547, 0.78296525, -0.15185625])
+  sketch low_92 on tilt_92 { low = polygon([[0, 0], [7.177841 mm, 0], [6.741024 mm, 4.707291 mm]]) }
+  sketch high_92 on xy(top_z + 1 mm) { high = polygon([[31.20 mm, -13.60 mm], [26.87 mm, -7.98 mm], [23.40 mm, -11.00 mm]]) }
+  facet_92 = cut(loft: [low_92, high_92])
+  frame tilt_93 = place(origin: [26.87 mm, -7.98 mm, top_z - 1.09 mm], z: [0.30526058, -0.05475881, 0.95069314], x: [-0.39095466, 0.90312233, 0.17755146])
+  sketch low_93 on tilt_93 { low = polygon([[0, 0], [5.857457 mm, 0], [1.170832 mm, 3.469085 mm]]) }
+  sketch high_93 on xy(top_z + 1 mm) { high = polygon([[26.87 mm, -7.98 mm], [24.58 mm, -2.69 mm], [23.40 mm, -8.40 mm]]) }
+  facet_93 = cut(loft: [low_93, high_93])
+  frame tilt_94 = place(origin: [26.87 mm, -7.98 mm, top_z - 1.09 mm], z: [0.29968361, 0.00000000, 0.95403864], x: [-0.94774082, -0.11471215, 0.29770533])
+  sketch low_94 on tilt_94 { low = polygon([[0, 0], [3.661339 mm, 0], [3.959590 mm, 2.582837 mm]]) }
+  sketch high_94 on xy(top_z + 1 mm) { high = polygon([[26.87 mm, -7.98 mm], [23.40 mm, -8.40 mm], [23.40 mm, -11.00 mm]]) }
+  facet_94 = cut(loft: [low_94, high_94])
+  frame tilt_95 = place(origin: [16.38 mm, 3.21 mm, top_z - 0.50 mm], z: [0.13874089, -0.03192090, 0.98981414], x: [-0.65361621, -0.75382740, 0.06730602])
+  sketch low_95 on tilt_95 { low = polygon([[0, 0], [6.685881 mm, 0], [1.447723 mm, 5.559478 mm]]) }
+  sketch high_95 on xy(top_z + 1 mm) { high = polygon([[16.38 mm, 3.21 mm], [12.01 mm, -1.83 mm], [19.57 mm, -1.53 mm]]) }
+  facet_95 = cut(loft: [low_95, high_95])
+  frame tilt_96 = place(origin: [16.38 mm, 3.21 mm, top_z - 0.50 mm], z: [-0.07940334, -0.17760188, 0.98089382], x: [0.55527659, -0.82508184, -0.10444074])
+  sketch low_96 on tilt_96 { low = polygon([[0, 0], [5.744885 mm, 0], [3.659899 mm, 5.070556 mm]]) }
+  sketch high_96 on xy(top_z + 1 mm) { high = polygon([[16.38 mm, 3.21 mm], [19.57 mm, -1.53 mm], [22.61 mm, 2.91 mm]]) }
+  facet_96 = cut(loft: [low_96, high_96])
+  frame tilt_97 = place(origin: [22.61 mm, 2.91 mm, top_z - 0.05 mm], z: [-0.22177042, -0.07801566, 0.97197296], x: [-0.55449254, -0.80985095, -0.19151881])
+  sketch low_97 on tilt_97 { low = polygon([[0, 0], [5.482490 mm, 0], [3.442815 mm, 4.836106 mm]]) }
+  sketch high_97 on xy(top_z + 1 mm) { high = polygon([[22.61 mm, 2.91 mm], [19.57 mm, -1.53 mm], [24.58 mm, -2.69 mm]]) }
+  facet_97 = cut(loft: [low_97, high_97])
+  frame tilt_98 = place(origin: [24.58 mm, -2.69 mm, top_z - 0.05 mm], z: [-0.19407045, 0.04868513, 0.97977876], x: [-0.95453336, 0.22100972, -0.20005190])
+  sketch low_98 on tilt_98 { low = polygon([[0, 0], [5.248638 mm, 0], [-0.145619 mm, 5.829048 mm]]) }
+  sketch high_98 on xy(top_z + 1 mm) { high = polygon([[24.58 mm, -2.69 mm], [19.57 mm, -1.53 mm], [23.40 mm, -8.40 mm]]) }
+  facet_98 = cut(loft: [low_98, high_98])
+  frame tilt_99 = place(origin: [19.57 mm, -1.53 mm, top_z - 1.10 mm], z: [0.13494994, 0.06072600, 0.98898982], x: [-0.98972805, -0.03927492, 0.13746223])
+  sketch low_99 on tilt_99 { low = polygon([[0, 0], [7.638462 mm, 0], [5.339976 mm, 6.677759 mm]]) }
+  sketch high_99 on xy(top_z + 1 mm) { high = polygon([[19.57 mm, -1.53 mm], [12.01 mm, -1.83 mm], [14.60 mm, -8.40 mm]]) }
+  facet_99 = cut(loft: [low_99, high_99])
+  frame tilt_100 = place(origin: [19.00 mm, -8.40 mm, top_z - 0.00 mm], z: [-0.00000000, 0.15810261, 0.98742269], x: [1.00000000, 0.00000000, 0.00000000])
+  sketch low_100 on tilt_100 { low = polygon([[0, 0], [4.400000 mm, 0], [0.570000 mm, 6.957507 mm]]) }
+  sketch high_100 on xy(top_z + 1 mm) { high = polygon([[19.00 mm, -8.40 mm], [23.40 mm, -8.40 mm], [19.57 mm, -1.53 mm]]) }
+  facet_100 = cut(loft: [low_100, high_100])
+  frame tilt_101 = place(origin: [19.00 mm, -8.40 mm, top_z - 0.00 mm], z: [0.00000000, 0.15810261, 0.98742269], x: [0.08165234, 0.98412556, -0.15757469])
+  sketch low_101 on tilt_101 { low = polygon([[0, 0], [6.980817 mm, 0], [-0.359270 mm, 4.385308 mm]]) }
+  sketch high_101 on xy(top_z + 1 mm) { high = polygon([[19.00 mm, -8.40 mm], [19.57 mm, -1.53 mm], [14.60 mm, -8.40 mm]]) }
+  facet_101 = cut(loft: [low_101, high_101])
+
+  // Some triangles are cut right through, as air vents over the chips
+  sketch vents_plan on xy(top_z + 1 mm) {
+    vent_1 = polygon([[-30.972 mm, -2.381 mm], [-28.129 mm, 2.982 mm], [-24.562 mm, -3.613 mm]])
+    vent_2 = polygon([[-22.759 mm, 2.748 mm], [-16.219 mm, 2.895 mm], [-18.432 mm, -1.827 mm]])
+    vent_3 = polygon([[-16.129 mm, 13.358 mm], [-11.747 mm, 9.012 mm], [-18.687 mm, 9.058 mm]])
+    vent_4 = polygon([[-10.078 mm, 3.597 mm], [-5.535 mm, -1.814 mm], [-12.914 mm, -3.018 mm]])
+    vent_5 = polygon([[-9.726 mm, 13.450 mm], [-3.733 mm, 13.450 mm], [-5.186 mm, 9.410 mm]])
+    vent_6 = polygon([[-2.728 mm, 2.226 mm], [3.918 mm, 3.515 mm], [-0.652 mm, -3.391 mm]])
+    vent_7 = polygon([[10.275 mm, -8.219 mm], [5.807 mm, -2.928 mm], [11.810 mm, -2.012 mm]])
+    vent_8 = polygon([[13.382 mm, 8.938 mm], [16.134 mm, 3.369 mm], [9.258 mm, 3.610 mm]])
+    vent_9 = polygon([[15.048 mm, 13.450 mm], [20.365 mm, 13.450 mm], [19.135 mm, 7.619 mm]])
+  }
+  vents = cut(vents_plan, depth: roof + 1.5 mm)
+
+  frame print_bed = place(hood.top, at: [0, 0])
+  frame zero = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}
