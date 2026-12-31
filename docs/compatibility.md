@@ -22,7 +22,7 @@ Nothing has run on real hardware yet. 29 December 2026, driver 0.15, renderer 0.
 | Turok demo | | yes, unmodified | by eye: matches |
 | Need for Speed II SE demo | | yes, unmodified: a drive, about 101 KB a frame | by eye: matches |
 | POD demo, through `glide.dll` (Glide 2.1) | | yes, unmodified: menus and a race, 18 KB a frame (21) | no: the software Voodoo draws no menu. Looks right; how bright the car menu should be is a guess |
-| Carmageddon 2 demo | | yes, unmodified: a race, 56 KB a frame (90). A busier one with crashes, 31 December: 80 KB, of which triangles 60, textures 9 (half of them sent before), the dashboard and map 7, settings 3 | not compared; looks right |
+| Carmageddon 2 demo | | yes, unmodified: a race, 56 KB a frame (90). A busier one with crashes, 31 December: 80 KB, of which triangles 60, textures 9 (half of them sent before), the dashboard and map 7, settings 3. The same race with the driver after 0.21: 62 KB | not compared; looks right |
 | Quake II test release, with 3dfx's `3dfxgl.dll` | | yes: a recorded demo, 35 KB a frame (busiest tenth 70) | console screen matches by eye; the levels look right but were not compared at the same spot |
 | Half-Life: Uplink demo | | yes, unmodified: the first rooms, with 3dfx's own `3dfxgl.dll` (about 60 KB a frame) and with our `opengl32.dll` (about 53) | not with a software Voodoo. The two drivers give the same picture of the first room: 92 of 307,200 pixels are off by more than 6% |
 | Heretic II demo, with its own `3dfxGL_Ht2.dll` | | menus only, 45 KB a frame. Starting a level says "Unauthorized access not permitted!", and the untouched demo says the same without our driver or card. It has to be tried on a real Windows 95 or 98 PC | no |
@@ -108,7 +108,7 @@ Programs that drive the Voodoo's registers themselves, such as the Blob Dylan in
 
 ## Doing it again
 `tools/compare/` has the frame saver and the comparison. Build a test program with it, run it once on a driver that can read back and once on ours, then run `compare.py`.
-`streams.c` shows where a recording's bytes go, and whether two recordings hold the same triangles.
+`streams.c` shows where a recording's bytes go, and whether two recordings hold the same triangles. It cannot compare those sent without their 1/z (`GS_K_FROMW`); compare pictures instead.
 
 ## Direct3D
 `ddraw.dll` turns DirectDraw and Direct3D, up to DirectX 5, into Glide calls. All of this is under Wine with the virtual card.
@@ -123,6 +123,7 @@ Programs that drive the Voodoo's registers themselves, such as the Blob Dylan in
 | Shadows of the Empire demo | Set-up screen, opening text, briefing, pause menu and flying over Hoth. Looks as it does on Wine's own Direct3D, by eye. Started directly, not from its launcher: the virtual card only reaches the first program | 8 (13) |
 | Moto Racer demo | The menus, with a 3D rider on the bike screen. Its races use the game's own software drawing, at 320x240, on Wine's own Direct3D as well. Forced with `-D3D`, a race has no road or bikes, again on both | 150 |
 | Ultim@te Race Pro demo | The film and the menus. The menu did not react to our test clicks, so no race | – |
+| Forsaken, self-playing demo of October 1997 | "No D3D hardware driver found": it takes only the third 3D device or a later one, as Windows lists two software ones first and we list the card alone. With those two added in a test copy it starts and loads, then stopped without drawing a triangle in emulation | – |
 | Half-Life: Uplink, Direct3D mode | Stops: it asks for DirectX 6. Use OpenGL | – |
 
 `driver/windows/tests/d3dcompare.sh` draws eight pictures on Wine's Direct3D and on ours: texture blending, blend factors, depth, fog, filters, colour keys and 2D copies, matrices with a light and clipping, and execute buffers.

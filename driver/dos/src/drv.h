@@ -28,6 +28,7 @@ typedef struct {
 #define NEED_UNIT1 0x100u         /* texture unit 1 is in use */
 #define NEED_ST1   0x200u         /* and has an s and t of its own */
 #define NEED_FOGW  0x400u         /* fog or depth uses a 1/w that is not the texture's */
+#define NEED_FROMW 0x800u         /* fog's 1/w and 1/z are sent as following from 1/w (GS_K_FROMW) */
 #define DIRTY_TABLES 0x80000000u  /* in drv.dirty: a palette or NCC table */
 extern drv_t drv;
 

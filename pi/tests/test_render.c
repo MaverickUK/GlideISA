@@ -286,6 +286,36 @@ static void t_copy(void) {
     want(1, 1, 0xff0000, 0); want(5, 5, 0x00ff00, 0); want(9, 9, 0x0000ff, 0);
 }
 
+// PACKED's GS_K_FROMW, byte by byte: every way 1/z, colour, the second 1/w and a corner in an old place can come, against the same triangles as TRIS.
+static uint8_t fw_[4096]; static size_t fw_n; static void B(int n, uint32_t v) { while (n--) { fw_[fw_n++] = (uint8_t)v; v >>= 8; } }
+static void fw_send(uint32_t flags) { while (fw_n & 3) fw_[fw_n++] = 0; gs_cmd(&g, GS_PACKED, (int)(GS_V_OOW | GS_K_FROMW | GS_K_STEPS | flags), (int)fw_n / 4); for (size_t i = 0; i < fw_n; i += 4) { uint32_t v; memcpy(&v, fw_ + i, 4); gs_w(&g, v); } fw_n = 0; }
+static uint32_t step_of(float w) { return (gs_f(w) + 512) >> 10; }
+static void t_from_w(void) {
+    static const int at[6][2] = { { 0, 0 }, { W, 0 }, { 0, H }, { W, 0 }, { W, H }, { 0, H } }; uint32_t bad = rstats.bad;
+    for (int kind = 0; kind < 6; kind++) for (int own = 0; own < 2; own++) for (int nearer = 0; nearer < 2; nearer++) {      // then a green square a little further than it should be is hidden, and one a little nearer is not
+        static char nm[60]; snprintf(nm, sizeof nm, "1/z from 1/w, way %d, second 1/w %d", kind, own); begin(nm); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(1, 0, 0, 0, 0));
+        gs_state(&g, GS_R_DEPTH, gs_depth(1, 1, 1, 0)); gs_clear(&g, 0, 0xffff);
+        float a = 60000, b = -40000, w = 0.5f, fw = own ? 0.25f : w;      // on the line: 40000, or 50000 with its own 1/w
+        gs_cmd(&g, GS_DEPTHLINE, 0, 2); gs_w(&g, gs_f(a)); gs_w(&g, gs_f(b));
+        for (int i = 0; i < 6; i++) {
+            bool again = kind == 5 && i >= 3 && i != 4;                   // corners 1 and 2, once more, in another colour
+            if (again) { B(1, 2); B(1, i == 3 ? 2 : 3); B(1, 1); B(1, 0x80); continue; }
+            uint32_t c2 = 0, own2 = own && !i ? 3 : 0; if (own && i) own2 = 1;                      // a step of 0 from the last second 1/w
+            c2 |= own2 << 6; int col = i ? 0 : kind == 1 ? 1 : kind == 2 ? 2 : 3; if (kind == 4 && i) c2 |= 4; if (kind == 3 || (kind == 4 && !i)) c2 |= 12; if (kind == 0 && !i) c2 |= 8;
+            B(1, 3 << 4 | (i ? 0 : 3) << 2); B(1, c2 | (uint32_t)col); B(4, (uint32_t)GS_XY(at[i][0], at[i][1]));
+            if (col == 1) B(1, 0x80); if (col == 2) B(3, 0x808080); if (col == 3) { if (kind == 0) B(2, 0xff80); else B(4, 0xff808080); }
+            if (!i) B(3, step_of(w)); if (kind == 3 || (kind == 4 && !i)) B(4, gs_f(12345)); if (own2 == 3) B(3, step_of(fw)); if (own2 == 1) B(1, 0);
+        }
+        fw_send(GS_V_COLOR | GS_V_OOZ | (own ? GS_K_FOGW : 0));
+        float z = kind == 3 || kind == 4 ? 12345 : a + b * fw;
+        gs_cmd(&g, GS_TRIS, GS_V_COLOR | GS_V_OOW | GS_V_OOZ | GS_P_FAN, 16); for (int i = 0; i < 4; i++) { gs_w(&g, (uint32_t)GS_XY(i == 1 || i == 2 ? W / 2 : 0, i > 1 ? H : 0)); gs_w(&g, 0xff00ff00); gs_w(&g, gs_f(1)); gs_w(&g, gs_f(z + (nearer ? -4 : 4))); }
+        grab(); ok(rstats.bad == bad, "it is understood"); for (int x = 2; x < W; x += 5) for (int y = 1; y < H; y += 5) want(x, y, nearer && x < W / 2 ? 0x00ff00 : 0x808080, 0);
+    }
+    begin("numbers that are none on the line"); gs_clear(&g, 0, 0xffff); gs_cmd(&g, GS_DEPTHLINE, 0, 2); gs_w(&g, 0x7f800000); gs_w(&g, 0x7fc00000); for (int i = 0; i < 3; i++) { B(1, 0x3c); B(1, 3); B(4, (uint32_t)GS_XY(at[i][0], at[i][1])); B(4, ~0u); B(3, 0x3fffff); } fw_send(GS_V_COLOR | GS_V_OOZ); grab(); ok(rstats.bad == bad, "allowed");
+    begin("the new form damaged"); for (int n = 0; n < 4000; n++) { srand((unsigned)n); int k = 4 + rand() % 200; for (int i = 0; i < k; i++) B(1, rand() % 4 ? (uint32_t)rand() % 256 : 2u); fw_send((uint32_t)rand() & (GS_V_COLOR | GS_V_OOZ | GS_K_TWO | GS_K_FOGW)); if (n % 50 == 0) { gs_cmd(&g, GS_DEPTHLINE, 0, 2); gs_w(&g, (uint32_t)rand() * 3u); gs_w(&g, (uint32_t)rand() * 3u); } }
+    grab(); ok(rstats.bad > bad, "some are refused"); while (glGetError()) { }
+}
+
 static uint32_t crc(void) { uint32_t h = 2166136261u; for (int i = 0; i < pw * ph * 4; i++) h = (h ^ px[i]) * 16777619u; return h; }
 static void t_stream(void) {
     what = "stream split anywhere"; gs_t s = { 0 }; demo_setup(&s); for (int f = 0; f < 3; f++) demo_frame(&s, f * 40);
@@ -293,7 +323,7 @@ static void t_stream(void) {
     for (int n = 0; n < 6; n++) { srand((unsigned)n); render_reset(); for (size_t i = 0; i < s.n; ) { size_t k = 1 + (size_t)(rand() % (n ? 400 : 2)); if (k > s.n - i) k = s.n - i; uint32_t *c = malloc(k * 4); memcpy(c, s.d + i, k * 4); render_feed(c, k); free(c); i += k; } render_read_front(px, &pw, &ph); ok(crc() == a, "the picture differs"); }
     what = "reset part-way through a command"; render_feed(s.d, s.n / 2 + 3); render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); ok(crc() == a, "the picture differs");
     what = "damaged streams"; uint32_t bad = rstats.bad; for (int n = 0; n < 300; n++) { srand((unsigned)n + 100); gs_t c = { 0 }; gs_hello(&c, 640, 480); size_t len = 20000, at = (size_t)rand() % (s.n - len); uint32_t *d = gs_room(&c, len); memcpy(d, s.d + at, len * 4); for (int k = 0; k < 40; k++) d[(size_t)rand() % len] ^= 1u << (rand() % 32);
-        for (int k = 0; k < 60; k++) { size_t q = (size_t)rand() % (len - 40); d[q] = (uint32_t)GS_HDR(rand() % 20 == 19 ? (rand() & 1 ? GS_INTRO : GS_SPEED) : rand() % 19, rand() & 255, rand() % 40); } render_reset(); render_feed(c.d, c.n); free(c.d); } ok(rstats.bad > bad, "some commands should be refused"); while (glGetError()) { }
+        for (int k = 0; k < 60; k++) { size_t q = (size_t)rand() % (len - 40); d[q] = (uint32_t)GS_HDR(rand() % 20 == 19 ? (rand() & 1 ? GS_INTRO : GS_SPEED) : rand() % 27, rand() & 255, rand() % 40); } render_reset(); render_feed(c.d, c.n); free(c.d); } ok(rstats.bad > bad, "some commands should be refused"); while (glGetError()) { }
     render_reset(); render_feed(s.d, s.n); render_read_front(px, &pw, &ph); what = "after damaged streams"; ok(crc() == a, "the picture differs"); free(s.d);
 }
 
@@ -559,7 +589,7 @@ int main(void) {
     test_fbo = fbo;
     t_strips(); t_sizes(); everything(fbo); t_gamma(); t_colour(); t_16bit(); t_effects(); t_edges(1, false, "FXAA"); t_edges(0, true, "2x"); t_edges(3, false, "T-buffer");
     what = "GL"; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
-    t_stream(); rstats.bad = rstats.unknown = 0;
+    t_from_w(); t_stream(); rstats.bad = rstats.unknown = 0;
     // Everything again, with the picture drawn in each of the other ways. Shapes with whole-pixel edges must come out the same.
     static const struct { const char *name; uint32_t look; int force; } ways[] = {
         { "drawn at 2x", (uint32_t)GS_LOOK_PUT(1, GS_LOOK_DOUBLE), 0 }, { "with the T-buffer", (uint32_t)GS_LOOK_PUT(3, GS_LOOK_AA), 0 },

@@ -9,8 +9,8 @@ Last updated 31 December 2026.
 | [Pi cover](../hardware/pi-cover/README.md) | 1 | Fit against models of the Pi and the rev B card | Never printed or fitted. How warm the Pi gets under it |
 | Firmware | 0.3.1 | **On a real chip, the BB48R's: [the whole ISA side](#the-isa-side-on-a-real-chip)**, with the chip playing the PC as well. PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it. `bb48r_link` and `bb48r_self_test` have run on a real BB48R ([link](#the-link-on-real-wires), [ISA side](#the-isa-side-on-a-real-chip)) | A real Pico 2 |
-| Pi renderer | 0.30 | 102,130 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
-| DOS driver | 0.21 | 258,843 checks against a pretend card; its own code [timed on a real Pentium](#what-it-costs-the-processor); Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Pi renderer | 0.31 | 105,276 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
+| DOS driver | 0.21 | 259,373 checks against a pretend card; its own code [timed on a real Pentium](#what-it-costs-the-processor); Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
 | Windows driver | 0.21 | The real DLLs under Wine (0.17 to 0.21 only compiled, and the code after 0.21 in one Carmageddon 2 race, with a [test build](../driver/windows/README.md) that calls the virtual card), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
 | Settings programs | 0.1 | 150,080 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98. All of it was repeated on 30 December with the overclocking sliders: both programs' 12 checks pass, and again on 31 December with four drawing resolutions. Both programs run on a [real PC](#first-run-on-a-real-old-pc-a-packard-bell) | On a real PC: the mouse in DOS, `/16`, `/8` and `/4`, large fonts, `GLIDEISA.CPL` |
@@ -357,6 +357,25 @@ where the model stands and how light each corner is; the Pi (renderer 0.28) does
 - **Peter's own game**, two minutes in DOSBox through the BB48R and the wires, recorded as a demo and replayed both ways: 17.1 to 9.9 KB a frame without textures (-42%), 30.8 to 16.9 KB in busy scenes. 98.8% of the corners had been sent before, about 96.6% if only every third frame had been drawn.
 - Not yet: the card, Windows (Wine crashes where the tests ran), or any game other than Quake.
 
+**After 0.21, 31 December 2026: less to send for games with a z-buffer.** In any ordinary view 1/z follows from 1/w along a straight line. The driver finds that line by itself, sends it once (`GS_DEPTHLINE`), and then leaves out every 1/z that is on it, a second 1/w that is the same as the first, and the place of a corner that comes again with another texture position or shade (`GS_K_FROMW` in `glide_stream.h`). Not yet in `prebuilt`.
+**The Pi needs renderer 0.31 before such a driver is used; an earlier one draws none of these triangles.** All of this is simulated or counted, except where the Zero 2 W is named; the Packard Bell has not timed it.
+
+- **Carmageddon 2**, 1,570 frames of a race drawn again: triangles 58.8 to 42.3 KB a frame, everything 78.7 to 62.3 KB (-21%).
+- **Clocks a triangle**, counted on an emulated Pentium with the bus at 57 clocks a byte (3.5 MB/s, an estimate). `tools/speed/dos.py`, and `direct3d.py` after a few frames of warming up:
+
+| | Before | Now | |
+|---|---|---|---|
+| Z-buffer and a fog value of its own (Carmageddon 2): smooth mesh, shaded mesh, small pieces | 1,400 / 1,648 / 2,358 | 1,225 / 1,399 / 1,835 | -13%, -15%, -22% |
+| Z-buffer: the same three | 993 / 1,273 / 1,655 | 919 / 1,080 / 1,428 | -7%, -15%, -14% |
+| Through Direct3D: grid, loose, fans of five | 1,279 / 2,041 / 2,268 | 1,149 / 1,852 / 2,017 | -10%, -9%, -11% |
+| Depth from 1/w (Quake, GTA, Tomb Raider, Blood): bytes unchanged | 849 / 1,133 / 1,637 | 851 / 1,137 / 1,644 | +0.2 to +0.4% |
+
+- **No gain without perspective.** Where every corner has the same 1/w nothing is on a line, and it costs 16% until the driver gives up. It looks again after 32 frames, then 64, up to 256.
+- A corner counts as on the line within half a step of a Voodoo's depth buffer, so shadows and marks that a game puts 3 steps nearer keep their own 1/z. Very near the camera, where rounding could be more than 2 steps, 1/z is always sent.
+- Pictures: 48 made-up scenes the same with and without it; in six frames of the race at most 139 of 307,200 pixels differ, single ones along edges where two surfaces meet. The real DLL on an emulated 386 sends the same as the PC build in 60 more scenes.
+- On the Zero 2 W both recordings of 300 frames play in the same time, 15 times each, and the last picture differs in 15 pixels.
+- No Direct3D game has been recorded with it: the demos used before are no longer here. The Windows DLLs were built, not run in a game.
+
 ## Three more commercial demos
 Extreme Assault (DOS), Outlaws and Turok (Windows) run with the virtual card. [Details](games.md), and [what they showed up](compatibility.md).
 
@@ -375,6 +394,8 @@ Zero 2 W, a recording of Quake at 640x480, as fast as it can, nothing shown, fra
 On its HDMI, with a monitor that has these sizes, the output changed each way while the recording played, 60 frames a second at every size. A recording changed to say 800x600 got that size by itself. Not tried: a game that really runs at 800x600, or changes size as it plays. Text and menus are enlarged, not redrawn.
 
 **The Pi's own firmware stopped answering twice that evening**, once while nothing was being drawn. Each time Linux had just asked it for another processor speed, as it does all the time in the normal system. After that the HDMI output cannot start and the processor stays slow until a restart. The cause is not known. The quick start never asks, as it keeps the processor at full speed; `glide_pi.service` now does the same in the normal system. Not proven to be the cure: it needs days without a hang.
+
+**It stopped once more at 22:15**, with the processor already kept at full speed, seconds into the second of two recordings played one after the other. This time the whole Pi went away and came back by itself about a minute later. So a fixed speed is not the cure, or this is another fault. The kernel's messages were lost with the restart. Thirty more plays of the same two recordings did not bring it back. Open.
 
 ## Windows: 3dfx's test programs and GLQuake
 Run under Wine set to Windows 98, with the real DLLs and a virtual card. No damaged commands in any of them.

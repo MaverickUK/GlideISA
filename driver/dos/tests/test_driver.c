@@ -400,6 +400,43 @@ static void t_two_ws(void) {
     }
 }
 
+// 1/z and fog's 1/w sent as following from 1/w (GS_K_FROMW): the same calls with and without it must give the same picture, in fewer bytes.
+extern int line_off; static uint8_t from_w_px[3][640 * 480 * 4];
+static void t_from_w(void) {
+    uint64_t sent[2] = { 0, 0 }; uint32_t bad0 = rstats.bad + rstats.unknown;
+    for (int n = 0; n < 48; n++) {
+        static char nm[80]; snprintf(nm, sizeof nm, "1/z from 1/w, scene %d", n); int fogw = n & 1, unit1 = n >> 1 & 1, zbuf = n % 3 != 2, colour = n / 4 % 3, off = n / 12;
+        for (int with = 0; with < 2; with++) {
+            line_off = with ? 0 : 2; open_(nm, 7, n >> 2 & 1); srand((unsigned)n + 1); uint64_t d0 = 0;
+            GrTexInfo i = { 0, 0, 3, 10, tex }; grTexDownloadMipMap(0, 0, 3, &i); grTexSource(0, 0, 3, &i); grTexFilterMode(0, 1, 1); grTexClampMode(0, 0, 0); grTexDownloadMipMap(1, 0, 3, &i); grTexSource(1, 0, 3, &i); grTexFilterMode(1, 1, 1); grTexClampMode(1, 0, 0);
+            grTexCombine(0, 1, 0, 1, 0, 0, 0); if (unit1) { grTexCombine(1, 1, 0, 1, 0, 0, 0); grTexCombine(0, 3, 1, 3, 1, 0, 0); }
+            grHints(0, (fogw ? HINT_W_DIFF_TMU0 | HINT_W_DIFF_TMU1 : 0) | (unit1 ? HINT_ST_DIFF_TMU1 : 0)); guColorCombineFunction(colour ? 6 : 4); if (colour == 2) { guAlphaSource(1); grAlphaBlendFunction(1, 5, 1, 5); }
+            u8 table[64]; for (int k = 0; k < 64; k++) table[k] = (u8)(k * 4); grFogTable(table); grFogColorValue(0x406080); grFogMode(fogw ? 2 : 0);
+            grDepthBufferMode(zbuf ? 1 : 2); grDepthBufferFunction(zbuf ? 3 : 1); grDepthMask(1);
+            for (int frame = 0; frame < 3; frame++) {
+                float a = frame == 2 && n % 5 == 0 ? 60000 : 65646.5f, b = frame == 2 && n % 5 == 0 ? -9000 : -3938.8f;       // another view half way, sometimes
+                if (frame == 1) { grSstIdle(); d0 = host.dwords; }                // the line is known by now
+                grBufferClear(0x203040, 0, 65535);
+                for (int s = 0; s < 40; s++) {
+                    enum { G = 5 }; GrVertex g[G][G]; float ox = rnd(-100, 600), oy = rnd(-100, 450), dx = rnd(5, 40), dy = rnd(5, 40), w = s % 4 ? rnd(1.5f, 200) : rnd(0.07f, 1), c = floorf(rnd(0, 255)); int odd = off && rand() % 6 < off, own = off > 1 && rand() % 4 == 0;
+                    for (int y = 0; y < G; y++) for (int x = 0; x < G; x++) { GrVertex *v = &g[y][x]; float vw = w * (1 + 0.1f * x + 0.05f * y);
+                        *v = T(floorf((ox + x * dx + y * 3) * 16) / 16, floorf((oy + y * dy + x * 2) * 16) / 16, vw, floorf(x * 60.0f), floorf(y * 50.0f));        // some right in front of the camera, whose near plane is at 0.06 v->tmuvtx[1] = v->tmuvtx[0]; if (rand() % 2) v->tmuvtx[1].sow = v->tmuvtx[1].tow = 30 / vw;
+                        v->r = v->g = v->b = floorf(c * (1 - 0.1f * x)); if (s % 7 == 0) v->g = (float)(x * 60); v->a = s % 3 ? 255 : 40 + (float)x * 40; if (own) v->oow = 1 / (vw * 1.5f);
+                        v->ooz = a + b * v->oow; if (odd) v->ooz = s % 2 ? 1000 : v->ooz * 0.9f; }
+                    for (int y = 0; y + 1 < G; y++) for (int x = 0; x + 1 < G; x++) {            // sometimes with another texture place or shade for the same corner, as a game's edges have
+                        GrVertex q[4] = { g[y][x], g[y][x + 1], g[y + 1][x + 1], g[y + 1][x] }; if (rand() % 3 == 0) for (int e = 0; e < 4; e++) { q[e].tmuvtx[0].sow += 16 * q[e].tmuvtx[0].oow; if (e & 1) q[e].r = q[e].g = q[e].b = 90; if (e == 2) q[e].a = 128; }
+                        if (rand() % 3) { grDrawTriangle(&q[0], &q[1], &q[2]); grDrawTriangle(&q[0], &q[2], &q[3]); } else grDrawPolygonVertexList(4, q); }
+                }
+                grab(); if (!with) memcpy(from_w_px[frame], px, (size_t)(pw * ph * 4));
+                else { int bad = 0; for (int k = 0; k < pw * ph; k++) for (int e = 0; e < 3; e++) if (abs(px[k * 4 + e] - from_w_px[frame][k * 4 + e]) > 12) { bad++; break; }
+                    ok(bad < pw * ph / 2000, "same picture"); if (bad >= pw * ph / 2000) printf("  frame %d: %d pixels differ\n", frame, bad); }
+            }
+            grSstIdle(); if (!off && zbuf) sent[with] += host.dwords - d0; grHints(0, 0); grFogMode(0); grAlphaBlendFunction(4, 0, 4, 0); grSstWinClose();
+        }
+    }
+    line_off = 0; ok(sent[1] * 100 < sent[0] * 88, "fewer bytes"); ok(rstats.bad + rstats.unknown == bad0, "no damaged commands"); printf("  1/z from 1/w: %.0f%% of the bytes, where every corner is on the line\n", 100.0 * sent[1] / sent[0]);
+}
+
 // Polygons with many corners, so that packets fill up in the middle of one. Each is a rough disc: its middle and rim must be right, and nothing may be damaged.
 static void t_big_polygons(void) {
     open_("big polygons", 7, 0); what = "polygons that fill a packet"; unsigned bad = rstats.bad + rstats.unknown;
@@ -495,7 +532,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_name(); t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_intro(); t_speed(); t_flow();
+    t_name(); t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_from_w(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_intro(); t_speed(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

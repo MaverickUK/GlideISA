@@ -148,6 +148,17 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
  *   step: 0 = no change, 1 = signed 8 bits, 2 = signed 16 bits, 3 = the step itself in 24 bits.
  *   With GS_V_STF s, t are always whole. At most 250 new vertices. Decoded vertices are exactly those of TRIS. */
 #define GS_PACKED   0x0E
+/* PACKED with both GS_V_ST16 and GS_V_STF ("GS_K_FROMW"): s, t as with GS_V_ST16, and 1/z and the second 1/w follow from 1/w, as they do in any ordinary view
+ * (renderer 0.31 and later; earlier ones draw nothing of it). Only with GS_K_STEPS and GS_V_OOW. Byte 2 is always there, and these differ:
+ *   byte 2, bits 7-6: 0 = the second 1/w is the same as this vertex's 1/w. 1 to 3 = a step, from the last vertex's second 1/w.
+ *           bits 3-2: 1/z: 0 = on the line of the last DEPTHLINE: a + b * (the second 1/w, or 1/w if there is none). 1 = as before. 3 = the whole dword.
+ *                     2 = on the line, and colour 3 is only two bytes: grey, then alpha.
+ *   byte 1, bits 5-4 = 0 and 1-0 = 2: a new vertex in the same place as an earlier one, with x, y and every 1/w and 1/z of that. Bits 3-2: s, t, a pair.
+ *           Byte 2 says how many new vertices back, as for one seen before. Byte 3: bits 1-0 colour, 3-2 = 2 if that is grey and alpha, 5-4 second s, t.
+ *           Then colour, s t, second s t. All are the difference from that earlier vertex, and the next vertex's from this one. */
+#define GS_K_FROMW  (GS_V_ST16 | GS_V_STF)
+/* DEPTHLINE: two floats, a and b, for the above. */
+#define GS_DEPTHLINE 0x1A
 #define GS_K_TWO    0x20   /* a second s, t for unit 1, as in TRIS2 */
 #define GS_K_FOGW   0x40   /* a second 1/w, for fog and depth. The first is then only for the textures (renderer 0.6 and later) */
 #define GS_K_STEPS  0x80   /* 1/w to 1 part in 8192, twice as fine as a Voodoo's depth buffer: a byte less. Not with GS_V_STF, whose s/w needs the

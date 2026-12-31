@@ -199,19 +199,55 @@ def corners(g, seed):
         g('grBufferSwap', 0)
     g('grSstWinClose'); return []
 
+def from_w(g, seed):
+    """Games with a z-buffer, or a fog 1/w of its own: 1/z on a line in 1/w, mostly, and corners that come again with another shade or place in the texture."""
+    R = random.Random(seed); f = lambda a, b: struct.unpack('<f', struct.pack('<f', R.uniform(a, b)))[0]; p = lambda i: g.ptr(0x10000 + 60 * i)
+    g('grSstWinOpen', 0, 7, 0, 0, 0, 2, 1); g('grTexSource', 0, 0, 3, g.texinfo((8, 2, 3, 5))); g('grTexSource', 1, 0, 3, g.texinfo((8, 2, 3, 5)))
+    a, b = R.choice([(65646.54, -3938.8), (0, 65535), (65535, -65535)]); odd = R.choice([0, 0, .03, .5, 1]); fog, two = R.randrange(2), R.randrange(2); other = R.choice([0, .05, .5])
+    g('guColorCombineFunction', R.choice([4, 6])); g('guAlphaSource', R.randrange(2)); g('grAlphaBlendFunction', 1, 5, 1, 5); g('grTexCombine', 0, *((3, 1, 3, 1) if two else (1, 0, 1, 0)), 0, 0); g('grTexCombine', 1, 1, 0, 1, 0, 0, 0)
+    g('grHints', 0, (10 if fog else 0) | (16 if two else 0)); g('grFogMode', 2 * fog)
+    for part in range(24):
+        g('grDepthBufferMode', R.choice([1, 1, 1, 2])); g('grCullMode', R.randrange(3))
+        if part == 12 and R.random() < .3: a, b = a * .9, b * 1.3
+        for group in range(3):
+            x, y = f(0, 640), f(0, 480); solid = R.random() < .8
+            for i in range(24):
+                if i > 12 and R.random() < .7:         # the same place as an earlier one
+                    v = list(kept[R.randrange(12)]); v[7] = R.choice([v[7], f(0, 255)]); c = R.choice([v[3], f(0, 255)]); v[3:6] = [c, c, c]
+                    if R.random() < .5: v[9] = f(0, 256) * v[11]
+                else:
+                    w = f(1, 60); c = f(0, 255); o = 1 / w * (R.choice([1.3, .7, 1.001]) if R.random() < other else 1); z = a + b * o if R.random() >= odd else f(0, 65535)
+                    v = [x + f(-90, 90), y + f(-90, 90), 0, *((c, c, c) if solid else (c, f(0, 255), f(0, 255))), z, R.choice([255.0, f(0, 255)]), o, f(-200, 300) / w, f(0, 256) / w, 1 / w, f(0, 256) / w, f(0, 256) / w, 1 / w]
+                if not i: kept = []
+                kept.append(v); g.put(0x10000 + 60 * i, struct.pack('<15f', *v))
+            for _ in range(22):
+                k = R.randrange(24)
+                if R.random() < .7: g('grDrawTriangle', p(k), p((k + 1) % 24), p((k + R.choice([2, 2, 5, 9])) % 24))
+                else: g('grDrawPolygonVertexList', R.randrange(3, 9), p(R.randrange(16)))
+        if part % 4 == 3: g('grBufferSwap', 0)
+    g('grSstWinClose'); return []
+def packed_forms(d):
+    i = 0; n = [0, 0]
+    while i < len(d):
+        h, = struct.unpack_from('<I', d, i); i += 4 + 4 * (h & 0xffff)
+        if h >> 24 == 0x0e: n[h >> 19 & 3 == 3] += 1
+    return n
+
 ovl = Ovl(OVL, {'GLIDEISA.CFG': bytearray(b'; a comment\r\nport = 320\r\nLog=1\r\n')}); host = Host(SO)
 assert ovl.module == 'glide2x' and set(ovl.proc) == set(RETAIL), set(ovl.proc) ^ set(RETAIL)
 for g in (ovl, host): g('grGlideInit')
 assert ovl('grSstQueryHardware', 0x24000) == 1 and struct.unpack('<8i', ovl.u.mem_read(0x24000, 32)) == (1, 0, 2, 2, 2, 0, 1, 4)
-n = 80; rounded = 0
+n = 140; rounded = 0; new_form = 0
 for seed in range(n):
-    C.c_uint32.in_dll(host.l, 'cap_n').value = 0; a = len(ovl.stream); draw = scene if seed < 40 else corners; r = draw(ovl, seed), draw(host, seed); x, y = bytes(ovl.stream[a:]), host.bytes()
+    C.c_uint32.in_dll(host.l, 'cap_n').value = 0; a = len(ovl.stream); draw = scene if seed < 40 else corners if seed < 80 else from_w; r = draw(ovl, seed), draw(host, seed); x, y = bytes(ovl.stream[a:]), host.bytes()
     assert r[0] == r[1], ('answers differ', seed, r)
+    if seed >= 80: new_form += packed_forms(y)[1]
     if x != y:
         i = next((i for i in range(0, min(len(x), len(y)), 4) if not close(*struct.unpack('<2I', x[i:i + 4] + y[i:i + 4]))), -1)
         rounded += sum(x[i:i + 4] != y[i:i + 4] for i in range(0, len(x), 4)) if len(x) == len(y) else 0
         if i < 0 and len(x) == len(y): continue
         raise SystemExit('scene %d differs at dword %d of %d/%d: dos %s pc %s' % (seed, i // 4, len(x) // 4, len(y) // 4, x[i - 8:i + 16].hex(' ', 4), y[i - 8:i + 16].hex(' ', 4)))
+assert new_form > 300, ('GS_K_FROMW was hardly used', new_form)
 # reading the picture back: a card with firmware 0.3 that answers with a count
 ovl.version = 3; assert ovl('grSstWinOpen', 0, 7, 0, 0, 0, 2, 1); a = len(ovl.stream)
 assert ovl('grLfbReadRegion', 1, 10, 20, 101, 33, 256, ovl.ptr(0x40000)) == 1

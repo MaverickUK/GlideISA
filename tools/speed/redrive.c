@@ -39,17 +39,34 @@ static GrVertex game(const v_t *v, u32 f) {
     else { g.tmuvtx[0].sow = (s16)v->st / 16.0f * w; g.tmuvtx[0].tow = (s16)(v->st >> 16) / 16.0f * w; g.tmuvtx[1].sow = (s16)v->st1 / 16.0f * w; g.tmuvtx[1].tow = (s16)(v->st1 >> 16) / 16.0f * w; }
     return g;
 }
-static long odd;
+static long odd; static float line[2];        /* GS_DEPTHLINE */
+static u32 get_colour(u32 c, u32 old) { switch (c & 3) { case 1: return (old & 0xff000000) | take(1) * 0x10101u; case 2: return (old & 0xff000000) | take(3); case 3: if ((c >> 2 & 3) == 2) { u32 g = take(2); return g >> 8 << 24 | (g & 255) * 0x10101u; } return take(4); } return old; }
 static void packed(u32 f, const u32 *p, u32 len) {
     static v_t seen[GS_K_MAX + 2]; static GrVertex g[GS_K_MAX + 2]; int n = 0, corners = 0, t[3] = { 0 }; const u8 *end = (const u8 *)(p + len);
     u32 want = (f & 31 & ~(u32)(GS_V_ST16 | GS_V_STF)) | (f & GS_K_TWO ? NEED_ST1 : 0) | (f & GS_K_FOGW ? NEED_FOGW : 0);
     grHints(0, (f & GS_K_TWO ? HINT_ST_DIFF_TMU1 : 0) | (f & GS_K_FOGW ? HINT_W_DIFF_TMU0 | HINT_W_DIFF_TMU1 : 0)); state_flush();
     if ((drv.need & (GS_V_COLOR | GS_V_OOW | GS_V_OOZ | NEED_ST1 | NEED_FOGW)) != want) odd++;
+    int from_w = (f & GS_K_FROMW) == GS_K_FROMW; if (from_w) f &= ~(u32)GS_V_STF;
     memset(seen, 0, sizeof seen[0]); P = (const u8 *)p;
     while (P < end && *P) {
         u32 a = take(1), join = a >> 6; int now;
-        if (!(a >> 4 & 3)) now = n + 1 - (int)take(1);
-        else {
+        if (!(a >> 4 & 3)) {
+            now = n + 1 - (int)take(1);
+            if (from_w && (a & 3) == 2) {
+                u32 c = take(1); v_t *v = &seen[n + 1]; *v = seen[now]; now = ++n;
+                if (f & GS_V_COLOR) v->c = get_colour(c, v->c);
+                v->st = get_pair(a >> 2 & 3, v->st); if (f & GS_K_TWO) v->st1 = get_pair(c >> 4 & 3, v->st1);
+                g[now] = game(v, f);
+            }
+        } else if (from_w) {
+            u32 c = take(1), whole; v_t *v = &seen[n + 1]; *v = seen[n]; now = ++n;
+            v->xy = get_pair(a >> 4 & 3, v->xy); if (f & GS_V_COLOR) v->c = get_colour(c, v->c);
+            v->w = get_step(a >> 2 & 3, v->w); whole = (c >> 2 & 3) == 3 ? take(4) : 0;
+            v->fw = f & GS_K_FOGW && c >> 6 ? get_step(c >> 6, v->fw) : v->w;
+            if ((c >> 2 & 3) == 3) v->z = whole; else if ((c >> 2 & 3) != 1) { bits_t z; z.f = line[0] + line[1] * fl(f & GS_K_FOGW ? v->fw : v->w); v->z = z.u; }
+            v->st = get_pair(a & 3, v->st); if (f & GS_K_TWO) v->st1 = get_pair(c >> 4 & 3, v->st1);
+            g[now] = game(v, f);
+        } else {
             u32 c = f & (GS_V_COLOR | GS_V_OOZ | GS_K_TWO | GS_K_FOGW) ? take(1) : 0; v_t *v = &seen[n + 1]; *v = seen[n]; now = ++n;
             v->xy = get_pair(a >> 4 & 3, v->xy);
             if (f & GS_V_COLOR) switch (c & 3) { case 1: v->c = (v->c & 0xff000000) | take(1) * 0x10101u; break; case 2: v->c = (v->c & 0xff000000) | take(3); break; case 3: v->c = take(4); }
@@ -72,6 +89,8 @@ int main(int c, char **v) {
         i += len + 1; if (!h) continue;
         if (op == GS_STATE) { for (u32 k = 0; k < len; k++) set_reg((int)((h >> 16 & 255) + k), p[k]); continue; }
         if (op == GS_PACKED) { packed(h >> 16 & 255, p, len); continue; }
+        if (op == GS_DEPTHLINE) { line[0] = fl(p[0]); line[1] = fl(p[1]); continue; }
+        if (op == GS_SWAP) drv.frames++;
         state_flush(); prim_close(); cmd_bulk((int)op, (int)(h >> 16 & 255), p, 0, len); out_data(p, len);
     }
     out_flush(); fclose(to); if (odd) printf("%ld commands with other fields than this driver would send\n", odd); return 0;

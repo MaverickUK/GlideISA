@@ -1,5 +1,6 @@
 // gcc -O2 -w -o streams streams.c
-/* streams A.gs [B.gs]: bytes per frame by kind, and whether the two hold exactly the same triangles in the same order. Own decoder, not the renderer's. 1/w counts as the same if it rounds to the same GS_K_STEPS. */
+/* streams A.gs [B.gs]: bytes per frame by kind, and whether the two hold exactly the same triangles in the same order. Own decoder, not the renderer's. 1/w counts as the same if it rounds to the same GS_K_STEPS.
+ * Triangles in the GS_K_FROMW form are counted in the bytes but not compared, as their 1/z is not exactly the game's: compare pictures instead. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +16,7 @@ static void load(S*s,const char*fn,uint64_t**H,long*nh){FILE*f=fopen(fn,"rb");fs
   if(op==2)s->fr++;
   if((op==5||op==13)&&(fl&0xe0)<=0x20){int two=op==13,sz=1+(fl&1)+!!(fl&2)+!!(fl&4)+!!(fl&8)+2*!!(fl&16);if(two)sz+=fl&16?2:1;int k=len/sz,t=fl&32?k-2:k/3;
    for(int q=0;q<t;q++){u T[3][10]={{0}};int id[3]={fl&32?0:q*3,fl&32?q+1:q*3+1,fl&32?q+2:q*3+2};for(int e=0;e<3;e++){memcpy(T[e],p+id[e]*sz,sz*4);T[e][9]=(fl&31)|two<<5;}o[m++]=hv(T);}}
-  if(op==14){uint8_t*c=(uint8_t*)p,*E=c+len*4;int two=fl>>5&1,own=fl>>6&1,stp=fl>>7&1;u A[256][10]={{0}},L[3][10]={{0}};int na=0,cr=0;
+  if(op==14&&(fl&0x18)!=0x18){uint8_t*c=(uint8_t*)p,*E=c+len*4;int two=fl>>5&1,own=fl>>6&1,stp=fl>>7&1;u A[256][10]={{0}},L[3][10]={{0}};int na=0,cr=0;
 #define SX(v,b) ((int32_t)((u)(v)<<(32-(b)))>>(32-(b)))
 #define PAIR(code,old) ({u r_=0,OO=old;int x=0,y=0;if(code==1){x=(int8_t)c[0];y=(int8_t)c[1];c+=2;}if(code==2){u w=c[0]|c[1]<<8|c[2]<<16;x=SX(w,12);y=SX(w>>12,12);c+=3;}if(code==3){memcpy(&r_,c,4);c+=4;}else r_=(u)(uint16_t)((OO&65535)+x)|(u)(uint16_t)((OO>>16)+y)<<16;r_;})
 #define LONG(code,old) ({u r_,OO=old;if(code==3){memcpy(&r_,c,4);c+=4;}else if(code==2){r_=OO+SX(c[0]|c[1]<<8|c[2]<<16,24);c+=3;}else if(code==1){r_=OO+SX(c[0]|c[1]<<8,16);c+=2;}else r_=OO;r_;})

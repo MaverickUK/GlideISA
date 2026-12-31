@@ -7,6 +7,7 @@
 #define P_ONE 1        /* GS_V_COLOR */
 #define P_Z 4          /* GS_V_OOZ */
 #define P_TWO 0x200    /* NEED_ST1 */
+#define P_FROMW 0x800  /* NEED_FROMW, tested as 8 in the second byte */
 #pragma disable_message (303)      /* the arguments are used, but only by the assembler */
 static const float a_16th = STEP_16TH, a_one = STEP_ONE, a_sixteen = 16.0f;
 
@@ -359,8 +360,12 @@ static int __declspec(naked) corner(const GrVertex *v, int nr) { _asm {
         ret
     new_one:
         add  ebp, 64
+        mov  ecx, quick
         mov  eax, -1
         mov  fresh, ebp
+        test ch, 8                      /* P_FROMW */
+        jne  line
+    lined:
         add  esp, 28
         pop  ebp
         pop  edi
@@ -375,6 +380,62 @@ static int __declspec(naked) corner(const GrVertex *v, int nr) { _asm {
         pop  esi
         pop  ebx
         ret
+
+    /* follow() of draw.c. ebp = o + 1, ebx = where to look for a corner in the same place */
+    line:
+        mov  ecx, nseen
+        mov  edx, ebx
+        cmp  ebx, ecx
+        jge  not_there
+        mov  ecx, oldest
+        mov  eax, seen
+        sub  ebx, ecx
+        jl   not_there
+        shl  ebx, 6
+        mov  ecx, [ebp-64]
+        add  ebx, eax
+        mov  esi, [ebp-60]
+        mov  eax, [ebx+64]
+        mov  edi, [ebx+68]
+        cmp  eax, ecx
+        jne  not_there
+        cmp  edi, esi
+        jne  not_there
+        mov  eax, [ebx+72]
+        mov  ecx, [ebp-56]
+        cmp  eax, ecx
+        jne  not_there
+        mov  eax, [ebx+96]
+        mov  ecx, [ebp-32]
+        cmp  eax, ecx
+        jne  not_there
+        mov  [ebp-20], edx
+        mov  ecx, 2
+        mov  [ebp-24], ecx
+        mov  eax, -1
+        jmp  lined
+    not_there:
+        fld  dword ptr same_w
+        fmul line_b
+        mov  ecx, 1
+        mov  edx, dword ptr same_w
+        fadd line_a
+        mov  [ebp-24], ecx
+        fsub dword ptr [ebp-32]
+        fstp dword ptr [esp]
+        mov  ecx, [esp]
+        mov  eax, -1
+        and  ecx, 7FFFFFFFh
+        cmp  ecx, 3F000000h             /* 0.5 */
+        ja   not_on_it
+        mov  ecx, dword ptr line_most
+        cmp  edx, ecx
+        jbe  lined
+    not_on_it:
+        lea  eax, [ebp-64]
+        call line_miss
+        mov  eax, -1
+        jmp  lined
 
     /* Outside the window: on which sides? The answer goes in eax = with the other corners', edx = for the memo. */
     sides:
@@ -588,8 +649,28 @@ static void __declspec(naked) put_new(u32 join) { _asm {
         or   ebx, 200h
         jmp  c_done
     c4:
+        test dh, 8                      /* P_FROMW */
+        jne  c4_line
+    c4_all:
         add  edi, 4
         or   ebx, 300h
+        jmp  c_done
+    c4_line:                            /* if 1/z is not sent, a grey and an alpha are two bytes */
+        mov  ecx, [esi+40]
+        shr  ebp, 8
+        dec  ecx
+        jne  c4_all
+        xor  ebp, eax
+        mov  ecx, eax
+        and  ebp, 0FFFFh
+        jne  c4_all
+        shr  ecx, 24
+        and  eax, 255
+        shl  ecx, 8
+        or   ebx, 0B00h
+        or   eax, ecx
+        mov  [edi], eax
+        add  edi, 2
         jmp  c_done
     w2:
         lea  ebp, [eax+8000h]
@@ -605,7 +686,39 @@ static void __declspec(naked) put_new(u32 join) { _asm {
         mov  [edi], eax
         add  edi, 3
         jmp  w_done
+    z_line:
+        mov  ecx, [esi+40]
+        mov  eax, [esi+32]
+        cmp  ecx, 1
+        je   z_done
+        ja   same_place
+        mov  ecx, [esi-32]
+        cmp  eax, ecx
+        je   z_same
+        mov  [edi], eax
+        or   ebx, 0C00h
+        add  edi, 4
+        jmp  z_done
+    z_same:
+        or   ebx, 400h
+        jmp  z_done
+    same_place:                         /* C has that: back to how it was called */
+        mov  ecx, nseen
+        lea  edx, [esi-64]
+        dec  ecx
+        mov  top, edx
+        mov  nseen, ecx
+        mov  eax, ebx
+        shr  eax, 6
+        pop  ebp
+        pop  edi
+        and  eax, 3
+        pop  esi
+        pop  ebx
+        jmp  put_from_w
     z:
+        test dh, 8                      /* P_FROMW */
+        jne  z_line
         mov  eax, [esi+32]
         mov  ecx, [esi-32]
         sub  eax, ecx

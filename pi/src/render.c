@@ -1128,11 +1128,25 @@ static void add_tris(const vert_t *v, const uint16_t *at, int n) {
     if (batch_mode != GL_TRIANGLES) { flush(); batch_mode = GL_TRIANGLES; }
     for (int i = 0; i < n; i += 3) add_tri(&v[at[i]], &v[at[i + 1]], &v[at[i + 2]], false);
 }
+static float depth_line[2]; // GS_DEPTHLINE
+// With GS_K_FROMW: the low bits of c are how the colour comes, and bits 3-2 = 2 that 3 is only a grey and an alpha
+static uint32_t get_colour(bytes_t *b, uint32_t c, uint32_t old) {
+    switch (c & 3) {
+    case 1: return (old & 0xff000000) | take(b, 1) * 0x010101u;
+    case 2: return (old & 0xff000000) | take(b, 3);
+    case 3: if ((c >> 2 & 3) == 2) { uint32_t v = take(b, 2); return v >> 8 << 24 | (v & 255) * 0x010101u; } return take(b, 4);
+    }
+    return old;
+}
+static uint32_t on_line(uint32_t w) { union { float f; uint32_t u; } z = { .f = depth_line[0] + depth_line[1] * clampf(f32(w), 0, 1e6f) }; return isfinite(z.f) ? z.u : 0; }
 static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
     enum { MOST = 10, OUT = 3 * 1024 };
     static uint32_t seen[GS_K_MAX + 1][MOST]; static vert_t done[GS_K_MAX + 1]; static uint16_t out[OUT];
     uint16_t tri[3] = { 0 }; uint32_t f = flags & 31; bool two = flags & GS_K_TWO, own = flags & GS_K_FOGW, steps = flags & GS_K_STEPS; int nseen = 0, corners = 0, nout = 0;
-    if ((steps || f & GS_V_ST16) && f & GS_V_STF) return false;
+    bool from_w = (f & GS_K_FROMW) == GS_K_FROMW;
+    if (from_w) { if (!steps || !(f & GS_V_OOW)) return false; f &= ~(uint32_t)GS_V_STF; }
+    if (steps && f & GS_V_STF) return false;
+    const int at_w = 1 + !!(f & GS_V_COLOR), at_z = at_w + 1, at_own = at_z + !!(f & GS_V_OOZ), at_st = at_own + own;      // with from_w
     int st = f & GS_V_STF ? two ? 4 : 2 : f & GS_V_ST16 ? two ? 2 : 1 : 0, size = 1 + !!(f & GS_V_COLOR) + !!(f & GS_V_OOW) + !!(f & GS_V_OOZ) + own + st;
     const corner_t k = corner_now(f, two, own); centred = false;
     bytes_t b = { (const uint8_t *)d, (const uint8_t *)(d + len) };
@@ -1144,6 +1158,24 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
             int back = (int)take(&b, 1);
             if (!back || back > nseen) return false;
             now = nseen + 1 - back;
+            if (from_w && (one & 3) == 2) {
+                if (nseen == GS_K_MAX) return false;
+                uint32_t c = take(&b, 1), *v = seen[nseen + 1]; memcpy(v, seen[now], sizeof seen[0]); now = ++nseen;
+                if (f & GS_V_COLOR) v[1] = get_colour(&b, c, v[1]);
+                v[at_st] = get_pair(&b, one >> 2 & 3, v[at_st]); if (two) v[at_st + 1] = get_pair(&b, c >> 4 & 3, v[at_st + 1]);
+                corner(&k, v, &done[now]);
+            }
+        } else if (from_w) {
+            if (nseen == GS_K_MAX) return false;
+            uint32_t c = take(&b, 1); const uint32_t *old = seen[nseen]; uint32_t *v = seen[now = ++nseen];
+            v[0] = get_pair(&b, one >> 4 & 3, old[0]);
+            if (f & GS_V_COLOR) v[1] = get_colour(&b, c, old[1]);
+            v[at_w] = get_step(&b, one >> 2 & 3, old[at_w]);
+            uint32_t whole = (c >> 2 & 3) == 3 ? take(&b, 4) : 0;
+            if (own) v[at_own] = c >> 6 ? get_step(&b, c >> 6, old[at_own]) : v[at_w];
+            if (f & GS_V_OOZ) v[at_z] = (c >> 2 & 3) == 3 ? whole : (c >> 2 & 3) == 1 ? old[at_z] : on_line(v[own ? at_own : at_w]);
+            v[at_st] = get_pair(&b, one & 3, old[at_st]); if (two) v[at_st + 1] = get_pair(&b, c >> 4 & 3, old[at_st + 1]);
+            corner(&k, v, &done[now]);
         } else {
             uint32_t c = f & (GS_V_COLOR | GS_V_OOZ) || two || own ? take(&b, 1) : 0; const uint32_t *old = seen[nseen]; int o = 1;
             if (nseen == GS_K_MAX) return false;
@@ -1396,14 +1428,14 @@ void render_light(uint8_t to[256]) {
 }
 static int want_len(uint32_t op) {
     switch (op) {
-    case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: case GS_READ: return 2; case GS_PALAGAIN: return 1; case GS_COPY: return 3;
+    case GS_HELLO: return 3; case GS_SWAP: return 1; case GS_CLEAR: case GS_DEPTHLINE: case GS_READ: return 2; case GS_PALAGAIN: return 1; case GS_COPY: return 3;
     case GS_NCC: return 12; case GS_FOGTABLE: return 16; case GS_GAMMA: case GS_TARGET: return 1;
     }
     return -1;
 }
 
 static void command(uint32_t hdr, const uint32_t *p) {
-    uint32_t what = hdr >> 24; if (what != GS_STATE && what != GS_TRIS && what != GS_TRIS2 && what != GS_PACKED && what != GS_SWAP && what != GS_SHAPE && what != GS_MODEL && what != GS_SHAPES) settle();
+    uint32_t what = hdr >> 24; if (what != GS_STATE && what != GS_TRIS && what != GS_TRIS2 && what != GS_PACKED && what != GS_DEPTHLINE && what != GS_SWAP && what != GS_SHAPE && what != GS_MODEL && what != GS_SHAPES) settle();
     uint32_t op = hdr >> 24, flags = hdr >> 16 & 0xff, len = hdr & 0xffff;
     if (op != GS_HELLO && !session) return;
     int want = want_len(op);
@@ -1415,7 +1447,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
             fprintf(stderr, "HELLO not understood: magic %08x, version %u, %dx%d\n", p[0], p[1], w, h);
             rstats.bad++; session = false; return;
         }
-        forget_shapes(); name_[0] = 0; torch_new(); torch_was = torch_now; hello(w, h); if (render_speed) render_speed(-1); if (render_intro) render_intro(-1);
+        forget_shapes(); depth_line[0] = depth_line[1] = 0; name_[0] = 0; torch_new(); torch_was = torch_now; hello(w, h); if (render_speed) render_speed(-1); if (render_intro) render_intro(-1);
         break; }
     case GS_SWAP:
         if (hold_on()) { if (nbatch) hold(); torch_size(scr_w, scr_h); torch_frame(); torch_was = torch_now; kind_was = torch_kind(); }
@@ -1454,6 +1486,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
     case GS_TRIS: case GS_TRIS2: draw(flags, p, len, op == GS_TRIS2); front_drawn |= to_front; break;
     case GS_PACKED: if (!draw_packed(flags, p, len)) rstats.bad++;
         front_drawn |= to_front; break;
+    case GS_DEPTHLINE: for (int i = 0; i < 2; i++) { float v = f32(p[i]); depth_line[i] = isfinite(v) ? v : 0; } break;
     case GS_SHAPE: if (!len || !keep_shape(p, len)) rstats.bad++; break;
     case GS_MODEL:
         if (!len || flags + len > GS_M_VALUES) { rstats.bad++; return; }
@@ -1521,7 +1554,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
 
 static void run(uint32_t hdr, const uint32_t *p) {
     command(hdr, p); uint32_t op = hdr >> 24;
-    if (op != GS_STATE && op != GS_TRIS && op != GS_TRIS2 && op != GS_PACKED && op != GS_SHAPE && op != GS_MODEL && op != GS_SHAPES && op != GS_TEXMEM && op != GS_PALETTE && op != GS_PALAGAIN) known.all = false;
+    if (op != GS_STATE && op != GS_TRIS && op != GS_TRIS2 && op != GS_PACKED && op != GS_DEPTHLINE && op != GS_SHAPE && op != GS_MODEL && op != GS_SHAPES && op != GS_TEXMEM && op != GS_PALETTE && op != GS_PALAGAIN) known.all = false;
 }
 static uint32_t cur_hdr, cur_got, cur_len, cur[65536];
 static bool in_cmd;

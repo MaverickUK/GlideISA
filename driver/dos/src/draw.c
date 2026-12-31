@@ -17,7 +17,12 @@ static int own_w;                       /* a texture's 1/w is a field of its own
 /* ------------------------------------------------------------------ state */
 void set_reg(int r, u32 v) { if (drv.s.reg[r] != v) { drv.s.reg[r] = v; drv.dirty |= 1u << r; } }
 static int view_known;               /* the Pi has the last GS_M_VIEW */
-void sent_all(void) { view_known = 0; fog_sent = 0; all_dirty = 1; drv.dirty = ~0u; }
+/* In any ordinary view 1/z is a + b * 1/w for every corner, so once a and b are found it need not be sent. line_next: found, and used from the next command on. */
+static float line_a, line_b, next_a, next_b; static int line_known, line_next, line_sent; int line_off;     /* 1 = given up for now, 2 = never (tests) */
+static bits_t line_most;               /* up to this 1/w, what the Pi makes of 1/w as it is sent is at most 2 depth steps out */
+static u32 line_wait = 16, line_when, line_tries, corners_out, line_corners;
+
+void sent_all(void) { line_sent = 0; view_known = 0; fog_sent = 0; all_dirty = 1; drv.dirty = ~0u; }
 void state_changed(void) { drv.dirty = ~0u; }
 
 static void field(int r, int shift, u32 mask, u32 v) { set_reg(r, (drv.s.reg[r] & ~(mask << shift)) | (v & mask) << shift); }
@@ -69,6 +74,7 @@ static void work_out_needs(void) {
     /* The "compare to bias" modes, 2 higher, still store the real depth. */
     if (depth == DEPTH_W || depth == DEPTH_W + 2 || fog == 2) n |= tex && (drv.s.hints & HINT_W_DIFF_TMU0) ? GS_V_OOW | NEED_FOGW : GS_V_OOW;
     if (depth == DEPTH_Z || depth == DEPTH_Z + 2) n |= GS_V_OOZ;
+    if (line_off != 2 && n & GS_V_ST16 && n & (GS_V_OOZ | NEED_FOGW) && (!(n & GS_V_OOZ) || (line_known && !line_off))) n |= NEED_FROMW;
     drv.need = n;
 }
 
@@ -137,8 +143,9 @@ static int hi16(u32 v) { return (int)(s16)(v >> 16); }
  *
  * This runs for every corner of every triangle, in the time the game needs for itself. So: whole numbers where possible, no copying,
  * nothing worked out twice, and count the instructions after any change (tests/count.py). */
-typedef struct { int x, y; u32 w; int s, t; u32 c; int s1, t1; u32 z, fw, spare[6]; } corner_t;        /* what is sent of a vertex. c, s1 and t1 are 0 when not in use,
-                                       z and fw anything: most games do without, and then the second half, a cache line, is left alone */
+typedef struct { int x, y; u32 w; int s, t; u32 c; int s1, t1; u32 z, fw, on_line, place, spare[4]; } corner_t;        /* what is sent of a vertex. c, s1 and t1 are 0 when not in use,
+                                       z and fw anything: most games do without, and then the second half, a cache line, is left alone.
+                                       Only with NEED_FROMW: on_line = 1: 1/z need not be sent, 2: in the same place as corner number "place" */
 static u32 *hdr;                    /* NULL = none open */
 static u8 *packed_at, *full;               /* where the next packed byte goes, and where to start another command. NULL = not packed */
 static u32 oflags; static int osize, ocount;
@@ -167,13 +174,13 @@ static memo_t memo_room[MEMO + 1], *memo, *asked[8], nobody;            /* asked
 static u32 serial = 0x10000;                                    /* steps of 0x10000. 0 = never */
 static u32 slots = (MEMO - 1) * sizeof(memo_t);                 /* 0 while shapes are moved: those are not remembered */
 static u32 quick;                                               /* the open command's flags if corner.h knows them, or 0 */
-#define QUICK(f) (((f) & ~(u32)(GS_V_COLOR | GS_V_OOZ | NEED_ST1)) == (GS_V_ST16 | GS_V_OOW) && !own_w && !((f) & GS_V_COLOR && drv.s.delta0_on))
+#define QUICK(f) (((f) & ~(u32)(GS_V_COLOR | GS_V_OOZ | NEED_ST1 | NEED_FROMW)) == (GS_V_ST16 | GS_V_OOW) && !own_w && (!((f) & GS_V_OOZ) || (f) & NEED_FROMW || line_off) && !((f) & GS_V_COLOR && drv.s.delta0_on))
 static void new_serial(void) {
     int i;
     quick = QUICK(oflags) ? oflags : 0;
     if (!(serial += 0x10000)) { serial = 0x10000; for (i = 0; i <= MEMO; i++) { u32 *p = (u32 *)&memo_room[i]; int k; for (k = 0; k < 16; k++) p[k] = 0; } }
 }
-#define KEEP (0xffu | NEED_ST1 | NEED_FOGW)
+#define KEEP (0xffu | NEED_ST1 | NEED_FOGW | NEED_FROMW)
 #define TWO_CONTROL (GS_V_COLOR | GS_V_OOZ | NEED_ST1 | NEED_FOGW)
 
 #ifdef __WATCOMC__
@@ -184,6 +191,8 @@ static void new_serial(void) {
 #pragma aux (in_registers) put_other
 #pragma aux (in_registers) put_new
 #pragma aux (in_registers) put
+#pragma aux (in_registers) put_from_w
+#pragma aux (in_registers) line_miss
 #pragma aux (in_registers) join_corner
 #pragma aux (in_registers) corner
 #pragma aux (in_registers) shape
@@ -198,7 +207,7 @@ void prim_close(void) {
     else if (packed_at == (u8 *)(hdr + 1)) stage_trim(hdr);             /* everything was off the screen */
     else if (packed_at) {
         STORE(packed_at, 0);
-        hdr[0] = (u32)GS_HDR(GS_PACKED, (oflags & 0x1f) | (oflags & NEED_ST1 ? GS_K_TWO : 0) | (oflags & NEED_FOGW ? GS_K_FOGW : 0) | ((oflags & (GS_V_OOW | GS_V_STF)) == GS_V_OOW ? GS_K_STEPS : 0), packed_end() - (hdr + 1));
+        hdr[0] = (u32)GS_HDR(GS_PACKED, (oflags & 0x1f) | (oflags & NEED_FROMW ? GS_K_FROMW : 0) | (oflags & NEED_ST1 ? GS_K_TWO : 0) | (oflags & NEED_FOGW ? GS_K_FOGW : 0) | ((oflags & (GS_V_OOW | GS_V_STF)) == GS_V_OOW ? GS_K_STEPS : 0), packed_end() - (hdr + 1));
         stage_trim(packed_end());
     } else hdr[0] = (u32)GS_HDR(oflags & NEED_ST1 ? GS_TRIS2 : GS_TRIS, oflags & 0xff, ocount * osize);
     hdr = NULL; packed_at = full = NULL;
@@ -225,8 +234,11 @@ static void clear_first(void) { static corner_t none; memo = LINE(memo_room); se
 static void seen_again(void) { seen[0] = *top; top = seen; oldest = nseen; }
 static void packed_open(u32 flags) {
     prim_close();
+    if (line_off == 1 && drv.frames - line_when > line_wait) { line_off = 0; line_corners = corners_out + (u32)nseen; drv.dirty |= 1u << GS_R_TEXCOMBINE; }       /* the game may have begun since: look again */
+    if (line_next) { line_a = next_a; line_b = next_b; line_most.f = 32768.0f / (line_b > 1.0f ? line_b : line_b < -1.0f ? -line_b : 1.0f); line_next = line_sent = 0; }
+    if (flags & NEED_FROMW && !line_sent) { u32 *p = cmd_begin(GS_DEPTHLINE, 0, 2); p[0] = float_bits(line_a); p[1] = float_bits(line_b); line_sent = 1; }
     hdr = cmd_begin(GS_PACKED, 0, 0) - 1; packed_at = (u8 *)(hdr + 1); full = (u8 *)(hdr + 370); oflags = flags;
-    nseen = oldest = 0; clear_first(); top = seen; last0 = last1 = last2 = -1; new_serial();
+    corners_out += (u32)nseen; nseen = oldest = 0; clear_first(); top = seen; last0 = last1 = last2 = -1; new_serial();
 }
 /* Room for a shape of 8 corners in an open command with these flags. */
 #define PACKED_ROOM(f) if (packed_at >= full || oflags != (f) || nseen > GS_K_MAX - 8) packed_open(f); \
@@ -251,6 +263,7 @@ static int corner_c(const GrVertex *v, int nr);
 #else
 #define IN_C(name) name
 #endif
+static void put_from_w(u32 join);
 static void put_new(u32 join);
 static int corner(const GrVertex *v, int nr);        /* a corner's number, -1: it is new and in *fresh++, -2: s or t does not fit */
 #define PLACE(v) (((v)->x ^ (v)->y * 32 ^ (v)->x >> 7) & 255)
@@ -272,6 +285,7 @@ static int join_corner(int pq, int k) {
 static int outside;                                             /* the sides on which every corner so far is outside */
 static bits_t same_w; static float same_z;                      /* the last 1/w, and 16 divided by it: flat pictures have one for everything */
 #ifdef __WATCOMC__
+static void line_miss(corner_t *o);
 #include "corner.h"
 #endif
 /* In the order they were asked: if two shared a slot, the last one's numbers are in it. */
@@ -440,8 +454,81 @@ static void put_other(u32 join, const corner_t *o) {
     if (f & TWO_CONTROL) packed_at[1] = (u8)two;
     packed_at = p;
 }
+/* GS_K_FROMW */
+#define SHADE_FROMW(into, v, old, grey_too) { \
+    u32 c_ = (v), d_ = c_ ^ (old); \
+    if (d_ >> 24) { into |= 3; if (grey_too && !((c_ ^ c_ >> 8) & 0xffff)) { u32 g_ = c_ >> 24 << 8 | (c_ & 255); STORE(p, g_); p += 2; into |= 8; } else { STORE(p, c_); p += 4; } } \
+    else if (d_) { STORE(p, c_); if (!((c_ ^ c_ >> 8) & 0xffff)) { p++; into |= 1; } else { p += 3; into |= 2; } } }
+static void put_from_w(u32 join) {
+    corner_t *o = top, *n = o + 1, *e; u8 *p = packed_at; u32 two = 0, f = oflags, d; 
+    top = n; join <<= 6;
+    TOUCH(p + 32);
+    where[PLACE(n)] = (u8)nseen;
+    if (n->on_line == 2) {
+        e = &seen[(int)n->place + 1 - oldest]; p += 3;
+        SHADE_FROMW(two, n->c, e->c, 1)
+        if (n->s != e->s || n->t != e->t) PAIR(join, 2, n->s - e->s, n->t - e->t, n->s, n->t)
+        if (n->s1 != e->s1 || n->t1 != e->t1) PAIR(two, 4, n->s1 - e->s1, n->t1 - e->t1, n->s1, n->t1)
+        packed_at[0] = (u8)(join | 2); packed_at[1] = (u8)(nseen++ - (int)n->place); packed_at[2] = (u8)two; packed_at = p;
+        return;
+    }
+    nseen++; p += 2;
+    PAIR(join, 4, n->x - o->x, n->y - o->y, n->x, n->y)
+    SHADE_FROMW(two, n->c, o->c, n->on_line)
+    STEPS(join, 2, n->w, o->w)
+    if (!n->on_line) { if (n->z == o->z) two |= 4; else { STORE(p, n->z); p += 4; two |= 12; } }
+    if (f & NEED_FOGW && n->fw != n->w) {
+        d = n->fw - o->fw;
+        if (d + 128 < 256u) { *p++ = (u8)d; two |= 1u << 6; } else if (d + 0x8000u < 0x10000u) { STORE(p, d); p += 2; two |= 2u << 6; } else { STORE(p, n->fw); p += 3; two |= 3u << 6; }
+    }
+    PAIR(join, 0, n->s - o->s, n->t - o->t, n->s, n->t)
+    if (f & NEED_ST1) PAIR(two, 4, n->s1 - o->s1, n->t1 - o->t1, n->s1, n->t1)
+    packed_at[0] = (u8)join; packed_at[1] = (u8)two; packed_at = p;
+}
+/* Looks for a and b among the corners that are not on the line: two that differ enough give one, and it is used when most of the others are on it. */
+static void line_learn(float w, float z) {
+    static float w0, z0, w1, z1, a, b; static int n, bad; float d;
+    if (!(w > 1e-6f && w < 1e6f)) return;
+    if (++line_tries > (line_known ? 4096u : 1024u)) {              /* are three in four corners not on it? Then it is not such a game, or a menu */
+        int off = corners_out + (u32)nseen - line_corners < line_tries + line_tries / 3;
+        line_tries = 0; line_corners = corners_out + (u32)nseen;
+        if (!off) line_wait = 16;
+        else { line_off = 1; n = 0; if (line_wait < 256) line_wait *= 2; line_when = drv.frames; drv.dirty |= 1u << GS_R_TEXCOMBINE; full = NULL; return; }
+    }
+    if (!n) { w0 = w1 = w; z0 = z1 = z; n = 1; bad = 0; return; }
+    d = n == 1 ? 0 : a + b * w - z;
+    if (d > 0.5f || d < -0.5f) { if (++bad > 4 + n / 4) n = 0; return; }
+    if (n == 1 && w < w0 * 1.1f && w > w0 * 0.9f) return;
+    n++;
+    if (w < w0) { w0 = w; z0 = z; } else if (w > w1) { w1 = w; z1 = z; } else if (n > 2) goto known;
+    b = (z1 - z0) / (w1 - w0); a = z0 - b * w0;
+known:
+    if (n < 24 || w1 < w0 * 1.25f || (line_known && line_when == drv.frames)) return;
+    if (line_known) {                       /* the same one again? */
+        float p = a - line_a + (b - line_b) * w0, q = a - line_a + (b - line_b) * w1;
+        if (p < 0.25f && p > -0.25f && q < 0.25f && q > -0.25f) { n = 0; return; }
+    }
+    next_a = a; next_b = b; line_known = line_next = 1; line_when = drv.frames; line_tries = 0; line_corners = corners_out + (u32)nseen; n = 0; full = NULL; drv.dirty |= 1u << GS_R_TEXCOMBINE;
+}
+#ifdef __WATCOMC__
+static void line_miss(corner_t *o) { bits_t z; z.u = o->z; o->on_line = 0; if (!line_off) line_learn(same_w.f, z.f); }        /* from corner.h */
+#endif
+/* What NEED_FROMW needs to know of a new corner. k = where to look for one in the same place, and w = the 1/w that 1/z follows from. corner.h has this too. */
+static void follow(corner_t *o, u32 f, int k, float w) {
+    const corner_t *e; bits_t d, z, near_w;
+    z.u = o->z;
+    if (!(f & NEED_FROMW)) { if (!line_off) line_learn(w, z.f); return; }
+    if (k >= oldest && k < nseen && (e = &seen[k + 1 - oldest], e->x == o->x) && e->y == o->y && e->w == o->w && (!(f & GS_V_OOZ) || e->z == o->z) && (!(f & NEED_FOGW) || e->fw == o->fw)) {
+        o->place = (u32)k; o->on_line = 2; return;
+    }
+    o->on_line = 1;
+    if (!(f & GS_V_OOZ)) return;
+    d.f = w * line_b + line_a - z.f; near_w.f = w;
+    if ((d.u & 0x7fffffffu) > 0x3f000000u || near_w.u > line_most.u) { o->on_line = 0; if (!line_off) line_learn(w, z.f); }                /* half a step of a Voodoo's depth buffer */
+}
 static void IN_C(put_new)(u32 join) {
     const corner_t *o = top; u8 *p = packed_at; u32 two;
+    if (oflags & NEED_FROMW) { put_from_w(join); return; }
     top = (corner_t *)(o + 1); join <<= 6;
     TOUCH(p + 32);
     where[PLACE(o + 1)] = (u8)nseen++;
@@ -539,6 +626,7 @@ static int IN_C(corner)(const GrVertex *v, int nr) {
     m->tag = (u32)k << 8; outside &= k;
     k = where[PLACE(o)];
     if (k >= oldest && k < nseen && same_corner(&seen[k + 1 - oldest], o, f)) return k;
+    if (f & (GS_V_OOZ | NEED_FROMW)) follow(o, f, k, f & NEED_FOGW || !(drv.s.hints & HINT_W_DIFF_TMU0) ? v->oow : v->tmuvtx[0].oow);
     fresh = o + 1;
     return -1;
 }
@@ -602,6 +690,7 @@ static int far_corner(const GrVertex *v, int nr) {
     outside &= k;
     k = where[PLACE(o)];
     if (k >= oldest && k < nseen && same_corner(&seen[k + 1 - oldest], o, f)) return k;
+    if (f & (GS_V_OOZ | NEED_FROMW)) follow(o, f, k, f & NEED_FOGW || !(drv.s.hints & HINT_W_DIFF_TMU0) ? v->oow : v->tmuvtx[0].oow);
     fresh = o + 1;
     return -1;
 }
@@ -613,7 +702,7 @@ static void large_shape(const GrVertex *const *v, int nv, u32 f) {
         far_on = 1; ok = shape(v, nv, f); far_on = 0; memo = LINE(memo_room); slots = (MEMO - 1) * sizeof(memo_t);
         if (ok) was_far = far_by[0] | far_by[1] | far_by[2] | far_by[3];
         far_by[0] = far_by[1] = far_by[2] = far_by[3] = 0; }
-    if (!ok) shape(v, nv, (f & ~GS_V_ST16) | GS_V_STF);
+    if (!ok) shape(v, nv, (f & ~(GS_V_ST16 | NEED_FROMW)) | GS_V_STF);
 }
 /* One vertex. Returns its size in dwords, or 0 if s or t does not fit 12.4. */
 static int encode(u32 *o, const GrVertex *v, u32 f) {
