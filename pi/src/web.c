@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 #include "web.h"
 #include <arpa/inet.h>
+#include <dirent.h>
+#include <fcntl.h>
 #include <math.h>
 #include <poll.h>
 #include <pthread.h>
@@ -9,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/mount.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
@@ -96,10 +99,50 @@ static void reply(int s, const char *status, const char *type, const void *body,
     if (send(s, h, (size_t)k, MSG_NOSIGNAL) != k) return;
     for (const char *p = body; n;) { ssize_t did = send(s, p, n, MSG_NOSIGNAL); if (did <= 0) return; p += did; n -= (size_t)did; }
 }
+// How busy the Pi is, in percent, -1 = not known. Only worked out while somebody has the page open.
+// Processor: our busiest thread, since one thread cannot use more than one core. Not the one that reads the card: it has core 3 to itself, and counts as busy while it waits.
+// Graphics: this GPU counts nothing by itself, but the kernel shows its registers, and one of them says whether it is binning or drawing now. So: look 50 times
+// a second, at uneven times, or the looks fall in step with the frames. The figure is smoothed over about 3 seconds.
+static int cpu_busy = -1, gpu_busy = -1; static double asked;      // guarded by lock
+static bool reads_card(int tid) { cpu_set_t c; CPU_ZERO(&c); return !sched_getaffinity(tid, sizeof c, &c) && CPU_COUNT(&c) == 1 && CPU_ISSET(3, &c); }
+static int busiest(double seconds) {
+    enum { MOST = 32 }; static struct { int tid; unsigned long used; } was[MOST], is[MOST]; int n = 0, best = 0; DIR *d = opendir("/proc/self/task"); if (!d) return -1;
+    for (struct dirent *e; (e = readdir(d)) && n < MOST;) {
+        char p[300], b[512]; int tid = atoi(e->d_name); unsigned long u, k; if (!tid || reads_card(tid)) continue;
+        snprintf(p, sizeof p, "/proc/self/task/%d/stat", tid); FILE *f = fopen(p, "r"); if (!f) continue;
+        size_t got = fread(b, 1, sizeof b - 1, f); fclose(f); b[got] = 0; char *q = strrchr(b, ')');
+        if (!q || sscanf(q + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &u, &k) != 2) continue;
+        is[n].tid = tid; is[n].used = u + k;
+        for (int i = 0; i < MOST; i++) if (was[i].tid == tid) { int v = (int)((double)(u + k - was[i].used) * 100 / (double)sysconf(_SC_CLK_TCK) / seconds + 0.5); if (v > best) best = v; }
+        n++;
+    }
+    closedir(d); memset(was, 0, sizeof was); memcpy(was, is, (size_t)n * sizeof *is); return best > 100 ? 100 : best;
+}
+static int drawing_now(void) {                          // 1, 0, or -1: cannot tell
+    static const char path[] = "/sys/kernel/debug/dri/0/v3d_regs"; static bool tried; char b[4096]; int f = open(path, O_RDONLY | O_CLOEXEC);
+    if (f < 0 && !tried) { tried = true; if (!mount("debugfs", "/sys/kernel/debug", "debugfs", 0, NULL)) f = open(path, O_RDONLY | O_CLOEXEC); }
+    if (f < 0) return -1;
+    ssize_t n = read(f, b, sizeof b - 1); close(f); if (n <= 0) return -1;
+    b[n] = 0; char *p = strstr(b, "V3D_PCS = "); return p ? (strtoul(p + 10, NULL, 16) & 15) != 0 : -1;
+}
+static void *watch(void *arg) {
+    (void)arg; cpu_set_t c; CPU_ZERO(&c); for (int i = 0; i < 3; i++) CPU_SET(i, &c); pthread_setaffinity_np(pthread_self(), sizeof c, &c); setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
+    unsigned seed = 1; double smooth = -1;
+    for (bool fresh = true;;) {
+        pthread_mutex_lock(&lock); bool idle = !asked || clock_now() - asked > 5; if (idle) cpu_busy = gpu_busy = -1; pthread_mutex_unlock(&lock);
+        if (idle) { fresh = true; smooth = -1; sleep(1); continue; }
+        if (fresh) busiest(1);
+        double t = clock_now(); int looks = 0, yes = 0, now = 0;
+        while (clock_now() - t < 1) { if (now >= 0 && (now = drawing_now()) >= 0) { looks++; yes += now; } usleep(10000 + (useconds_t)rand_r(&seed) % 20000); }
+        int cpu = busiest(clock_now() - t); fresh = false;
+        pthread_mutex_lock(&lock); cpu_busy = cpu; smooth = !looks ? -1 : smooth < 0 ? yes * 100.0 / looks : smooth * 0.6 + yes * 40.0 / looks; gpu_busy = smooth < 0 ? -1 : (int)(smooth + 0.5); pthread_mutex_unlock(&lock);
+    }
+    return NULL;
+}
 static void state(int s) {
     static char b[6000]; int n = 0, temp = 0; FILE *f = fopen("/sys/class/thermal/thermal_zone0/temp", "r"); if (f) { if (fscanf(f, "%d", &temp) != 1) temp = 0; fclose(f); }
-    pthread_mutex_lock(&lock); bool live = clock_now() - last_frame < 2;
-    n += snprintf(b + n, sizeof b - (size_t)n, "{\"playing\":%s,\"game\":\"%s\",\"fps\":%.1f,\"kbs\":%.0f,\"tris\":%.0f,\"temp\":%d,\"items\":[", live ? "true" : "false", live ? game : "", live ? fps : 0, live ? kbs : 0, live ? tris : 0, temp / 1000);
+    pthread_mutex_lock(&lock); asked = clock_now(); bool live = asked - last_frame < 2;
+    n += snprintf(b + n, sizeof b - (size_t)n, "{\"playing\":%s,\"game\":\"%s\",\"fps\":%.1f,\"kbs\":%.0f,\"tris\":%.0f,\"temp\":%d,\"cpu\":%d,\"gpu\":%d,\"items\":[", live ? "true" : "false", live ? game : "", live ? fps : 0, live ? kbs : 0, live ? tris : 0, temp / 1000, cpu_busy, gpu_busy);
     for (unsigned i = 0; i < ITEMS; i++) n += snprintf(b + n, sizeof b - (size_t)n, "%s{\"name\":\"%s\",\"group\":\"%s\",\"title\":\"%s\",\"words\":\"%s\",\"value\":%d}", i ? "," : "", items[i].name, items[i].group, items[i].title, items[i].words, touched[i] ? wanted[i] : now_[i]);
     pthread_mutex_unlock(&lock);
     n += snprintf(b + n, sizeof b - (size_t)n, "]}"); reply(s, "200 OK", "application/json", b, (size_t)n);
@@ -157,5 +200,6 @@ bool web_start(int port) {
     if (l < 0) return false;
     setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
     if (bind(l, (struct sockaddr *)&a, sizeof a) || listen(l, 8) || pthread_create(&t, NULL, serve, (void *)(intptr_t)l)) { perror("web page"); close(l); return false; }
-    pthread_detach(t); fprintf(stderr, "web page on port %d\n", port); return true;
+    pthread_detach(t); if (!pthread_create(&t, NULL, watch, NULL)) pthread_detach(t);
+    fprintf(stderr, "web page on port %d\n", port); return true;
 }
