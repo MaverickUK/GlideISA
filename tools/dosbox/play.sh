@@ -15,4 +15,8 @@ if [ -n "$direct" ]; then
     # needs a way in to the Pi. SSH="ssh -F file name" for one that needs settings
     f=$(mktemp -u); mkfifo "$f"; ssh=${SSH:-ssh $PI}; trap 'kill $t 2>/dev/null; rm -f "$f"; $ssh "sudo pkill -x glide_pi; sudo systemctl start glide_pi"' EXIT
     $ssh "sudo systemctl stop glide_pi; sudo LD_LIBRARY_PATH=/opt/glide/lib \${GLIDE_PI:-/usr/local/bin/glide_pi} --play - --view $PORT --web 8080" < "$f" & GLIDEISA_STREAM=$f ./dosbox -conf play.conf "${c[@]}"
-else GLIDEISA_USB=${BB48R:-auto} ./dosbox -conf play.conf "${c[@]}"; fi
+else
+    # other devices may have a serial port too: on a Mac, look for the BB48R's own name
+    [ -n "$BB48R" ] || ! command -v ioreg >/dev/null || { BB48R=$(ioreg -r -n Pico -l | sed -n 's/.*"IOCalloutDevice" = "\(.*\)"/\1/p' | head -1); [ -n "$BB48R" ] || { echo "No BB48R on USB"; exit 1; }; }
+    GLIDEISA_USB=${BB48R:-auto} ./dosbox -conf play.conf "${c[@]}"
+fi

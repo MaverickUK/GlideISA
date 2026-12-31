@@ -16,7 +16,7 @@
 | `TMUS=1` | Say there is one texture unit, like a Voodoo 1. Normally two, like a Voodoo 2. For games that misbehave with two |
 | `WAIT=20` | Seconds to wait for the Pi to start |
 | `READBACK=0` | Never read the picture back: reads are black. For a game that does it all the time and becomes slow |
-| `SHAPES=ON` | An experiment for Quake, off by default: the Pi remembers the shapes of monsters and weapons, which saves the PC most of its work on them. Needs renderer 0.27, and earlier ones draw no monsters |
+| `SHAPES=ON` | An experiment for Quake, off by default: the Pi remembers the shapes of monsters and weapons, which saves the PC most of its work on them. Needs renderer 0.28, and earlier ones draw no monsters |
 | `INTRO=OFF` or `FIRST` | No [start-up animation](../../settings/README.md#the-start-up-animation), or only for the first game since the PC was switched on. Normally for every game |
 | `PISPEED=1150` | Run the Pi's processor at this many MHz while this game is open, up to 1300 in steps of 25 ([overclocking](../../settings/README.md#overclocking-the-pi)). Normally `NORMAL`, 1000 |
 | `PIGRAPHICS=325` | The same for its graphics, up to 400. Normally `NORMAL`, 300 |

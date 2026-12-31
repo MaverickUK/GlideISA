@@ -101,15 +101,15 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
 #define GS_NAME     0x16
 #define GS_NAME_MAX 32
 /* SHAPE, MODEL, SHAPES: shapes the Pi remembers, for models that are drawn again and again: the PC sends their corners once, and after that only which
- * shapes, how they stand and how light each corner is. The Pi works out where the corners are on the screen. Only if the player asked for it (renderer 0.27
+ * shapes, how they stand and how light each corner is. The Pi works out where the corners are on the screen. Only if the player asked for it (renderer 0.28
  * and later; earlier ones skip all three and draw nothing of it).
  * SHAPE: number | GS_SHAPE_FAN if it is a fan and not a strip, then two dwords for each corner, 3 to GS_SHAPE_MOST: x | y << 8 | z << 16, whole numbers
  *   from 0 to 255; and s, t as in GS_V_ST16. Each number is one more than the last one, and 0 starts again: the Pi forgets all the others. */
 #define GS_SHAPE     0x17
 #define GS_SHAPE_FAN 0x80000000ul
 #define GS_SHAPE_MOST 120
-#define GS_SHAPE_NUMBERS 32768ul                /* shapes at the most, */
-#define GS_SHAPE_CORNERS 524288ul               /* and their corners together */
+#define GS_SHAPE_NUMBERS 65535ul                /* shapes at the most, */
+#define GS_SHAPE_CORNERS 1048576ul              /* and their corners together */
 /* MODEL: flags = first value, payload = floats for it and the ones after it. Values GS_M_VIEW: middle x, half width, middle y, half height, and
  *   what 1/w is multiplied by. GS_M_MATRIX: OpenGL's 16, from a shape's own x, y, z to clip coordinates. */
 #define GS_MODEL     0x18

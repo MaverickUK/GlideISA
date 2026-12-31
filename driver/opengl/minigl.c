@@ -449,7 +449,7 @@ static void flush(int final) {
 }
 /* What is known: number k is known_shapes[k], found through slots[], or by being the one after the last, as it nearly always is. */
 typedef struct { u32 sum1, sum2, light, n; } known_t;
-#define SLOTS 65536u
+#define SLOTS 131072u                    /* twice the shapes, so that the one looked for is near its place */
 static known_t *known_shapes; static u16 *slots; static u32 nknown, known_corners, expected;
 static void shapes_forget(void) { memset(slots, 0, SLOTS * 2); nknown = known_corners = expected = 0; }
 static void shapes_open(void) {
