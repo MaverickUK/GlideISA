@@ -28,6 +28,7 @@ static u32 get_pair(int how, u32 old) {
     u32 v = take(how + 1); int x = how == 1 ? (signed char)v : (s32)(v << 20) >> 20, y = how == 1 ? (signed char)(v >> 8) : (s32)(v << 8) >> 20;
     return ((old + (u32)x) & 0xffff) | ((old >> 16) + (u32)y) << 16;
 }
+static u32 get_step(int how, u32 old) { return !how ? old : how == 1 ? old + ((u32)(s32)(signed char)take(1) << 10) : how == 2 ? old + ((u32)(s32)(s16)take(2) << 10) : take(3) << 10; }
 typedef struct { u32 xy, c, w, z, fw, st, st1, f[4]; } v_t;
 static float fl(u32 u) { bits_t b; b.u = u; return b.f; }
 static GrVertex game(const v_t *v, u32 f) {
@@ -52,7 +53,7 @@ static void packed(u32 f, const u32 *p, u32 len) {
             u32 c = f & (GS_V_COLOR | GS_V_OOZ | GS_K_TWO | GS_K_FOGW) ? take(1) : 0; v_t *v = &seen[n + 1]; *v = seen[n]; now = ++n;
             v->xy = get_pair(a >> 4 & 3, v->xy);
             if (f & GS_V_COLOR) switch (c & 3) { case 1: v->c = (v->c & 0xff000000) | take(1) * 0x10101u; break; case 2: v->c = (v->c & 0xff000000) | take(3); break; case 3: v->c = take(4); }
-            v->w = get_long(a >> 2 & 3, v->w); v->z = get_long(c >> 2 & 3, v->z); v->fw = get_long(c >> 6, v->fw);
+            v->w = (f & GS_K_STEPS ? get_step : get_long)(a >> 2 & 3, v->w); v->z = get_long(c >> 2 & 3, v->z); v->fw = (f & GS_K_STEPS ? get_step : get_long)(c >> 6, v->fw);
             if (f & GS_V_STF) for (int i = 0; i < (f & GS_K_TWO ? 4 : 2); i++) v->f[i] = take(4);
             else { v->st = get_pair(a & 3, v->st); v->st1 = get_pair(c >> 4 & 3, v->st1); }
             g[now] = game(v, f);

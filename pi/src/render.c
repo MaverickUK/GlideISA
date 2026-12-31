@@ -983,6 +983,12 @@ static uint32_t get_long(bytes_t *b, int code, uint32_t old) {
     int sh = code == 1 ? 16 : 8;
     return old + (uint32_t)((int32_t)(take(b, code + 1) << sh) >> sh);
 }
+static uint32_t get_step(bytes_t *b, int code, uint32_t old) {       // GS_K_STEPS
+    if (!code) return old;
+    if (code == 3) return take(b, 3) << 10;
+    int sh = code == 1 ? 24 : 16;
+    return old + ((uint32_t)((int32_t)(take(b, code) << sh) >> sh) << 10);
+}
 // Night in GTA (lab.night): the picture's alpha, which the game does not use, holds how far away each pixel is.
 static char name_[GS_NAME_MAX + 1];
 static bool night_on(void) { return lab.night && views == 1 && !samples && !to_front && !making && night_game(name_); }
@@ -1105,8 +1111,8 @@ static void add_tris(const vert_t *v, const uint16_t *at, int n) {
 static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
     enum { MOST = 10, OUT = 3 * 1024 };
     static uint32_t seen[GS_K_MAX + 1][MOST]; static vert_t done[GS_K_MAX + 1]; static uint16_t out[OUT];
-    uint16_t tri[3] = { 0 }; uint32_t f = flags & 31; bool two = flags & GS_K_TWO, own = flags & GS_K_FOGW; int nseen = 0, corners = 0, nout = 0;
-    if (flags & 0x80 || ((f & GS_V_ST16) && (f & GS_V_STF))) return false;
+    uint16_t tri[3] = { 0 }; uint32_t f = flags & 31; bool two = flags & GS_K_TWO, own = flags & GS_K_FOGW, steps = flags & GS_K_STEPS; int nseen = 0, corners = 0, nout = 0;
+    if ((steps || f & GS_V_ST16) && f & GS_V_STF) return false;
     int st = f & GS_V_STF ? two ? 4 : 2 : f & GS_V_ST16 ? two ? 2 : 1 : 0, size = 1 + !!(f & GS_V_COLOR) + !!(f & GS_V_OOW) + !!(f & GS_V_OOZ) + own + st;
     const corner_t k = corner_now(f, two, own); centred = false;
     bytes_t b = { (const uint8_t *)d, (const uint8_t *)(d + len) };
@@ -1127,9 +1133,9 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
                 int how = c & 3; v[1] = old[1]; o++;
                 if (how == 1) v[1] = (old[1] & 0xff000000) | take(&b, 1) * 0x010101u; else if (how == 2) v[1] = (old[1] & 0xff000000) | take(&b, 3); else if (how == 3) v[1] = take(&b, 4);
             }
-            if (f & GS_V_OOW) { v[o] = get_long(&b, one >> 2 & 3, old[o]); o++; }
+            if (f & GS_V_OOW) { v[o] = (steps ? get_step : get_long)(&b, one >> 2 & 3, old[o]); o++; }
             if (f & GS_V_OOZ) { v[o] = get_long(&b, c >> 2 & 3, old[o]); o++; }
-            if (own) { v[o] = get_long(&b, c >> 6, old[o]); o++; }
+            if (own) { v[o] = (steps ? get_step : get_long)(&b, c >> 6, old[o]); o++; }
             if (f & GS_V_ST16) { v[o] = get_pair(&b, one & 3, old[o]); o++; if (two) { v[o] = get_pair(&b, c >> 4 & 3, old[o]); o++; } }
             else while (o < size) v[o++] = take(&b, 4);
             corner(&k, v, &done[now]);

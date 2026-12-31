@@ -288,6 +288,9 @@ with a pretend card that only counts. So waiting for the bus is not in these tim
 - **Fewer bytes for repeated textures (not in `prebuilt/` either).** Quake counts a wall's texture from the middle of the level, which often does not fit the short form. The driver now moves such a shape by whole repeats, which looks the same.
   The same frames drawn again with `tools/speed/redrive.c`: Quake `demo2` 9.93 to 6.91 MB (-30%), a walk 12.16 to 11.00 (-10%), `demo1` 16.86 to 16.49 (-2%); Tomb Raider, GTA and Blood within 0.4%.
   Of 330 pictures 276 are identical, and in the worst one 0.008% of the values are more than 16 of 255 apart. On the PC, 106 bytes a wall instead of 154.
+- **1/w in steps** (`GS_K_STEPS`): sent to 1 part in 8,192, twice as fine as a Voodoo's depth buffer. **The Pi needs renderer 0.26 before a driver with this is used; an earlier one draws none of the packed triangles.**
+  With the line above, against 0.20: Quake `demo2` -33%, the walk -13%, `demo1` -10%; two Tomb Raider recordings -7% and -8%, GTA -2%, Blood -0.2%. Every triangle of Tomb Raider and GTA is the same but for that rounding.
+  Pictures of the start of seven recordings and of play in Tomb Raider, GTA and Blood: at most 0.041% of a picture's values are more than 16 of 255 apart, scattered single pixels. The PC's time did not change measurably.
 - **The bus's gap setting is not worth using.** Intel's bridges of that time (82371, data sheet 290550, page 33) force a gap of 3.5 bus clocks after a port write, and this PC adds one.
   Without the added one, an 8-bit write to an empty port took 1.131 instead of 1.189 microseconds, and 4 bytes 3.425 instead of 3.474.
 

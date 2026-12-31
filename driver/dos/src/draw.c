@@ -180,7 +180,7 @@ void prim_close(void) {
     if (bp == (u8 *)(hdr + 1)) stage_trim(hdr);             /* everything was off the screen */
     else if (bp) {
         STORE(bp, 0);
-        hdr[0] = (u32)GS_HDR(GS_PACKED, (oflags & 0x1f) | (oflags & NEED_ST1 ? GS_K_TWO : 0) | (oflags & NEED_FOGW ? GS_K_FOGW : 0), packed_end() - (hdr + 1));
+        hdr[0] = (u32)GS_HDR(GS_PACKED, (oflags & 0x1f) | (oflags & NEED_ST1 ? GS_K_TWO : 0) | (oflags & NEED_FOGW ? GS_K_FOGW : 0) | ((oflags & (GS_V_OOW | GS_V_STF)) == GS_V_OOW ? GS_K_STEPS : 0), packed_end() - (hdr + 1));
         stage_trim(packed_end());
     } else hdr[0] = (u32)GS_HDR(oflags & NEED_ST1 ? GS_TRIS2 : GS_TRIS, oflags & 0xff, ocount * osize);
     hdr = NULL; bp = full = NULL;
@@ -233,6 +233,13 @@ static void large_shape(const GrVertex *const *v, int nv, u32 f);
     if (d_) { \
         if (d_ + 0x800000u < 0x1000000u) { STORE(p, d_); if (d_ + 0x8000u < 0x10000u) { p += 2; into |= 1u << (shift); } else { p += 3; into |= 2u << (shift); } } \
         else { STORE(p, (v)); p += 4; into |= 3u << (shift); } } }
+/* 1/w, in the steps of GS_K_STEPS */
+#define STEPS(into, shift, v, old) { \
+    u32 d_ = (v) - (old); \
+    if (d_) { \
+        if (d_ + 128 < 256u) { *p++ = (u8)d_; into |= 1u << (shift); } \
+        else if (d_ + 0x8000u < 0x10000u) { STORE(p, d_); p += 2; into |= 2u << (shift); } \
+        else { STORE(p, (v)); p += 3; into |= 3u << (shift); } } }
 #define SHADE(into, v, old) { \
     u32 c_ = (v), d_ = c_ ^ (old); \
     if (d_) { STORE(p, c_); if (d_ >> 24) { p += 4; into |= 3; } else if (!((c_ ^ c_ >> 8) & 0xffff)) { p++; into |= 1; } else { p += 3; into |= 2; } } }
@@ -244,7 +251,7 @@ static void put_other(u32 join, const corner_t *o) {
     if ((f & ~(u32)(GS_V_COLOR | GS_V_OOZ)) == (GS_V_ST16 | GS_V_OOW | NEED_ST1)) {
         PAIR(join, 4, o[1].x - o->x, o[1].y - o->y, o[1].x, o[1].y)
         SHADE(two, o[1].c, o->c)                                    /* what is not in use is 0 in both, and sends nothing */
-        LONG(join, 2, o[1].w, o->w)
+        STEPS(join, 2, o[1].w, o->w)
         LONG(two, 2, o[1].z, o->z)
         PAIR(join, 0, o[1].s - o->s, o[1].t - o->t, o[1].s, o[1].t)
         PAIR(two, 4, o[1].s1 - o->s1, o[1].t1 - o->t1, o[1].s1, o[1].t1)
@@ -254,9 +261,10 @@ static void put_other(u32 join, const corner_t *o) {
     if (!(f & TWO_CONTROL)) p--;
     PAIR(join, 4, o[1].x - o->x, o[1].y - o->y, o[1].x, o[1].y)
     if (f & GS_V_COLOR) SHADE(two, o[1].c, o->c)
-    if (f & GS_V_OOW) LONG(join, 2, o[1].w, o->w)
+    if (f & GS_V_STF) LONG(join, 2, o[1].w, o->w)
+    else if (f & GS_V_OOW) STEPS(join, 2, o[1].w, o->w)
     if (f & GS_V_OOZ) LONG(two, 2, o[1].z, o->z)
-    if (f & NEED_FOGW) LONG(two, 6, o[1].fw, o->fw)
+    if (f & NEED_FOGW) { if (f & GS_V_STF) LONG(two, 6, o[1].fw, o->fw) else STEPS(two, 6, o[1].fw, o->fw) }
     if (f & GS_V_ST16) {
         PAIR(join, 0, o[1].s - o->s, o[1].t - o->t, o[1].s, o[1].t)
         if (f & NEED_ST1) PAIR(two, 4, o[1].s1 - o->s1, o[1].t1 - o->t1, o[1].s1, o[1].t1)
@@ -276,14 +284,14 @@ static void put_new(u32 join) {
     if (oflags == (GS_V_ST16 | GS_V_OOW)) {
         p++;
         PAIR(join, 4, o[1].x - o->x, o[1].y - o->y, o[1].x, o[1].y)
-        LONG(join, 2, o[1].w, o->w)
+        STEPS(join, 2, o[1].w, o->w)
         PAIR(join, 0, o[1].s - o->s, o[1].t - o->t, o[1].s, o[1].t)
         bp[0] = (u8)join; bp = p;
     } else if ((oflags & ~(u32)(GS_V_COLOR | GS_V_OOZ)) == (GS_V_ST16 | GS_V_OOW)) {
         p += 2; two = 0;
         PAIR(join, 4, o[1].x - o->x, o[1].y - o->y, o[1].x, o[1].y)
         SHADE(two, o[1].c, o->c)
-        LONG(join, 2, o[1].w, o->w)
+        STEPS(join, 2, o[1].w, o->w)
         LONG(two, 2, o[1].z, o->z)
         PAIR(join, 0, o[1].s - o->s, o[1].t - o->t, o[1].s, o[1].t)
         bp[0] = (u8)join; bp[1] = (u8)two; bp = p;
@@ -354,7 +362,7 @@ static int corner(const GrVertex *v, int nr) {
             same_w.u = in[8];
             a.f = v->tmuvtx[0].sow * z + STEP_ONE; b.f = v->tmuvtx[0].tow * z + STEP_ONE; same_z = z;
         }
-        o->w = in[8]; o->fw = 0; o->s1 = o->t1 = 0; o->z = f & GS_V_OOZ ? in[6] : 0;
+        o->w = GS_STEP(in[8]); o->fw = 0; o->s1 = o->t1 = 0; o->z = f & GS_V_OOZ ? in[6] : 0;
         i = (int)(a.u - ONE_BITS); k = (int)(b.u - ONE_BITS);
         o->s = i; o->t = k;
         if ((u32)(i + 32700) > 65400u || (u32)(k + 32700) > 65400u) return -2;
@@ -494,7 +502,7 @@ static int work_out(corner_t *o, const GrVertex *v, u32 f) {
     if (f & GS_V_OOW) {
         a.u = in[8];
         if ((f & (GS_V_ST16 | GS_V_STF)) && (drv.s.hints & HINT_W_DIFF_TMU0)) a.u = in[11];
-        o->w = a.u;
+        o->w = f & GS_V_STF ? a.u : GS_STEP(a.u);
     }
     o->z = f & GS_V_OOZ ? in[6] : 0;
     if (f & GS_V_ST16) {
@@ -517,7 +525,7 @@ static int work_out(corner_t *o, const GrVertex *v, u32 f) {
         o->s = o->t = o->s1 = o->t1 = 0;
         if (f & GS_V_STF) { o->s = (int)in[9]; o->t = (int)in[10]; if (f & NEED_ST1) { o->s1 = (int)in[12]; o->t1 = (int)in[13]; } }
     }
-    o->fw = f & NEED_FOGW ? in[8] : 0;
+    o->fw = !(f & NEED_FOGW) ? 0 : f & GS_V_STF ? in[8] : GS_STEP(in[8]);
     return 1;
 }
 

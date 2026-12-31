@@ -109,7 +109,7 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
  * With plain TRIS both units use the same s and t (renderer 0.4 and later). */
 #define GS_TRIS2    0x0D
 
-/* PACKED: triangles in as few bytes as possible. Flags = GS_V_* attributes | GS_K_TWO | GS_K_FOGW. Payload = bytes, lowest first, zeros at the end.
+/* PACKED: triangles in as few bytes as possible. Flags = GS_V_* attributes | GS_K_TWO | GS_K_FOGW | GS_K_STEPS. Payload = bytes, lowest first, zeros at the end.
  * Every command starts afresh, with no triangle and no vertices. For each vertex:
  *   byte 1, bits 7-6: 0 = one of the three that start a triangle. 1 to 3 = makes a triangle with edge 0-1, 1-2 or 2-0 of the last one,
  *                     and the new corners 0, 1, 2 are the start of that edge, its end, and this vertex.
@@ -121,10 +121,15 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
  *   then x y, colour, 1/w, 1/z, second 1/w, s t, second s t. Each is sent as the difference from the last new vertex (all zeros at first).
  *   pair: 1 = two signed bytes, 2 = two signed 12-bit numbers, 3 = the whole dword itself.
  *   long: 0 = no change, 1 = signed 16 bits, 2 = signed 24 bits, 3 = the whole dword itself. The bits of a float count as an integer.
+ *   With GS_K_STEPS both 1/w are a "step" instead: the bits of the float, rounded to a multiple of 1024 and divided by it.
+ *   step: 0 = no change, 1 = signed 8 bits, 2 = signed 16 bits, 3 = the step itself in 24 bits.
  *   With GS_V_STF s, t are always whole. At most 250 new vertices. Decoded vertices are exactly those of TRIS. */
 #define GS_PACKED   0x0E
 #define GS_K_TWO    0x20   /* a second s, t for unit 1, as in TRIS2 */
 #define GS_K_FOGW   0x40   /* a second 1/w, for fog and depth. The first is then only for the textures (renderer 0.6 and later) */
+#define GS_K_STEPS  0x80   /* 1/w to 1 part in 8192, twice as fine as a Voodoo's depth buffer: a byte less. Not with GS_V_STF, whose s/w needs the
+                              exact 1/w (renderer 0.26 and later; earlier ones draw nothing of it) */
+#define GS_STEP(bits) (((bits) + 512u) >> 10)
 #define GS_K_MAX    250
 
 /* Vertex attributes, sent in this order. x and y always come first, in one dword. */
