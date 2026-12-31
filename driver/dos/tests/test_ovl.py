@@ -195,7 +195,7 @@ for y in range(33): assert struct.unpack('<101H', ovl.u.mem_read(0x40000 + 256 *
 assert ovl.lock(0, 1, 0, 0, 0) and struct.unpack('<2H', ovl.u.mem_read(ovl.lfb[1] + 2048 * 479 + 1276, 4))[1] == (8 + 101 * 33 + 1 + 640 * 480) * 7 & 0xffff
 ovl('grLfbUnlock', 0, 1); ovl('grSstWinClose'); ovl.version = 2; n += 1
 assert ovl.clock, 'the clock was read'
-log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.20\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
+log = bytes(ovl.files['GLIDEISA.LOG']).decode(); assert log.startswith('Glide ISA 0.21\r\n') and log.count(', frames ') == n and log.count('\n') == n + 1, log
 # the player's picture settings and the start-up animation, from the file to the stream
 def look(text, op=0x13):
     o = Ovl(OVL, {'GLIDEISA.CFG': bytearray(text.replace(' ', '\r\n').encode())}); o('grGlideInit'); assert o('grSstWinOpen', 0, 7, 0, 0, 0, 2, 1); d = bytes(o.stream); i = 0; got = None

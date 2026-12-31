@@ -1,6 +1,6 @@
 # Status
 
-Last updated 30 December 2026.
+Last updated 31 December 2026.
 
 | Part | Version | Tested how | Not yet tested |
 |---|---|---|---|
@@ -9,9 +9,9 @@ Last updated 30 December 2026.
 | [Pi cover](../hardware/pi-cover/README.md) | 1 | Fit against models of the Pi and the rev B card | Never printed or fitted. How warm the Pi gets under it |
 | Firmware | 0.3.1 | **On a real chip, the BB48R's: [the whole ISA side](#the-isa-side-on-a-real-chip)**, with the chip playing the PC as well. PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it. `bb48r_link` and `bb48r_self_test` have run on a real BB48R ([link](#the-link-on-real-wires), [ISA side](#the-isa-side-on-a-real-chip)) | A real Pico 2 |
-| Pi renderer | 0.25 | 101,108 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
-| DOS driver | 0.20 | 258,843 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
-| Windows driver | 0.20 | The real DLLs under Wine (0.17 to 0.20 only compiled), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
+| Pi renderer | 0.26 | 101,108 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
+| DOS driver | 0.21 | 258,843 checks against a pretend card; its own code [timed on a real Pentium](#what-it-costs-the-processor); Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Windows driver | 0.21 | The real DLLs under Wine (0.17 to 0.21 only compiled), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
 | Settings programs | 0.1 | 150,075 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98. All of it was repeated on 30 December with the overclocking sliders: both programs' 12 checks pass. Both programs run on a [real PC](#first-run-on-a-real-old-pc-a-packard-bell) | On a real PC: the mouse in DOS, `/16`, `/8` and `/4`, large fonts, `GLIDEISA.CPL` |
 | Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 72,028 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome. All of it [on a Pi Zero W](#first-run-on-a-real-pi-a-zero-w), the page over Wi-Fi; the effects on a Zero 2 W too. The page's game name and screenshot button on the Zero 2 W, with Quake and GTA played through the wires, in Chrome. [Night in GTA](mods/README.md) on the Zero 2 W, from a recording and in play | Wi-Fi while reading a real card |
@@ -266,8 +266,8 @@ Clocks for each triangle, counted on the real files in an emulator with a simple
 | OpenGL walls, one texture, with `opengl32.dll` | 1,665 | 1,100 |
 | OpenGL models, with `opengl32.dll` | 2,778 | 1,198 |
 
-**Being worked on, 31 December 2026: less work for the Packard Bell.** Measured on the PC itself (Pentium MMX, 199 MHz, MS-DOS mode) with `tools/speed/pc`: the driver's own source,
-with a pretend card that only counts. So waiting for the bus is not in these times, and no game or real card has been timed yet. The finished drivers in `prebuilt/` are still 0.20.
+**Driver 0.21, 31 December 2026: less work for the Packard Bell.** Measured on the PC itself (Pentium MMX, 199 MHz, MS-DOS mode) with `tools/speed/pc`: the driver's own source,
+with a pretend card that only counts. So waiting for the bus is not in these times, and no game or real card has been timed yet. The table is of the versions during the work; the finished 0.21 differs from the last by its number only.
 
 | Clocks, measured | 0.20 | Now | |
 |---|---|---|---|
@@ -285,12 +285,15 @@ with a pretend card that only counts. So waiting for the bus is not in these tim
 - **With 16 KB of a game's own data read between two walls** the new driver is 7% slower (8,868 and 9,530 clocks): the tables then come from memory each time. With 8 KB it is 8% quicker.
 - **Lines are read before they are written**, by an instruction of its own: Watcom drops a read whose value is not used, `volatile` or not. Writes that miss the cache went from 57 a wall to 1.
 - **The code for a corner lies together** in `draw.c`. Spread out, 5.6 reads of code a wall missed the cache, which cost about 200 clocks.
-- **Fewer bytes for repeated textures (not in `prebuilt/` either).** Quake counts a wall's texture from the middle of the level, which often does not fit the short form. The driver now moves such a shape by whole repeats, which looks the same.
+- **Fewer bytes for repeated textures.** Quake counts a wall's texture from the middle of the level, which often does not fit the short form. The driver now moves such a shape by whole repeats, which looks the same.
   The same frames drawn again with `tools/speed/redrive.c`: Quake `demo2` 9.93 to 6.91 MB (-30%), a walk 12.16 to 11.00 (-10%), `demo1` 16.86 to 16.49 (-2%); Tomb Raider, GTA and Blood within 0.4%.
   Of 330 pictures 276 are identical, and in the worst one 0.008% of the values are more than 16 of 255 apart. On the PC, 106 bytes a wall instead of 154.
 - **1/w in steps** (`GS_K_STEPS`): sent to 1 part in 8,192, twice as fine as a Voodoo's depth buffer. **The Pi needs renderer 0.26 before a driver with this is used; an earlier one draws none of the packed triangles.**
   With the line above, against 0.20: Quake `demo2` -33%, the walk -13%, `demo1` -10%; two Tomb Raider recordings -7% and -8%, GTA -2%, Blood -0.2%. Every triangle of Tomb Raider and GTA is the same but for that rounding.
   Pictures of the start of seven recordings and of play in Tomb Raider, GTA and Blood: at most 0.041% of a picture's values are more than 16 of 255 apart, scattered single pixels. The PC's time did not change measurably.
+  On the Zero 2 W, renderer 0.26 draws streams of both drivers alike, 57 frames a second in Quake's busiest scene and 200 in Tomb Raider. Not yet tried through the wires or the card.
+- **Estimates for this PC with the card**, at 3.5 MB/s, which is not measured: our driver and the bus together take about 35 ms a frame in Quake's busiest scene (42 with 0.20), 8 to 10 in ordinary ones, 8 to 11 in Tomb Raider,
+  1.5 in GTA and 48 in Blood (67). The game's own work comes on top: GLQuake with the Voodoo 2 took 24 ms a frame for everything.
 - **The bus's gap setting is not worth using.** Intel's bridges of that time (82371, data sheet 290550, page 33) force a gap of 3.5 bus clocks after a port write, and this PC adds one.
   Without the added one, an 8-bit write to an empty port took 1.131 instead of 1.189 microseconds, and 4 bytes 3.425 instead of 3.474.
 

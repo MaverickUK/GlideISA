@@ -1,4 +1,4 @@
-# DOS Glide driver 0.20
+# DOS Glide driver 0.21
 
 `GLIDE2X.OVL` replaces 3dfx's file of the same name for DOS games. It needs firmware 0.2 and `glide_pi` 0.11 or later, 0.12 for the picture settings, or 0.14 for the start-up animation; to read the picture back, firmware 0.3.
 **Not yet run with a real card.** The Grand Theft Auto 3dfx demo runs on it in DOSBox. [What has been tested](../../docs/status.md).
@@ -41,6 +41,8 @@ Needs [Open Watcom 2](https://github.com/open-watcom/open-watcom-v2/releases) fo
     make WATCOM=/path/to/watcom test-ovl    # the OVL itself on an emulated 386 (pip install unicorn)
 
 `tests/dosbox/run_demo.sh` runs a real 3dfx program under DOS/4GW, in DOSBox with a [virtual card](../../tools/dosbox/README.md).
+
+New in 0.21: 14 to 48% less work for the processor, measured on a Pentium MMX, and 2 to 33% fewer bytes in Quake, Tomb Raider and GTA. **Update `glide_pi` to 0.26 first**: an older one draws none of this driver's triangles.
 
 New in 0.20: tells the Pi the program's file name, such as `DEMOFX.EXE`, for its web page. An older `glide_pi` ignores it.
 New in 0.19: `PISPEED` takes a speed in MHz, and `PIGRAPHICS`. The old `PISPEED=FAST` still means 1100.
