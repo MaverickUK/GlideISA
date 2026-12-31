@@ -1,4 +1,6 @@
-"""A rough Pentium (P5) clock count of a trace of addresses: pairing rules and the manual's clocks, perfect caches and branch prediction."""
+"""A rough Pentium (P5) clock count of a trace of addresses: pairing rules and the manual's clocks, perfect caches and branch prediction.
+A division takes 39 clocks (19 if the game asks for single precision), but only the next floating-point instruction waits for it."""
+DIVIDE=39
 from capstone import *
 from capstone.x86 import *
 md=Cs(CS_ARCH_X86,CS_MODE_32); md.detail=True
@@ -28,7 +30,7 @@ def info(code,a):
     elif m.startswith('rep'): c=0
     elif m=='sahf': c=2
     elif m in('fnstsw',): c=5
-    elif m.startswith('fdiv'): c=19
+    elif m.startswith('fdiv'): c=1
     elif m.startswith('fist'): c=6
     elif m.startswith('fst'): c=2
     elif m.startswith('fcom'): c=1
@@ -40,14 +42,17 @@ def info(code,a):
     elif m in('mul','cdq'): c=11 if m=='mul' else 2
     else: c=2
     if p66: c+=1
-    return dict(m=m,c=c,p=pair,R=R,W=W,fl=m in('cmp','test','add','sub','and','or','xor','inc','dec'),mem=mem,addr={base(i.reg_name(x)) for o in ops if o.type==X86_OP_MEM for x in(o.mem.base,o.mem.index) if x}-{'esp'})
+    return dict(m=m,fp=m[0]=='f',div=m.startswith('fdiv'),c=c,p=pair,R=R,W=W,fl=m in('cmp','test','add','sub','and','or','xor','inc','dec'),mem=mem,addr={base(i.reg_name(x)) for o in ops if o.type==X86_OP_MEM for x in(o.mem.base,o.mem.index) if x}-{'esp'})
 def clocks(trace,read):
-    cache={}; t=0; prev=None; k=0; n=len(trace); per={}; lastW=set()
+    cache={}; t=0; busy=0; prev=None; k=0; n=len(trace); per={}; lastW=set()
     def get(a):
         if a not in cache: cache[a]=info(read(a),a)
         return cache[a]
     while k<n:
-        u=get(trace[k]); c=u['c']; agi=1 if u['addr']&lastW else 0; W=set(u['W'])
+        u=get(trace[k]); c=u['c']
+        if u['fp'] and busy>t: per[trace[k]]=per.get(trace[k],0)+busy-t; t=busy
+        if u['div']: busy=t+DIVIDE
+        agi=1 if u['addr']&lastW else 0; W=set(u['W'])
         if u['p'] in('UV','U') and k+1<n:
             v=get(trace[k+1])
             if v['p'] in('UV','V') and not(u['W']&(v['R']|v['W'])):

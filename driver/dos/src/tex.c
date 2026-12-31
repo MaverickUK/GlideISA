@@ -1,8 +1,8 @@
 /* Texture memory. Glide games choose the addresses themselves; the Pi keeps a copy of both units' 4 MB. */
 #include "drv.h"
 
-static u32 pal[2][256], ncc[2][2][12], ncc_on_pi[2][12];      /* first index: the texture unit */
-static int pal_dirty[2], ncc_dirty[2];
+static u32 ncc[2][2][12], ncc_on_pi[2][12];                   /* first index: the texture unit */
+static int ncc_dirty[2];
 static int no_unit(int tmu) { return tmu < 0 || tmu >= settings.tmus; }
 #define REG(tmu, r) ((tmu) ? (r) + (GS_R_TEXADDR1 - GS_R_TEXADDR) : (r))        /* for TEXADDR, TEXFORMAT, TEXMODE */
 
@@ -46,9 +46,26 @@ static void overwritten(u32 addr, u32 bytes) {
     int i = 0;
     while (i < nsent) if (sent[i].addr < addr + bytes && addr < sent[i].addr + sent[i].bytes) sent[i] = sent[--nsent]; else i++;
 }
+#ifdef __WATCOMC__                  /* the compiler makes four instructions of a turn */
+u32 rol7(u32 v);
+#pragma aux rol7 = "rol eax,7" __parm [__eax] __value [__eax]
+u32 rol13(u32 v);
+#pragma aux rol13 = "rol edx,13" __parm [__edx] __value [__edx]
+#else
+static u32 rol7(u32 v) { return v << 7 | v >> 25; }
+static u32 rol13(u32 v) { return v << 13 | v >> 19; }
+#endif
+/* Two checksums of n dwords. No multiplication, which takes a Pentium ten clocks: b, a sum of every state a was in, sees what a alone would miss. */
+static void sums(const u32 *p, u32 n, u32 *pa, u32 *pb) {
+    u32 a = n, b = 0; const u32 *end = p + (n & ~3u);
+#define TURN(v) a = rol7(a) ^ (v); b = rol13(b) + a;
+    for (; p < end; p += 4) { TURN(p[0]) TURN(p[1]) TURN(p[2]) TURN(p[3]) }
+    for (n &= 3; n; n--) { TURN(*p) p++; }
+    *pa = a; *pb = b;
+}
 static int already_there(u32 addr, const u32 *p, u32 n) {
-    u32 a = n, b = 0, k; int i;
-    for (k = 0; k < n; k++) { a = (a ^ p[k]) * 0x9E3779B1u; a = a << 15 | a >> 17; b += a; }
+    u32 a, b; int i;
+    sums(p, n, &a, &b);
     n <<= 2;
     for (i = 0; i < nsent; i++) if (sent[i].addr == addr) { if (sent[i].bytes == n && sent[i].a == a && sent[i].b == b) return 1; break; }
     overwritten(addr, n);
@@ -57,35 +74,63 @@ static int already_there(u32 addr, const u32 *p, u32 n) {
     return 0;
 }
 
-/* Palettes the Pi keeps, known by the same two checksums. Half-Life switches between fifty of them, 65 times a frame. */
-static struct { u32 a, b, used; } keep[GS_PALETTES];
-static u32 nkeep, uses;
+/* Palettes. The Pi keeps the last ones, and so do we, so that a palette it knows is recognised by comparing it, which costs a Pentium far less
+ * than any checksum worth trusting. Half-Life switches between fifty of them, 65 times a frame; Blood has one for each brightness.
+ * A unit's palette is either one of these or, when it is new or changed in part, its own. */
+#define MASK 0xffffffu
+static struct { u32 used, c[256]; } keep[GS_PALETTES];
+static u8 next_like[GS_PALETTES], like[256];                  /* lists of those with the same few colours. 0 = the end, else the place + 1 */
+static u32 own[2][256], nkeep, uses;
+static int pal_at[2], pal_on_pi[2];                           /* a place in keep[], -1: own[], or not known */
+static u32 likeness(const u32 *c) { u32 a = c[1] ^ c[37] << 3 ^ c[90] << 1 ^ c[127] << 2 ^ c[170] << 4 ^ c[222] << 5 ^ c[254]; a ^= a >> 16; return (a ^ a >> 8) & 255; }
+static int same_pal(const u32 *a, const u32 *b) {
+    int i;
+    for (i = 0; i < 256; i += 4) if (((a[i] ^ b[i]) | (a[i + 1] ^ b[i + 1]) | (a[i + 2] ^ b[i + 2]) | (a[i + 3] ^ b[i + 3])) & MASK) return 0;
+    return 1;
+}
+/* A whole palette from the game. */
+static void take_palette(int u, const u32 *s) {
+    int k, i;
+    if (pal_at[u] >= 0 && same_pal(s, keep[pal_at[u]].c)) return;                       /* the one it has */
+    for (k = like[likeness(s)]; k; k = next_like[k - 1]) if (same_pal(s, keep[k - 1].c)) { pal_at[u] = k - 1; return; }
+    pal_at[u] = -1; pal_on_pi[u] = -1;
+    for (i = 0; i < 256; i++) own[u][i] = s[i] & MASK;
+}
+static void own_palette(int u) { int i; if (pal_at[u] < 0) return; for (i = 0; i < 256; i++) own[u][i] = keep[pal_at[u]].c[i]; pal_at[u] = -1; }
 static void send_palette(int u) {
-    u32 a = 256, b = 0, k, old = 0, *p = pal[u];
-    for (k = 0; k < 256; k++) { a = (a ^ p[k]) * 0x9E3779B1u; a = a << 15 | a >> 17; b += a; }
-    prim_close(); uses++;
-    for (k = 0; k < nkeep; k++) {
-        if (keep[k].a == a && keep[k].b == b) { keep[k].used = uses; *cmd_begin(GS_PALAGAIN, u, 1) = k; return; }
-        if (uses - keep[k].used > uses - keep[old].used) old = k;
+    u32 k, old = 0, h, *p; u8 *l;
+    if (pal_at[u] < 0) {                                       /* changed in part, perhaps to one that is known */
+        for (k = like[likeness(own[u])]; k; k = next_like[k - 1]) if (same_pal(own[u], keep[k - 1].c)) { pal_at[u] = (int)k - 1; break; }
     }
+    prim_close(); uses++;
+    if (pal_at[u] >= 0) { k = (u32)pal_at[u]; keep[k].used = uses; *cmd_begin(GS_PALAGAIN, u, 1) = k; pal_on_pi[u] = (int)k; return; }
     if (nkeep < GS_PALETTES) old = nkeep++;
-    keep[old].a = a; keep[old].b = b; keep[old].used = uses;
+    else {
+        for (k = 1; k < GS_PALETTES; k++) if (uses - keep[k].used > uses - keep[old].used) old = k;
+        k = (u32)!u; if (pal_at[k] == (int)old) own_palette((int)k);                     /* the other unit was using the place */
+        if (pal_on_pi[k] == (int)old) pal_on_pi[k] = -1;
+        for (l = &like[likeness(keep[old].c)]; *l != old + 1; l = &next_like[*l - 1]) {}
+        *l = next_like[old];
+    }
+    keep[old].used = uses;
     p = cmd_begin(GS_PALETTE, u | GS_PAL_KEEP, 257);
     *p++ = old;
-    for (k = 0; k < 256; k++) p[k] = pal[u][k];
+    for (k = 0; k < 256; k++) p[k] = keep[old].c[k] = own[u][k];
+    h = likeness(keep[old].c); next_like[old] = like[h]; like[h] = (u8)(old + 1);
+    pal_at[u] = pal_on_pi[u] = (int)old;
 }
 
 void tex_multi_reset(void);
 void tex_reset(void) {
-    int i, u; tex_multi_reset(); nsent = 0; nkeep = 0;
-    for (u = 0; u < 2; u++) { pal_dirty[u] = ncc_dirty[u] = 1; for (i = 0; i < 12; i++) ncc_on_pi[u][i] = 0; }
+    int i, u; tex_multi_reset(); nsent = 0;
+    for (u = 0; u < 2; u++) { own_palette(u); pal_on_pi[u] = -1; ncc_dirty[u] = 1; for (i = 0; i < 12; i++) ncc_on_pi[u][i] = 0; }
+    nkeep = 0; for (i = 0; i < 256; i++) like[i] = 0;
 }
 
 static void flush_unit(int u) {
     int f = drv.s.reg[REG(u, GS_R_TEXFORMAT)] & 15, i, diff = 0;
-    if ((f == FMT_P8 || f == FMT_AP88) && pal_dirty[u]) {
+    if ((f == FMT_P8 || f == FMT_AP88) && (pal_at[u] < 0 || pal_at[u] != pal_on_pi[u])) {
         send_palette(u);
-        pal_dirty[u] = 0;
     } else if ((f == FMT_YIQ || f == FMT_AYIQ) && ncc_dirty[u]) {
         const u32 *t = ncc[u][drv.s.ncc_sel[u] & 1];
         for (i = 0; i < 12; i++) if (ncc_on_pi[u][i] != t[i]) diff = 1;
@@ -160,7 +205,10 @@ void GAPI grTexDownloadTablePartial(int tmu, u32 type, void *data, int first, in
     if (no_unit(tmu) || first < 0) return;
     if (type == TAB_PALETTE) {
         const u32 *s = (const u32 *)data;
-        for (i = first; i <= last && i < 256; i++) { u32 v = s[i] & 0xffffff; if (pal[tmu][i] != v) { pal[tmu][i] = v; pal_dirty[tmu] = 1; drv.dirty |= DIRTY_TABLES; } }
+        drv.dirty |= DIRTY_TABLES;
+        if (!first && last >= 255) { take_palette(tmu, s); return; }
+        own_palette(tmu);
+        for (i = first; i <= last && i < 256; i++) own[tmu][i] = s[i] & MASK;
     } else if (type <= TAB_NCC1) {
         const u32 *s = ((const GuNccTable *)data)->packed;
         for (i = first; i <= last && i < 12; i++) ncc[tmu][type][i] = s[i];

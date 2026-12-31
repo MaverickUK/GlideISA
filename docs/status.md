@@ -33,7 +33,7 @@ Last updated 30 December 2026.
 | `WINCHECK.EXE` | Windows loads our `glide2x.dll`, `glide.dll`, `opengl32.dll` and `ddraw.dll` (driver 0.18), not its own, and all of them notice that there is no card |
 | `GLIDMIND.EXE`, `GLIDESET.EXE` | Both run. `GLIDMIND` started the first time with no switches, and its preview takes a few seconds to change, the T-buffer the longest. No lettering is cut off in Windows. Not tried: the mouse in DOS (no driver loaded) |
 
-**`PCCHECK.COM` 1 hung** at the processor test, where it waited for the PC's clock without a limit. Version 2 limits those waits, shows each step, and does not read the time stamp under a memory manager. It ran to the end, with the clock running. So the time stamp is the likely cause, not proven: version 1 may have run in a DOS window. The speed was therefore not measured.
+**`PCCHECK.COM` 1 hung** at the processor test, where it waited for the PC's clock without a limit. Version 2 limits those waits, shows each step, and does not read the time stamp under a memory manager. It ran to the end, with the clock running. So the time stamp is the likely cause, not proven: version 1 may have run in a DOS window. The speed was not measured then; it was on 31 December, [below](#what-it-costs-the-processor).
 
 ## First run on the card's own Pi: a Zero 2 W
 30 December 2026. A bare Pi Zero 2 W Rev 1.0, no monitor, with the Zero W's SD card moved over (32-bit system, Linux 6.18, Mesa 26.2.8), renderer 0.13.
@@ -266,6 +266,26 @@ Clocks for each triangle, counted on the real files in an emulator with a simple
 | OpenGL walls, one texture, with `opengl32.dll` | 1,665 | 1,100 |
 | OpenGL models, with `opengl32.dll` | 2,778 | 1,198 |
 
+**Being worked on, 31 December 2026: less work for the Packard Bell.** Measured on the PC itself (Pentium MMX, 199 MHz, MS-DOS mode) with `tools/speed/pc`: the driver's own source,
+with a pretend card that only counts. So waiting for the bus is not in these times, and no game or real card has been timed yet. The finished drivers in `prebuilt/` are still 0.20.
+
+| Clocks, measured | 0.20 | Now | |
+|---|---|---|---|
+| A triangle that shares corners | 809 | 618 | -24% |
+| A loose triangle | 1,908 | 1,185 | -38% |
+| A wall of five corners, with its texture | 3,304 | 2,880 | -13% |
+| The same with a light map | 3,729 | 3,429 | -8% |
+| A column one pixel wide, as in Blood | 3,189 | 1,711 | -46% |
+| Going back to a palette the Pi knows | 5,914 | 905 | -85% |
+| Recognising a 64x64 texture that has not changed | 26,597 | 13,613 | -49% |
+
+- **This PC seems to have no second-level cache.** Reading a line that is not in the processor takes 28 clocks, from 128 KB to 4 MB alike, and writing it 66 to 73. So the driver's tables were made small, and lines are read before they are written.
+  Triangles that share corners take 12.1 bytes instead of 11.8 for it. On PCs with such a cache this should do no harm; that has not been measured.
+- **With 16 KB of a game's own data read between two walls** nothing is gained: about 9,200 to 9,500 clocks, before and now. The driver then has to come from memory each time.
+- **Open:** the PC counts about 31 writes a wall that miss the cache; a simulation of the cache finds 4.
+- **The bus's gap setting is not worth using.** Intel's bridges of that time (82371, data sheet 290550, page 33) force a gap of 3.5 bus clocks after a port write, and this PC adds one.
+  Without the added one, an 8-bit write to an empty port took 1.131 instead of 1.189 microseconds, and 4 bytes 3.425 instead of 3.474.
+
 Whole games, in DOSBox at a fixed number of instructions a second, without waiting for the bus:
 
 | Our DOS Quake, `timedemo` | 0.14 | 0.15 |
@@ -281,7 +301,7 @@ Estimates for a 200 MHz Pentium at 3 MB/s, taking 1,000 clocks a triangle, `ddra
 | Motocross Madness | 1,218 | 35 | 6 ms | 11 ms | 17 ms |
 | Incoming | 1,444 | 29 | 7 ms | 10 ms | 17 ms |
 
-The model assumes that everything is in the cache, so a real PC will be slower. Neither it nor the bus speed has been checked on one.
+The model assumes that everything is in the cache, so a real PC is slower: 1.2 to 1.3 times in most of the measurements above. The speed of the bus with our card has not been measured.
 
 - Packing saves 15 to 50 bytes a triangle, 5 to 17 microseconds of waiting, for one or two microseconds of work.
 - Finding out that a 640x480 picture has not changed takes 3 ms, and longer for reading it from memory. Sending it takes 200 ms.

@@ -11,6 +11,7 @@ static u32 float_bits(float f) { bits_t x; x.f = f; return x.u; }
 static int cx0, cy0, cx1, cy1;          /* the clip window in 1/16 pixels */
 static u32 serial = 1;                  /* see memo */
 static int wide;                        /* vertices need the fields of texture unit 1, or a second 1/w */
+static int own_w;                       /* a texture's 1/w is a field of its own */
 
 
 /* ------------------------------------------------------------------ state */
@@ -89,6 +90,7 @@ void state_flush(void) {
             u32 lo = drv.s.reg[GS_R_CLIPMIN], hi = drv.s.reg[GS_R_CLIPMAX];
             cx0 = (s16)lo * 16; cy0 = ((int)lo >> 16) * 16; cx1 = (s16)hi * 16 - 1; cy1 = ((int)hi >> 16) * 16 - 1;
             wide = (drv.need & (NEED_ST1 | NEED_FOGW)) || (drv.s.hints & (HINT_W_DIFF_TMU0 | HINT_W_DIFF_TMU1));
+            own_w = !!(drv.s.hints & (HINT_W_DIFF_TMU0 | HINT_W_DIFF_TMU1));
             serial++;
         }
         drv.dirty = 0; all_dirty = 0;
@@ -176,22 +178,34 @@ static int encode(u32 *o, const GrVertex *v, u32 f) {
  *
  * This runs for every corner of every triangle, in the time the game needs for itself. So: whole numbers where possible, no copying,
  * nothing worked out twice, and count the instructions after any change (tests/count.py). */
-typedef struct { int x, y; u32 c, w, z, fw; int s, t, s1, t1; u32 spare[6]; } corner_t;      /* what is sent of a vertex. 0 what is not in use */
+typedef struct { int x, y; u32 c, w, z, fw, spare[2]; int s, t, s1, t1; u32 spare2[4]; } corner_t;      /* what is sent of a vertex. 0 what is not in use */
 static u32 *hdr;                    /* NULL = none open */
 static u8 *bp, *full;               /* where the next packed byte goes, and where to start another command. NULL = not packed */
 static u32 oflags; static int osize, ocount;
-static corner_t seen[GS_K_MAX + 10];                           /* the new corners of this command: number k is seen[k + 1]. seen[0] stays zero */
-static corner_t *top = seen, *fresh; static int nseen;         /* seen[nseen], and where the next one is worked out */
+/* A Pentium's data cache is 16 KB, 8 on the first ones, the game needs it too, and some PCs have no other: a Packard Bell of 1996 takes 28 clocks to
+ * read a line from memory and 8 to write a dword that is not in the cache (docs/status.md). So the tables here are small and used over and over, and what is
+ * about to be written is read first: that brings in a whole line. In recorded games 99% of the corners used again are among the last 32. */
+#define SEEN 32
+#define TOUCH(p) (void)*(volatile const u8 *)(p)
+static corner_t seen[SEEN + 10];                               /* the last new corners of this command: number k is seen[k + 1 - oldest] */
+static corner_t *top = seen, *fresh; static int nseen, oldest;                              /* the last new corner, and where the next one is worked out */
 static int last0, last1, last2;                                /* its last triangle, as such numbers. -1 = none yet */
-static u8 where[1024];                                         /* a guess at a corner's number, checked before use */
+static u8 where[256];                                          /* a guess at a corner's number, checked before use */
 #define KEEP (0xffu | NEED_ST1 | NEED_FOGW)
 #define TWO_CONTROL (GS_V_COLOR | GS_V_OOZ | NEED_ST1 | NEED_FOGW)
 
 #ifdef __WATCOMC__
 #define STORE(p, v) (*(u32 *)(p) = (v))
-#define FAST __watcall              /* arguments in registers */
+/* Arguments in registers. __watcall does not do that with -5s, so the compiler is told which, for each function. */
+#pragma aux in_registers __parm [__eax] [__edx] [__ecx] __value [__eax] __modify [__eax __edx __ecx]
+#pragma aux (in_registers) work_out
+#pragma aux (in_registers) put_other
+#pragma aux (in_registers) put_new
+#pragma aux (in_registers) put
+#pragma aux (in_registers) join_corner
+#pragma aux (in_registers) corner
+#pragma aux (in_registers) shape
 #else
-#define FAST
 static void STORE(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 #endif
 static u32 *packed_end(void) { return hdr + 1 + ((bp - (u8 *)(hdr + 1)) + 3) / 4; }
@@ -221,16 +235,20 @@ static void append(const u32 *v, int count) {
     ocount += count;
     stage_trim(hdr + 1 + ocount * osize);
 }
+static void clear_first(void) { static corner_t none; seen[0] = none; }      /* not const: the compiler puts those at odd addresses */
+/* The list is full: it starts again after the last corner, which the next one is the difference from. */
+static void seen_again(void) { seen[0] = *top; top = seen; oldest = nseen; }
 static void packed_open(u32 flags) {
     prim_close();
     hdr = cmd_begin(GS_PACKED, 0, 0) - 1; bp = (u8 *)(hdr + 1); full = (u8 *)(hdr + 370); oflags = flags;
-    nseen = 0; top = seen; last0 = last1 = last2 = -1; serial++;
+    nseen = oldest = 0; top = seen; clear_first(); last0 = last1 = last2 = -1; serial++;
 }
 /* Room for a shape of 8 corners in an open command with these flags. */
-#define PACKED_ROOM(f) if (bp >= full || oflags != (f) || nseen > GS_K_MAX - 8) packed_open(f);
+#define PACKED_ROOM(f) if (bp >= full || oflags != (f) || nseen > GS_K_MAX - 8) packed_open(f); \
+    if (top >= seen + SEEN) seen_again();
 
 /* A corner as sent. 0: s or t does not fit 12.4. */
-static int FAST work_out(corner_t *o, const GrVertex *v, u32 f) {
+static int work_out(corner_t *o, const GrVertex *v, u32 f) {
     const u32 *in = (const u32 *)v; bits_t a, b; int i, k; float z;
     a.f = v->x + STEP_16TH; b.f = v->y + STEP_16TH;
     i = (int)(a.u - 0x49400000u); k = (int)(b.u - 0x49400000u);
@@ -274,53 +292,82 @@ static int FAST work_out(corner_t *o, const GrVertex *v, u32 f) {
     return 1;
 }
 
-#define PLACE(v) (((v)->x ^ (v)->y * 32 ^ (v)->x >> 7) & 1023)
-#define PAIR(code, dx, dy, a, b) { \
-    int x_ = (dx), y_ = (dy); \
-    if ((u32)(x_ + 2048) < 4096u && (u32)(y_ + 2048) < 4096u) { \
-        if ((u32)(x_ + 128) < 256u && (u32)(y_ + 128) < 256u) { x_ &= 255; STORE(p, (u32)x_ | (u32)y_ << 8); p += 2; code = 1; } \
-        else { x_ &= 4095; STORE(p, (u32)x_ | (u32)y_ << 12); p += 3; code = 2; } \
-    } else { STORE(p, ((u32)(a) & 0xffffu) | (u32)(b) << 16); p += 4; code = 3; } }
-#define LONG(code, v, old) { \
-    u32 v_ = (v), d_ = v_ - (old); \
-    if (!d_) code = 0; \
-    else if (d_ + 0x800000u < 0x1000000u) { STORE(p, d_); if (d_ + 0x8000u < 0x10000u) { p += 2; code = 1; } else { p += 3; code = 2; } } \
-    else { STORE(p, v_); p += 4; code = 3; } }
+#define PLACE(v) (((v)->x ^ (v)->y * 32 ^ (v)->x >> 7) & 255)
+#define PAIR(into, shift, dx, dy, a, b) { \
+    u32 x_ = (u32)(dx), y_ = (u32)(dy); \
+    if (((x_ + 128) | (y_ + 128)) < 256u) { x_ &= 255; y_ <<= 8; STORE(p, x_ | y_); p += 2; into |= 1u << (shift); } \
+    else if (((x_ + 2048) | (y_ + 2048)) < 4096u) { x_ &= 4095; y_ <<= 12; STORE(p, x_ | y_); p += 3; into |= 2u << (shift); } \
+    else { x_ = (u32)(a); y_ = (u32)(b); x_ &= 0xffff; y_ <<= 16; STORE(p, x_ | y_); p += 4; into |= 3u << (shift); } }
+#define LONG(into, shift, v, old) { \
+    u32 d_ = (v) - (old); \
+    if (d_) { \
+        if (d_ + 0x800000u < 0x1000000u) { STORE(p, d_); if (d_ + 0x8000u < 0x10000u) { p += 2; into |= 1u << (shift); } else { p += 3; into |= 2u << (shift); } } \
+        else { STORE(p, (v)); p += 4; into |= 3u << (shift); } } }
+#define SHADE(into, v, old) { \
+    u32 c_ = (v), d_ = c_ ^ (old); \
+    if (d_) { STORE(p, c_); if (d_ >> 24) { p += 4; into |= 3; } else if (!((c_ ^ c_ >> 8) & 0xffff)) { p++; into |= 1; } else { p += 3; into |= 2; } } }
 
-/* Sends the corner that was worked out in top + 1. */
-static void FAST put_new(u32 join) {
-    const corner_t *o = top, *v = o + 1; u8 *ctl = bp, *p = ctl; u32 f = oflags, two = 0, c;
-    top = (corner_t *)v; join <<= 6;
-    where[PLACE(v)] = (u8)nseen++;
-    p += f & TWO_CONTROL ? 2 : 1;
-    PAIR(c, v->x - o->x, v->y - o->y, v->x, v->y) join |= c << 4;
-    if (f & GS_V_COLOR && v->c != o->c) {
-        c = v->c; STORE(p, c);
-        if ((c ^ o->c) >> 24) { p += 4; two = 3; } else if (!((c ^ c >> 8) & 0xffff)) { p++; two = 1; } else { p += 3; two = 2; }
+/* Sends the corner that was worked out in top + 1. Every new corner comes through here, so the layouts nearly every game uses have their own
+ * lines, and the one for two textures its own function: the fewer things one function has to think of, the better the compiler does. */
+static void put_other(u32 join, const corner_t *o) {
+    u8 *p = bp + 2; u32 f = oflags, two = 0;
+    if ((f & ~(u32)(GS_V_COLOR | GS_V_OOZ)) == (GS_V_ST16 | GS_V_OOW | NEED_ST1)) {
+        PAIR(join, 4, o[1].x - o->x, o[1].y - o->y, o[1].x, o[1].y)
+        SHADE(two, o[1].c, o->c)                                    /* what is not in use is 0 in both, and sends nothing */
+        LONG(join, 2, o[1].w, o->w)
+        LONG(two, 2, o[1].z, o->z)
+        PAIR(join, 0, o[1].s - o->s, o[1].t - o->t, o[1].s, o[1].t)
+        PAIR(two, 4, o[1].s1 - o->s1, o[1].t1 - o->t1, o[1].s1, o[1].t1)
+        bp[0] = (u8)join; bp[1] = (u8)two; bp = p;
+        return;
     }
-    if (f & GS_V_OOW) { LONG(c, v->w, o->w) join |= c << 2; }
-    if (f & GS_V_OOZ) { LONG(c, v->z, o->z) two |= c << 2; }
-    if (f & NEED_FOGW) { LONG(c, v->fw, o->fw) two |= c << 6; }
+    if (!(f & TWO_CONTROL)) p--;
+    PAIR(join, 4, o[1].x - o->x, o[1].y - o->y, o[1].x, o[1].y)
+    if (f & GS_V_COLOR) SHADE(two, o[1].c, o->c)
+    if (f & GS_V_OOW) LONG(join, 2, o[1].w, o->w)
+    if (f & GS_V_OOZ) LONG(two, 2, o[1].z, o->z)
+    if (f & NEED_FOGW) LONG(two, 6, o[1].fw, o->fw)
     if (f & GS_V_ST16) {
-        PAIR(c, v->s - o->s, v->t - o->t, v->s, v->t) join |= c;
-        if (f & NEED_ST1) { PAIR(c, v->s1 - o->s1, v->t1 - o->t1, v->s1, v->t1) two |= c << 4; }
+        PAIR(join, 0, o[1].s - o->s, o[1].t - o->t, o[1].s, o[1].t)
+        if (f & NEED_ST1) PAIR(two, 4, o[1].s1 - o->s1, o[1].t1 - o->t1, o[1].s1, o[1].t1)
     } else if (f & GS_V_STF) {
-        STORE(p, (u32)v->s); STORE(p + 4, (u32)v->t); p += 8;
-        if (f & NEED_ST1) { STORE(p, (u32)v->s1); STORE(p + 4, (u32)v->t1); p += 8; }
+        STORE(p, (u32)o[1].s); STORE(p + 4, (u32)o[1].t); p += 8;
+        if (f & NEED_ST1) { STORE(p, (u32)o[1].s1); STORE(p + 4, (u32)o[1].t1); p += 8; }
     }
-    ctl[0] = (u8)join;
-    if (f & TWO_CONTROL) ctl[1] = (u8)two;
+    bp[0] = (u8)join;
+    if (f & TWO_CONTROL) bp[1] = (u8)two;
     bp = p;
 }
+static void put_new(u32 join) {
+    const corner_t *o = top; u8 *p = bp; u32 two;
+    top = (corner_t *)(o + 1); join <<= 6;
+    TOUCH(p + 32);
+    where[PLACE(o + 1)] = (u8)nseen++;
+    if (oflags == (GS_V_ST16 | GS_V_OOW)) {
+        p++;
+        PAIR(join, 4, o[1].x - o->x, o[1].y - o->y, o[1].x, o[1].y)
+        LONG(join, 2, o[1].w, o->w)
+        PAIR(join, 0, o[1].s - o->s, o[1].t - o->t, o[1].s, o[1].t)
+        bp[0] = (u8)join; bp = p;
+    } else if ((oflags & ~(u32)(GS_V_COLOR | GS_V_OOZ)) == (GS_V_ST16 | GS_V_OOW)) {
+        p += 2; two = 0;
+        PAIR(join, 4, o[1].x - o->x, o[1].y - o->y, o[1].x, o[1].y)
+        SHADE(two, o[1].c, o->c)
+        LONG(join, 2, o[1].w, o->w)
+        LONG(two, 2, o[1].z, o->z)
+        PAIR(join, 0, o[1].s - o->s, o[1].t - o->t, o[1].s, o[1].t)
+        bp[0] = (u8)join; bp[1] = (u8)two; bp = p;
+    } else put_other(join, o);
+}
 /* Sends corner number k, or a new one. Returns its number. */
-static int FAST put(int k, u32 join) {
+static int put(int k, u32 join) {
     if (k < 0) { put_new(join); return nseen - 1; }
     bp[0] = (u8)(join << 6 | 1); bp[1] = (u8)(nseen - k); bp += 2; return k;
 }
 #define SPOT(k) ((k) < 0 ? -9 : (k) == last0 ? 0 : (k) == last1 ? 1 : (k) == last2 ? 2 : -9)
 
 /* The triangle that corner k makes with corners p and q of the last one. */
-static int FAST join_corner(int pq, int k) {
+static int join_corner(int pq, int k) {
     if (pq == 1) k = put(k, 1);
     else if (pq == 3) { k = put(k, 2); last0 = last1; last1 = last2; }
     else { k = put(k, 3); last1 = last0; last0 = last2; }
@@ -331,41 +378,87 @@ static int FAST join_corner(int pq, int k) {
  * its number in the open command, and on which sides it is outside the clip window. serial changes when that is no longer true. */
 #define MEMO 32
 typedef struct { u32 in[14]; u32 serial; u8 num, out, spare[2]; } memo_t;
-static memo_t memo[MEMO], *asked[8];                            /* asked: where to remember a corner's number. NULL: it came from there */
+static memo_t memo[MEMO], *asked[8];                            /* asked: where to remember a corner's number */
 static int outside;                                             /* the sides on which every corner so far is outside */
+static bits_t same_w; static float same_z;                      /* the last 1/w, and 16 divided by it: flat pictures have one for everything */
+/* Whole pixels apart and less than one must both give another slot. A float from 256 to 511 has its ones at bit 15, from 512 at bit 14. */
+#define SLOT(in) (((in)[0] >> 14 ^ (in)[0] >> 18 ^ (in)[1] >> 12 ^ (in)[1] >> 16) & (MEMO - 1))
+#define KEEP_IN \
+    m->in[0] = in[0]; m->in[1] = in[1]; m->in[3] = in[3]; m->in[4] = in[4]; m->in[5] = in[5]; m->in[6] = in[6]; m->in[7] = in[7]; m->in[8] = in[8]; m->in[9] = in[9]; m->in[10] = in[10]; m->serial = 0;
 
 /* A corner's number, -1: it is new and in *fresh++, -2: s or t does not fit. */
-static int FAST corner(const GrVertex *v, int nr) {
-    const u32 *in = (const u32 *)v; int k, out; corner_t *o; const corner_t *e;
-    memo_t *m = &memo[(in[0] >> 15 ^ in[1] >> 12 ^ in[1] >> 17) & (MEMO - 1)];
+static int corner(const GrVertex *v, int nr) {
+    const u32 *in = (const u32 *)v; int k; u32 f; corner_t *o; const corner_t *e;
+    memo_t *m = &memo[SLOT(in)];
+    asked[nr] = m;
     if (m->serial == serial && m->in[0] == in[0] && m->in[1] == in[1] && m->in[9] == in[9] && m->in[10] == in[10]
         && !((m->in[8] ^ in[8]) | (m->in[3] ^ in[3]) | (m->in[4] ^ in[4]) | (m->in[5] ^ in[5]) | (m->in[6] ^ in[6]) | (m->in[7] ^ in[7]))
         && (!wide || !((m->in[11] ^ in[11]) | (m->in[12] ^ in[12]) | (m->in[13] ^ in[13]) | (m->in[2] ^ in[14])))) {
-        outside &= m->out; asked[nr] = NULL; return m->num;
+        outside &= m->out; return m->num;
     }
-    o = fresh;
-    if (!work_out(o, v, oflags)) return -2;
-    m->serial = 0; asked[nr] = m;
-    m->in[0] = in[0]; m->in[1] = in[1]; m->in[3] = in[3]; m->in[4] = in[4]; m->in[5] = in[5]; m->in[6] = in[6]; m->in[7] = in[7]; m->in[8] = in[8]; m->in[9] = in[9]; m->in[10] = in[10];
-    if (wide) { m->in[11] = in[11]; m->in[12] = in[12]; m->in[13] = in[13]; m->in[2] = in[14]; }
-    out = 0;
-    if (o->x < cx0) out = 1;
-    if (o->x > cx1) out |= 2;
-    if (o->y < cy0) out |= 4;
-    if (o->y > cy1) out |= 8;
-    m->out = (u8)out; outside &= out;
+    o = fresh; f = oflags;
+    TOUCH(&m->in[0]); TOUCH(&m->in[8]); TOUCH(o); TOUCH(&o->s); TOUCH(&o->t1);      /* the compiler aligns to 4 bytes, so 64 bytes may lie on three lines */
+    if ((f & (GS_V_ST16 | GS_V_OOW | NEED_FOGW)) == (GS_V_ST16 | GS_V_OOW) && !own_w) {
+        /* work_out() for what nearly every game sends. A division takes a Pentium up to 39 clocks, but whole-number work can go on beside it:
+         * so nothing else may touch a float, call or branch between the division and the use of its answer. */
+        bits_t a, b; int i;
+        a.f = v->x + STEP_16TH; b.f = v->y + STEP_16TH;
+        i = (int)(a.u - 0x49400000u); k = (int)(b.u - 0x49400000u);
+        if ((u32)(i + 32768) > 65535u) i = (s16)f2i(v->x * 16.0f);
+        if ((u32)(k + 32768) > 65535u) k = (s16)f2i(v->y * 16.0f);
+        o->x = i; o->y = k; o->c = 0;
+        if (f & GS_V_COLOR) {
+            const float *c = drv.s.delta0_on ? drv.s.delta0 : &v->r; bits_t r, g;
+            r.f = c[0] + STEP_ONE; g.f = c[1] + STEP_ONE; b.f = c[2] + STEP_ONE; a.f = v->a + STEP_ONE;
+            r.u -= ONE_BITS; g.u -= ONE_BITS; b.u -= ONE_BITS; a.u -= ONE_BITS;
+            if ((r.u | g.u | b.u | a.u) > 255u) { a.u = (u32)channel(v->a); r.u = (u32)channel(c[0]); g.u = (u32)channel(c[1]); b.u = (u32)channel(c[2]); }
+            o->c = ((a.u << 8 | r.u) << 8 | g.u) << 8 | b.u;
+        }
+        if ((int)in[8] <= 0x358637BD) return -2;                    /* 1e-6. Positive floats sort like whole numbers */
+        if (in[8] == same_w.u) {
+            KEEP_IN
+            a.f = v->tmuvtx[0].sow * same_z + STEP_ONE; b.f = v->tmuvtx[0].tow * same_z + STEP_ONE;
+        } else {
+            float z = 16.0f / v->oow;
+            KEEP_IN
+            same_w.u = in[8];
+            a.f = v->tmuvtx[0].sow * z + STEP_ONE; b.f = v->tmuvtx[0].tow * z + STEP_ONE; same_z = z;
+        }
+        o->w = in[8]; o->fw = 0; o->s1 = o->t1 = 0; o->z = f & GS_V_OOZ ? in[6] : 0;
+        i = (int)(a.u - ONE_BITS); k = (int)(b.u - ONE_BITS);
+        o->s = i; o->t = k;
+        if ((u32)(i + 32700) > 65400u || (u32)(k + 32700) > 65400u) return -2;
+        if (f & NEED_ST1) {
+            m->in[12] = in[12]; m->in[13] = in[13]; m->in[11] = in[11]; m->in[2] = in[14];
+            a.f = v->tmuvtx[1].sow * same_z + STEP_ONE; b.f = v->tmuvtx[1].tow * same_z + STEP_ONE;
+            i = (int)(a.u - ONE_BITS); k = (int)(b.u - ONE_BITS);
+            o->s1 = i; o->t1 = k;
+            if ((u32)(i + 32700) > 65400u || (u32)(k + 32700) > 65400u) return -2;
+        }
+    } else {
+        if (!work_out(o, v, f)) return -2;
+        KEEP_IN
+        if (wide) { m->in[11] = in[11]; m->in[12] = in[12]; m->in[13] = in[13]; m->in[2] = in[14]; }
+    }
+    k = 0;
+    if (o->x < cx0) k = 1;
+    if (o->x > cx1) k |= 2;
+    if (o->y < cy0) k |= 4;
+    if (o->y > cy1) k |= 8;
+    m->out = (u8)k; outside &= k;
     k = where[PLACE(o)];
-    if (k < nseen) {
-        e = &seen[k + 1];
+    if (k >= oldest && k < nseen) {
+        e = &seen[k + 1 - oldest];
         if (e->x == o->x && e->y == o->y && e->s == o->s && e->t == o->t && e->w == o->w && e->c == o->c && e->z == o->z && e->fw == o->fw && e->s1 == o->s1 && e->t1 == o->t1) return k;
     }
     fresh = o + 1;
     return -1;
 }
-#define REMEMBER(nr, number) { memo_t *m_ = asked[nr]; if (m_) { m_->num = (u8)(number); m_->serial = serial; } }
+/* In the order they were asked: if two shared a slot, the last one's numbers are in it. */
+#define REMEMBER(nr, number) { memo_t *m_ = asked[nr]; m_->num = (u8)(number); m_->serial = serial; }
 
 /* A convex shape of up to 8 corners, as a fan, with these flags. 0: s or t does not fit. */
-static int FAST shape(const GrVertex *const *v, int nv, u32 f) {
+static int shape(const GrVertex *const *v, int nv, u32 f) {
     int k[8], i, p, q, r;
     PACKED_ROOM(f)
     fresh = top + 1; outside = 15;
@@ -431,7 +524,7 @@ static void triangle(const GrVertex *a, const GrVertex *b, const GrVertex *c) {
     if (outside) return;
     drv.tris_out++;
     p = SPOT(i); q = SPOT(j);
-    if (p + q > 0 && p != q) { k = join_corner(p + q, k); REMEMBER(2, k) return; }
+    if (p + q > 0 && p != q) { k = join_corner(p + q, k); REMEMBER(0, i) REMEMBER(1, j) REMEMBER(2, k) return; }
     f = (u32)SPOT(k);
     if (q + (int)f > 0 && q != (int)f) i = join_corner(q + (int)f, i);
     else if ((int)f + p > 0 && (int)f != p) j = join_corner((int)f + p, j);

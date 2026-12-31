@@ -4,7 +4,7 @@
 #include "drv.h"
 #include "regs.h"
 
-#define STAGE 1024u                 /* dwords */
+#define STAGE 256u                  /* dwords. Small, so that it stays in the processor's cache */
 #define SLACK 512u                  /* the largest command cmd_begin is asked for */
 #define RING  65536u                /* the card's buffer in dwords */
 #define LIMIT (RING - 64u)
@@ -48,6 +48,7 @@ u32 *cmd_begin(int op, int flags, u32 len) {
     else if (op == GS_COPY) lfb_changed(flags & 1 ? BUF_BACK : BUF_FRONT);
     else if (op == GS_SWAP) lfb_swapped();
     p = stage + pos;
+    (void)*(volatile u32 *)p; (void)*(volatile u32 *)(p + 8);      /* see TOUCH in draw.c */
     p[0] = (u32)GS_HDR(op, flags, len);
     pos += len + 1;
     return p + 1;
