@@ -174,13 +174,38 @@ def scene(g, seed):
             out.append(g('guTexMemQueryAvail', 0)); g('grGlideGetState', g.ptr(0x23000)); g('grHints', 0, R.randrange(4)); g('grCullMode', 1); g('grGlideSetState', g.ptr(0x23000))
     g('grSstWinClose'); return out
 
+def corners(g, seed):
+    """What games send, for the layouts that the OVL has in assembly (corner.h): shared corners, grey ones, one 1/w for a whole shape, moved and huge s and t,
+    corners on every side of the window, and now and then a number out of range."""
+    R = random.Random(seed); f = lambda a, b: struct.unpack('<f', struct.pack('<f', R.uniform(a, b)))[0]; p = lambda i: g.ptr(0x10000 + 60 * i)
+    g('grSstWinOpen', 0, 7, 0, 0, 0, 2, 1); g('grTexSource', 0, 0, 3, g.texinfo((8, 2, 3, 5))); g('grTexSource', 1, 0, 3, g.texinfo((8, 2, 3, 5)))
+    for part in range(8):
+        two, solid = R.randrange(2), R.random() < .7; far = R.choice([0, 0, 0, 500, 2500, 60000, 300000])
+        g('guColorCombineFunction', R.choice([4, 4, 6, 6, 7])); g('grConstantColorValue4', f(0, 255), f(0, 255), f(0, 255), f(0, 255)); g('grDepthBufferMode', R.randrange(3)); g('grCullMode', R.randrange(3))
+        g('grTexCombine', 0, *((3, 1, 3, 1) if two else (1, 0, 1, 0)), 0, 0); g('grTexCombine', 1, 1, 0, 1, 0, 0, 0); g('grHints', 0, R.choice([16, 16, 16, 1 | 16, 2 | 16]) if two else R.choice([0, 0, 0, 1]))
+        g('grTexClampMode', 0, *R.choice([(0, 0), (0, 0), (1, 0), (1, 1)])); g('grClipWindow', *R.choice([(0, 0, 640, 480), (100, 80, 500, 400)]))
+        for group in range(5):
+            flat, x, y, s, t = R.random() < .3, f(0, 640), f(0, 480), f(-far, far), f(-far, far); w = f(1, 300)
+            for i in range(24):
+                if not flat: w = f(1, 300)
+                c = f(0, 255) if R.random() < .97 else f(-300, 600); rgb = (c, c, c) if solid else (f(0, 255), f(0, 255), f(0, 255)); a = 255.0 if solid or R.random() < .3 else f(-5, 260)
+                spread = R.choice([5, 60, 200, 700]); d = R.choice([5, 90, 600]); u, v = (s + f(-d, d), t + f(-d, d)) if R.random() < .8 else (s, t)
+                g.put(0x10000 + 60 * i, struct.pack('<15f', x + f(-spread, spread) if R.random() < .98 else f(-90000, 90000), y + f(-spread, spread), 0, *rgb, R.choice([65535 / w, 65000 + f(0, 1)]), a, 1 / w if R.random() < .99 else 0.0,
+                                                     u / w, v / w, 1 / w, (u if R.random() < .1 else f(-300, 300)) / w, f(-300, 300) / w, 1 / w))
+            for _ in range(22):
+                k = R.randrange(24)
+                if R.random() < .6: g('grDrawTriangle', p(k), p((k + 1) % 24), p((k + R.choice([2, 2, 5, 9])) % 24))
+                else: g('grDrawPolygonVertexList', R.randrange(3, 9), p(R.randrange(16)))
+        g('grBufferSwap', 0)
+    g('grSstWinClose'); return []
+
 ovl = Ovl(OVL, {'GLIDEISA.CFG': bytearray(b'; a comment\r\nport = 320\r\nLog=1\r\n')}); host = Host(SO)
 assert ovl.module == 'glide2x' and set(ovl.proc) == set(RETAIL), set(ovl.proc) ^ set(RETAIL)
 for g in (ovl, host): g('grGlideInit')
 assert ovl('grSstQueryHardware', 0x24000) == 1 and struct.unpack('<8i', ovl.u.mem_read(0x24000, 32)) == (1, 0, 2, 2, 2, 0, 1, 4)
-n = 40; rounded = 0
+n = 80; rounded = 0
 for seed in range(n):
-    C.c_uint32.in_dll(host.l, 'cap_n').value = 0; a = len(ovl.stream); r = scene(ovl, seed), scene(host, seed); x, y = bytes(ovl.stream[a:]), host.bytes()
+    C.c_uint32.in_dll(host.l, 'cap_n').value = 0; a = len(ovl.stream); draw = scene if seed < 40 else corners; r = draw(ovl, seed), draw(host, seed); x, y = bytes(ovl.stream[a:]), host.bytes()
     assert r[0] == r[1], ('answers differ', seed, r)
     if x != y:
         i = next((i for i in range(0, min(len(x), len(y)), 4) if not close(*struct.unpack('<2I', x[i:i + 4] + y[i:i + 4]))), -1)

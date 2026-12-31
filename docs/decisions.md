@@ -14,6 +14,7 @@
 | Driver culls, clips and packs triangles | Bytes saved on the bus are worth more than processor time, down to about a Pentium 100 | Fans and strips alone: twice the bytes |
 | The Pi keeps screen writes; the PC keeps an exact copy to compare with | Text and panels are redrawn every frame. Costs up to 2 MB of PC memory at 1024x768, 0.9 MB at 640x480, only in games that draw directly | Checksums: a clash would show the wrong picture |
 | Large textures sent again unchanged are found by two 32-bit checksums | An exact copy would take up to 8 MB of PC memory. A clash is far less likely than a wrong bit in memory, and would only show an old texture. Reading a texture costs a few percent of sending it (estimate) | An exact copy; sending every time (Redguard's menu: 256 KB a frame) |
+| The stream is not compressed | In play, a small fast compressor (LZF's format) saves 5.5% of Quake's `demo1` and 9.5% of `demo2`. That is 3 to 5 clocks a byte at an estimated 3.5 MB/s, and looking at every byte costs about as much | Worth another look if the bus turns out much slower. Textures save 15 to 35%, but are few in play |
 | Two texture units | A wall and its light map go once, not twice. GLQuake, Quake II and Voodoo 2 games look for it | A Quake-only command |
 | Windows 95/98/Me only, no VxD | They let programs use ports directly, so one DLL in the game's folder is enough | NT, 2000 and XP: need a kernel driver, and few such PCs have ISA |
 | Direct3D as a DLL in the game's folder | It can be tested without a Windows 95 PC, and cannot upset the desktop | A system-wide Windows display driver |
@@ -33,6 +34,7 @@
 - **The BIOS clock cannot be trusted.** Games reprogram the timer. Driver 0.1 used it for its time-outs and frame rate; 0.2 reads the battery-backed clock.
 - **Open Watcom's DOS/4GW loads no DLLs**, not even 3dfx's own (error 2302). GTA's built-in DOS/4GW Professional does. Run a control before blaming the driver.
 - **Measure before choosing what to speed up.** Sending Quake's walls once was meant to halve the data. In the busiest demo it saved 9%: that scene is mostly monsters. Packing every triangle saved far more.
+- **Measure play, not the whole recording.** Compression seemed to save 25 to 50% of Quake's data, because of the text of its start-up console.
 - **Count the processor's cost too.** The first packing code would have eaten most of its own gain on a Pentium 100.
 - **A test must check that a new picture arrived.** One passed with a broken driver, because the picture before it looked the same.
 - **A Voodoo has one memory.** Games may read through the pointer they were given for writing. Outlaws does.

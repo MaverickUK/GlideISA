@@ -297,6 +297,26 @@ with a pretend card that only counts. So waiting for the bus is not in these tim
 - **The bus's gap setting is not worth using.** Intel's bridges of that time (82371, data sheet 290550, page 33) force a gap of 3.5 bus clocks after a port write, and this PC adds one.
   Without the added one, an 8-bit write to an empty port took 1.131 instead of 1.189 microseconds, and 4 bytes 3.425 instead of 3.474.
 
+**After 0.21, 31 December 2026: the busiest code in assembly.** `driver/dos/src/corner.h` works out and sends a corner, for the layouts Quake and most games use. Not yet in `prebuilt`. Measured on the same PC in the same way:
+
+| Clocks, measured | 0.21 | Now | |
+|---|---|---|---|
+| A triangle that shares corners | 616 | 530 | -14% |
+| A loose triangle | 1,136 | 933 | -18% |
+| A wall of five corners, with its texture | 2,737 | 2,291 | -16% |
+| The same with a light map | 3,124 | 2,543 | -19% |
+| The same, with 8 KB of a game's own data between | 4,917 | 4,141 | -16% |
+| The same, with 16 KB | 9,880 | 8,728 | -12% |
+| A wall whose texture is moved | 3,778 | 2,819 | -25% |
+| A column one pixel wide | 1,640 | 1,413 | -14% |
+
+- **It sends exactly what 0.21 did**: seven recorded games give the same bytes. `test-ovl` compares it with the C code, and its new scenes run every instruction of it.
+- **What a corner needs of each table now fits one cache line of 32 bytes**, so with 16 KB of a game's data between two walls the driver is no longer slower than 0.20 (8,868).
+- **The C code for the less usual layouts must stay away from it.** In between, it pushed the busy code out of the cache: 15 to 23 reads a wall, 400 to 540 clocks, which ate the whole gain.
+- **Remembering 128 corners instead of 32** saves 3% of the bytes in Quake's `demo1`, but costs 20 to 44% more clocks a triangle on this PC. It stays at 32.
+- **Not tested:** the Windows driver with this (it only compiled), the wires, the card, and any game timed on the PC.
+- **GLQuake on Windows also goes through `opengl32.dll`**, which now costs more than the Glide driver under it: 521 to 618 clocks a triangle against 393 to 520, in the emulator's model.
+
 Whole games, in DOSBox at a fixed number of instructions a second, without waiting for the bus:
 
 | Our DOS Quake, `timedemo` | 0.14 | 0.15 |
