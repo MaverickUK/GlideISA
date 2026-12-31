@@ -11,7 +11,7 @@ sed -i 's#for (s2 = s ; \*s2 \&\& \*s2 != ./. ; s2--)#for (s2 = s ; s2 >= in \&\
 COMMON="cl_demo cl_input cl_main cl_parse cl_tent chase cmd common console crc cvar host host_cmd keys menu mathlib net_loop net_main net_vcr net_none pr_cmds pr_edict pr_exec sbar sv_main sv_phys sv_move sv_user zone view wad world cd_null snd_null in_null sys_port"
 GL="gl_draw gl_mesh gl_model gl_refrag gl_rlight gl_rmain gl_rmisc gl_rsurf gl_screen gl_warp r_part minigl vid_glide loadovl"
 SOFT="draw d_edge d_fill d_init d_modech d_part d_polyse d_scan d_sky d_sprite d_surf d_vars d_zpoint model nonintel r_aclip r_alias r_bsp r_light r_draw r_efrag r_edge r_misc r_main r_sky r_sprite r_surf r_part r_vars screen vid_soft"
-CC="wcc386 -zq -bt=dos -mf -5s -fp5 -fpi87 -otexl+ -s -ei -j -w0 -i=. -i=GL -i=$HERE/../../driver/dos/src"
+CC="wcc386 -zq -bt=dos -mf -5s -fp5 -fpi87 -otexl+ -s -ei -j -w0 -i=. -i=GL -i=$HERE/../../driver/dos/src -i=$HERE/../../pi/src"
 for f in $COMMON $GL; do $CC -dGLQUAKE -fo="$OUT/gl/$f.obj" $f.c; done
 for f in $COMMON $SOFT; do $CC -fo="$OUT/soft/$f.obj" $f.c; done
 cd "$OUT"

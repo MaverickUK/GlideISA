@@ -2,6 +2,7 @@
  * only registers that really changed are sent, hidden and off-screen triangles are dropped here,
  * vertices carry only what the current state uses, and packing sends what is new about each. */
 #include "drv.h"
+#include "shape_api.h"
 
 void stage_trim(u32 *end);
 drv_t drv;
@@ -15,7 +16,8 @@ static int own_w;                       /* a texture's 1/w is a field of its own
 
 /* ------------------------------------------------------------------ state */
 void set_reg(int r, u32 v) { if (drv.s.reg[r] != v) { drv.s.reg[r] = v; drv.dirty |= 1u << r; } }
-void sent_all(void) { fog_sent = 0; all_dirty = 1; drv.dirty = ~0u; }
+static int view_known;               /* the Pi has the last GS_M_VIEW */
+void sent_all(void) { view_known = 0; fog_sent = 0; all_dirty = 1; drv.dirty = ~0u; }
 void state_changed(void) { drv.dirty = ~0u; }
 
 static void field(int r, int shift, u32 mask, u32 v) { set_reg(r, (drv.s.reg[r] & ~(mask << shift)) | (v & mask) << shift); }
@@ -140,6 +142,7 @@ typedef struct { int x, y; u32 w; int s, t; u32 c; int s1, t1; u32 z, fw, spare[
 static u32 *hdr;                    /* NULL = none open */
 static u8 *packed_at, *full;               /* where the next packed byte goes, and where to start another command. NULL = not packed */
 static u32 oflags; static int osize, ocount;
+#define SHAPES 0x10000u             /* in oflags: the open command is a GS_SHAPES */
 /* A Pentium's data cache is 16 KB, 8 on the first ones, the game needs it too, and some PCs have no other: a Packard Bell of 1996 takes 28 clocks to
  * read a line from memory and 8 to write a dword that is not in the cache (docs/status.md). So the tables here are small and used over and over, and what is
  * about to be written is read first: that brings in a whole line. In recorded games 99% of the corners used again are among the last 32. */
@@ -191,7 +194,8 @@ static u32 *packed_end(void) { return hdr + 1 + ((packed_at - (u8 *)(hdr + 1)) +
 
 void prim_close(void) {
     if (!hdr) return;
-    if (packed_at == (u8 *)(hdr + 1)) stage_trim(hdr);             /* everything was off the screen */
+    if (oflags & SHAPES) { STORE(packed_at, 0); hdr[0] = (u32)GS_HDR(GS_SHAPES, oflags & 7, packed_end() - (hdr + 1)); stage_trim(packed_end()); }
+    else if (packed_at == (u8 *)(hdr + 1)) stage_trim(hdr);             /* everything was off the screen */
     else if (packed_at) {
         STORE(packed_at, 0);
         hdr[0] = (u32)GS_HDR(GS_PACKED, (oflags & 0x1f) | (oflags & NEED_ST1 ? GS_K_TWO : 0) | (oflags & NEED_FOGW ? GS_K_FOGW : 0) | ((oflags & (GS_V_OOW | GS_V_STF)) == GS_V_OOW ? GS_K_STEPS : 0), packed_end() - (hdr + 1));
@@ -758,7 +762,39 @@ void GAPI grChromakeyValue(u32 c) { field(GS_R_CHROMA, 0, 0xffffff, to_argb(c));
 void GAPI grFogMode(int m) { set_reg(GS_R_FOGMODE, (u32)m & 0x3ff); }
 void GAPI grFogColorValue(u32 c) { set_reg(GS_R_FOGCOLOR, to_argb(c) & 0xffffff); }
 void GAPI grDitherMode(int m) { (void)m; }
+/* ------------------------------------------------------------------ shapes the Pi remembers (shape_api.h) */
+static u32 shape_next, view_sent[GS_M_MATRIX];
+static void SHAPE_CALL shape_keep(u32 nr, const u32 *corners, int n) {
+    u32 *p;
+    if (!drv.open) return;
+    prim_close(); p = cmd_begin(GS_SHAPE, 0, 1 + 2 * (u32)n); p[0] = nr; copy(p + 1, corners, 2 * n);
+}
+static void SHAPE_CALL shape_model(const float *values) {
+    const u32 *v = (const u32 *)values; int i, from = GS_M_MATRIX;
+    if (!drv.open) return;
+    for (i = 0; i < GS_M_MATRIX; i++) if (v[i] != view_sent[i] || !view_known) from = 0;
+    if (!from) { for (i = 0; i < GS_M_MATRIX; i++) view_sent[i] = v[i]; view_known = 1; }
+    prim_close(); copy(cmd_begin(GS_MODEL, from, (u32)(GS_M_VALUES - from)), v + from, GS_M_VALUES - from);
+}
+static int SHAPE_CALL shape_draw(u32 nr, const shape_corner_t *c, int n) {
+    u32 f; u8 *p;
+    if (!drv.open) return 1;
+    if (drv.dirty) state_flush();
+    if ((drv.need & KEEP) != (GS_V_COLOR | GS_V_ST16 | GS_V_OOW) || drv.s.delta0_on) return 0;
+    drv.tris_in += (u32)n - 2; drv.tris_out += (u32)n - 2;
+    f = SHAPES | (c ? 0 : GS_SHAPES_SAME) | (drv.s.reg[GS_R_MISC] & 3);
+    if (!hdr || oflags != f || nr != shape_next || packed_at >= full) {
+        prim_close(); hdr = cmd_begin(GS_SHAPES, 0, 1) - 1; hdr[1] = nr; packed_at = (u8 *)(hdr + 2); full = (u8 *)(hdr + 200); oflags = f;
+    }
+    hdr[1] += 0x10000; shape_next = nr + 1;
+    if (!c) return 1;
+    for (p = packed_at; n--; c++, p++) { bits_t v; v.f = c->light * 255.0f + STEP_ONE; v.u -= ONE_BITS; *p = (u8)(v.u <= 255 ? v.u : (int)v.u < 0 ? 0 : 255); }
+    packed_at = p; return 1;
+}
+static void shapes_ask(shape_api_t *a) { if (settings.shapes) { a->keep = shape_keep; a->model = shape_model; a->draw = shape_draw; } }
+
 void GAPI grHints(u32 type, u32 mask) {
+    if (type == HINT_SHAPES) { shapes_ask((shape_api_t *)(size_t)mask); return; }  /* our opengl32.dll */
     if (type == HINT_COPY) { lfb_copy((const u32 *)(size_t)mask); return; }       /* our ddraw.dll */
     if (type == 0 && drv.s.hints != (int)mask) { drv.s.hints = (int)mask; drv.dirty |= 1u << GS_R_TEXCOMBINE; } }
 void GAPI grClipWindow(u32 x0, u32 y0, u32 x1, u32 y1) {

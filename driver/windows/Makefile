@@ -24,10 +24,10 @@ build/hw_win.obj: hw_win.c $(HDR)
 	$(OW) wcc386 $(WFLAGS) -wcd=202 -fo=$@ $<
 
 # OpenGL for Quake-family games, on top of glide2x.dll. This one uses the C library.
-GLFLAGS = -bt=nt -bd -mf -5s -otexl+ -s -fp5 -fpi87 -zq -w3 -ei -j -dMGL_DLL -i=../opengl -i=../dos/src
+GLFLAGS = -bt=nt -bd -mf -5s -otexl+ -s -fp5 -fpi87 -zq -w3 -ei -j -dMGL_DLL -i=../opengl -i=../dos/src -i=../../pi/src
 build/glide2x.lib: build/glide2x.dll
 	cd build && $(OW) wlib -q -n -b glide2x.lib +glide2x.dll
-build/opengl32.dll: ../opengl/minigl.c ../opengl/glide_calls.h ../opengl/GL/gl.h wgl.c glexports.py opengl32.lnk build/glide2x.lib
+build/opengl32.dll: ../opengl/minigl.c ../dos/src/shape_api.h ../../pi/src/glide_stream.h ../opengl/glide_calls.h ../opengl/GL/gl.h wgl.c glexports.py opengl32.lnk build/glide2x.lib
 	@mkdir -p build/gl
 	python3 ./glexports.py $(WATCOM)/lib386/nt/opengl32.lib build/gl
 	$(OW) wcc386 $(GLFLAGS) -fo=build/gl/minigl.obj ../opengl/minigl.c

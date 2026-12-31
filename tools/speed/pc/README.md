@@ -11,4 +11,6 @@ Run it in plain DOS or "MS-DOS mode": under Windows the times jump about. It tak
 - **The driver's times** leave out the waiting for the bus, and the copying that stands for the game writing its corners.
 - **`PCSPEED GAP`** also sets the gap after 8-bit port writes to its shortest for two seconds, on Intel's PCI to ISA bridges, and puts it back.
 
+`GL=1 ./build.sh GLSPEED` makes another program: what Quake's models and walls cost with our OpenGL layer on top of the driver, with `SHAPES` off and on.
+
 `WAITER.EXE` runs one test disk after another by itself. It looks at drive A: every 8 seconds, and when the first line of `JOB.TXT` is new it runs `JOB.BAT`, whatever that holds, and then writes `DONE.TXT`. Esc stops it.

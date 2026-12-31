@@ -100,6 +100,27 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
  * end. Only to show the player. Sent after INTRO, and left out if the driver cannot tell (renderer 0.18 and later; earlier ones skip it). */
 #define GS_NAME     0x16
 #define GS_NAME_MAX 32
+/* SHAPE, MODEL, SHAPES: shapes the Pi remembers, for models that are drawn again and again: the PC sends their corners once, and after that only which
+ * shapes, how they stand and how light each corner is. The Pi works out where the corners are on the screen. Only if the player asked for it (renderer 0.27
+ * and later; earlier ones skip all three and draw nothing of it).
+ * SHAPE: number | GS_SHAPE_FAN if it is a fan and not a strip, then two dwords for each corner, 3 to GS_SHAPE_MOST: x | y << 8 | z << 16, whole numbers
+ *   from 0 to 255; and s, t as in GS_V_ST16. Each number is one more than the last one, and 0 starts again: the Pi forgets all the others. */
+#define GS_SHAPE     0x17
+#define GS_SHAPE_FAN 0x80000000ul
+#define GS_SHAPE_MOST 120
+#define GS_SHAPE_NUMBERS 32768ul                /* shapes at the most, */
+#define GS_SHAPE_CORNERS 524288ul               /* and their corners together */
+/* MODEL: flags = first value, payload = floats for it and the ones after it. Values GS_M_VIEW: middle x, half width, middle y, half height, and
+ *   what 1/w is multiplied by. GS_M_MATRIX: OpenGL's 16, from a shape's own x, y, z to clip coordinates. */
+#define GS_MODEL     0x18
+#define GS_M_VIEW    0
+#define GS_M_MATRIX  5
+#define GS_M_VALUES  21
+/* SHAPES: number of the first | how many << 16, then one byte for each corner of them all, in order: how light it is, as grey, zeros at the end.
+ *   Flags, bits 1-0: 1 or 2 = leave out the side that Glide's cull mode does, 3 = draw nothing, only keep the bytes. GS_SHAPES_SAME: no bytes, all are
+ *   as light as last time. Drawn like PACKED with GS_V_COLOR, GS_V_OOW, GS_V_ST16 and GS_K_STEPS, alpha 255. */
+#define GS_SHAPES    0x19
+#define GS_SHAPES_SAME 4
 /* GAMMA: float. */
 #define GS_GAMMA    0x0B
 /* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the

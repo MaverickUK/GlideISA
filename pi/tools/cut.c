@@ -12,6 +12,7 @@ int main(int c, char **v) {
         if (fread(b + 1, 4, n, f) != n) break;
         if (op == GS_SWAP) { swaps++; if (swaps < from) continue; }
         else if (swaps < from && draws) continue;
+        if (op == GS_SHAPES && swaps < from) b[0] |= 3u << 16;          /* how light they are may be used again later */
         fwrite(b, 4, n + 1, o);
     }
     fclose(o); return swaps < to;

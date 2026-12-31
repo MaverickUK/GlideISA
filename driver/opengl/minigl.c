@@ -7,6 +7,7 @@
 #include <string.h>
 #include "GL/gl.h"
 #include "glide_calls.h"
+#include "shape_api.h"
 #if defined __WATCOMC__ && !defined MGL_DLL
 #include "loadovl.h"
 #define X(r, n, a) n##_t p_##n;
@@ -30,7 +31,7 @@ static float to_x = 1, to_y = 1;                 /* window pixels to card pixels
 static int sci[4], sci_on, view[4], reversed, half_range;
 
 /* ------------------------------------------------------------------ matrices */
-static float mat[2][16][16], mvp[16]; static int top[2], cur, mvp_ok;
+static float mat[2][16][16], mvp[16]; static int top[2], cur, mvp_ok, model_sent;
 static void mul(float *o, const float *a, const float *b) { int i, j; float r[16]; for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) r[i * 4 + j] = a[j] * b[i * 4] + a[4 + j] * b[i * 4 + 1] + a[8 + j] * b[i * 4 + 2] + a[12 + j] * b[i * 4 + 3]; memcpy(o, r, sizeof r); }
 #define M mat[cur][top[cur]]
 static void apply(const float *b) { mul(M, M, b); mvp_ok = 0; }
@@ -76,7 +77,7 @@ static void clip(void) {
 }
 void APIENTRY glViewport(GLint x, GLint y, GLsizei w, GLsizei h) {
     view[0] = x; view[1] = y; view[2] = w; view[3] = h;
-    vpx = (x + w * 0.5f) * to_x; vpy = scr_h - (y + h * 0.5f) * to_y; vpw = w * 0.5f * to_x; vph = h * 0.5f * to_y;
+    vpx = (x + w * 0.5f) * to_x; vpy = scr_h - (y + h * 0.5f) * to_y; vpw = w * 0.5f * to_x; vph = h * 0.5f * to_y; model_sent = 0;
     clip();
 }
 void APIENTRY glScissor(GLint x, GLint y, GLsizei w, GLsizei h) { sci[0] = x; sci[1] = y; sci[2] = w; sci[3] = h; if (sci_on) clip(); }
@@ -90,7 +91,7 @@ void APIENTRY glDepthRange(GLclampd n, GLclampd f) {
     if (rev != reversed) { reversed = rev; state_dirty(); }
     if (half && half_range != 1 + rev) { half_range = 1 + rev; clear_depth(); } else if (d > 0.99) half_range = 0;
     if (half_range) d *= 2;
-    wscale = d > 0.01 && d < 0.99 ? (float)d : 1;
+    wscale = d > 0.01 && d < 0.99 ? (float)d : 1; model_sent = 0;
 }
 
 /* ------------------------------------------------------------------ textures */
@@ -322,7 +323,22 @@ void APIENTRY glColor4ubv(const GLubyte *c) { glColor4ub(c[0], c[1], c[2], c[3])
 void APIENTRY glColor3ubv(const GLubyte *c) { glColor4f(c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f, 1); }
 void APIENTRY glTexCoord2f(GLfloat s, GLfloat t) { st_now[0][0] = s; st_now[0][1] = t; }
 void APIENTRY glTexCoord2fv(const GLfloat *p) { glTexCoord2f(p[0], p[1]); }
-void APIENTRY glBegin(GLenum m) { mode = m; nv = 0; varies = 0; if (!mvp_ok) { mul(mvp, mat[1][top[1]], mat[0][top[0]]); mvp_ok = 1; } }
+/* Models: with GLIDEISA.CFG's SHAPES=ON the Pi remembers their strips and fans. A game draws a model by giving all its corners again, and here they only
+ * go through a checksum, of the kind already used for textures: a known one is drawn by its number, and nothing is transformed on the PC. For that a shape's
+ * x, y, z must be whole numbers from 0 to 255, as in Quake's models, and its colours grey. Any other takes the ordinary way. */
+static shape_api_t pi_shapes; static int watching;              /* 1, 2: the texture unit of the shape being given */
+static shape_corner_t given[GS_SHAPE_MOST]; static int ngiven; static const float *given_st;
+static u32 sum1, sum2, sum_light, low_bits;
+static void watch(void) {
+    int u = on_texs[0] ? 0 : 1;
+    if (!in_use(u) || in_use(1 - u)) return;
+    watching = u + 1; ngiven = 0; given_st = st_now[u]; sum1 = sum2 = ((bits_t *)&bounds[u]->ss)->u ^ ((bits_t *)&bounds[u]->ts)->u >> 3; sum_light = low_bits = 0;
+}
+void APIENTRY glBegin(GLenum m) {
+    mode = m; nv = 0; varies = 0; watching = 0;
+    if (!mvp_ok) { mul(mvp, mat[1][top[1]], mat[0][top[0]]); mvp_ok = 1; model_sent = 0; }
+    if (pi_shapes.draw && (m == GL_TRIANGLE_STRIP || m == GL_TRIANGLE_FAN)) watch();
+}
 
 static float side(const vert_t *p, int k) { switch (k) { case 0: return p->z + p->w; case 1: return p->w + p->x; case 2: return p->w - p->x; case 3: return p->w + p->y; } return p->w - p->y; }
 /* On which sides of the view: the signs of side(), taken from the bits. */
@@ -431,9 +447,76 @@ static void flush(int final) {
     }
     if (final) nv = 0;
 }
-void APIENTRY glEnd(void) { flush(1); }
+/* What is known: number k is known_shapes[k], found through slots[], or by being the one after the last, as it nearly always is. */
+typedef struct { u32 sum1, sum2, light, n; } known_t;
+#define SLOTS 65536u
+static known_t *known_shapes; static u16 *slots; static u32 nknown, known_corners, expected;
+static void shapes_forget(void) { memset(slots, 0, SLOTS * 2); nknown = known_corners = expected = 0; }
+static void shapes_open(void) {
+    memset(&pi_shapes, 0, sizeof pi_shapes); model_sent = 0;
+    if (sizeof(void *) == 4) G(grHints)(HINT_SHAPES, (u32)(size_t)&pi_shapes);
+    if (!pi_shapes.draw) return;
+    if (!slots) { known_shapes = malloc(GS_SHAPE_NUMBERS * sizeof *known_shapes); slots = malloc(SLOTS * 2); }
+    if (slots && known_shapes) shapes_forget(); else pi_shapes.draw = NULL;
+}
+static int whole(float f, u32 *o) { bits_t b; b.f = f + 12582912.0f; b.u -= 0x4B400000u; *o = b.u; return b.u <= 255 && (float)b.i == f; }
+static int teach(int fan) {                             /* -1 = not one the Pi can remember */
+    static u32 c[2 * GS_SHAPE_MOST]; int i; u32 x, y, z, at; bits_t s, t; const tex_t *b = bounds[watching - 1];
+    for (i = 0; i < ngiven; i++) {
+        const shape_corner_t *p = &given[i];
+        s.f = p->s * b->ss * 16 + 12582912.0f; t.f = p->t * b->ts * 16 + 12582912.0f; s.u -= 0x4B400000u; t.u -= 0x4B400000u;
+        if (!whole(p->x, &x) || !whole(p->y, &y) || !whole(p->z, &z) || s.i != (s16)s.i || t.i != (s16)t.i) return -1;
+        c[2 * i] = x | y << 8 | z << 16; c[2 * i + 1] = (s.u & 0xffff) | t.u << 16;
+    }
+    if (nknown == GS_SHAPE_NUMBERS || known_corners + ngiven > GS_SHAPE_CORNERS) shapes_forget();
+    pi_shapes.keep(nknown | (fan ? GS_SHAPE_FAN : 0), c, ngiven);
+    for (at = (sum1 ^ sum1 >> 16) & (SLOTS - 1); slots[at]; at = (at + 1) & (SLOTS - 1)) { }
+    slots[at] = (u16)(nknown + 1); known_corners += ngiven;
+    known_shapes[nknown].sum1 = sum1; known_shapes[nknown].sum2 = sum2; known_shapes[nknown].light = ~sum_light; known_shapes[nknown].n = ngiven;
+    return (int)nknown++;
+}
+static int by_number(void) {                            /* 0 = to be drawn the ordinary way */
+    known_t *k; int nr = (int)expected, u = watching - 1, fan = mode == GL_TRIANGLE_FAN;
+    if (ngiven < 3) return 1;
+    if (low_bits & 0xffff) return 0;
+    sum2 += (u32)(ngiven << 1 | fan);
+    if (nr >= (int)nknown || known_shapes[nr].sum1 != sum1 || known_shapes[nr].sum2 != sum2) {
+        u32 at = (sum1 ^ sum1 >> 16) & (SLOTS - 1);
+        for (;; at = (at + 1) & (SLOTS - 1)) {
+            if (!slots[at]) { if ((nr = teach(fan)) < 0) return 0; break; }
+            nr = slots[at] - 1; if (known_shapes[nr].sum1 == sum1 && known_shapes[nr].sum2 == sum2) break;
+        }
+    }
+    expected = (u32)nr + 1; k = &known_shapes[nr];
+    varies = 1; if (dirty || !last_varies || two || bounds[u]->addr[0] < 0) validate();
+    if (!model_sent) {
+        float m[GS_M_VALUES]; m[0] = vpx; m[1] = vpw; m[2] = vpy; m[3] = vph; m[4] = 1.0f / wscale; memcpy(m + GS_M_MATRIX, mvp, sizeof mvp);
+        pi_shapes.model(m); model_sent = 1;
+    }
+    if (!pi_shapes.draw((u32)nr, k->light == sum_light ? NULL : given, ngiven)) return 0;
+    k->light = sum_light; return 1;
+}
+/* It turns out to be another sort of shape: what was given so far, again. */
+static void give_again(void) {
+    int u = watching - 1, i; float c[4], st[2];
+    memcpy(c, col, sizeof c); memcpy(st, st_now[u], sizeof st); watching = 0; varies = 0; nv = 0;
+    for (i = 0; i < ngiven; i++) { const shape_corner_t *p = &given[i]; st_now[u][0] = p->s; st_now[u][1] = p->t; col[0] = col[1] = col[2] = p->light; col[3] = 1; glVertex3f(p->x, p->y, p->z); }
+    memcpy(col, c, sizeof c); memcpy(st_now[u], st, sizeof st);
+}
+void APIENTRY glEnd(void) { if (watching) { if (by_number()) return; give_again(); } flush(1); }
+#define ROL(v, n) ((v) << (n) | (v) >> (32 - (n)))
 void APIENTRY glVertex3f(GLfloat x, GLfloat y, GLfloat z) {
     vert_t *p; const u32 *c = (const u32 *)col;
+    if (watching) {
+        if (ngiven < GS_SHAPE_MOST && !((c[0] ^ c[1]) | (c[0] ^ c[2]) | (c[3] ^ 0x3F800000u))) {
+            shape_corner_t *o = &given[ngiven]; const u32 *in = (const u32 *)given_st; u32 a = *(u32 *)&x, b = *(u32 *)&y, d = *(u32 *)&z, s = in[0], t = in[1];
+            *(u32 *)&o->x = a; *(u32 *)&o->y = b; *(u32 *)&o->z = d; *(u32 *)&o->s = s; *(u32 *)&o->t = t; *(u32 *)&o->light = c[0];
+            low_bits |= a | b | d; a = a >> 16 | b; d = d >> 16 ^ s;
+            sum1 = ROL(sum1, 7) + a; sum1 = ROL(sum1, 7) + d; sum1 = ROL(sum1, 7) + t; sum2 = ((sum2 * 5 + a) * 9 + d) * 5 + t; sum_light = ROL(sum_light, 5) + c[0];
+            ngiven++; return;
+        }
+        give_again();
+    }
     if (nv == 510) {                           /* 510 divides by 3 and by 2; long strips go on from their last two */
         flush(0);
         if (mode == GL_TRIANGLES || mode == GL_LINES || mode == GL_POINTS) nv = 0;
@@ -504,7 +587,7 @@ int mgl_open(int w, int h) {
     scr_w = size[k][0]; scr_h = size[k][1]; to_x = (float)scr_w / w; to_y = (float)scr_h / h; opened = 1; last_varies = -1; dirty = 3; tmu_size = (int)G(grTexMaxAddress)(0) + 8;
     for (cur = 0; cur < 2; cur++) glLoadIdentity();
     cur = 0; for (i = 0; i < TEXTURES; i++) { tex[i].addr[0] = tex[i].addr[1] = -1; tex[i].min = tex[i].mag = GL_LINEAR; }
-    glViewport(0, 0, w, h);
+    glViewport(0, 0, w, h); shapes_open();
     return 1;
 }
 void mgl_close(void) { if (opened) { opened = 0; G(grGlideShutdown)(); } }

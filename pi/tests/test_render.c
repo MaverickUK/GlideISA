@@ -459,6 +459,57 @@ static void t_torch(void) {
     torch("TOMB.EXE", 2, 0, false, false, false); ok(!memcmp(plain, px, 40 * 256 * 4), "shadows without Lara"); ok(rstats.bad == 0, "a good command was refused");
     ok(glGetError() == GL_NO_ERROR, "an error was raised");
 }
+// Shapes that the Pi remembers must look exactly as the same triangles do when the PC works them out. `stand`: 0 = all in view, 1 = part of it beyond the edges, 2 = part of it behind the viewer.
+static uint8_t shape_xyz[30][12][3], shape_l[30][12]; static int16_t shape_st[30][12][2]; static int shape_n[30];
+static void shape_model(int stand) {        // x and y from the middle of 0-255, farther away with z
+    static const float size[3] = { 0.2f, 0.7f, 0.5f }; float m[16] = { size[stand], 0, 0, 0, 0, size[stand], 0, 0, 0, 0, 1 / 64.0f, 1 / 64.0f, -128 * size[stand], -128 * size[stand], stand == 2 ? -2 : 26, stand == 2 ? -1 : 27 };
+    if (stand == 1) m[14] = 26.5f; gs_cmd(&g, GS_MODEL, GS_M_MATRIX, 16); for (int i = 0; i < 16; i++) gs_w(&g, gs_f(m[i])); }
+static void shape_view(void) { static const float v[5] = { W / 2, W / 2, H / 2, H / 2, 1 }; gs_cmd(&g, GS_MODEL, GS_M_VIEW, 5); for (int i = 0; i < 5; i++) gs_w(&g, gs_f(v[i])); }
+static void shape_send(int nr, bool fan) { int n = shape_n[nr]; gs_cmd(&g, GS_SHAPE, 0, 1 + 2 * n); gs_w(&g, (uint32_t)nr | (fan ? (uint32_t)GS_SHAPE_FAN : 0));
+    for (int i = 0; i < n; i++) { const uint8_t *p = shape_xyz[nr][i]; gs_w(&g, (uint32_t)(p[0] | p[1] << 8 | p[2] << 16)); gs_w(&g, (uint32_t)(uint16_t)shape_st[nr][i][0] | (uint32_t)(uint16_t)shape_st[nr][i][1] << 16); } }
+static void shape_draw(int first, int count, int flags) {
+    uint8_t b[400] = { 0 }; int n = 0; for (int i = first; i < first + count; i++) { memcpy(b + n, shape_l[i], (size_t)shape_n[i]); n += shape_n[i]; }
+    int d = flags & GS_SHAPES_SAME ? 0 : (n + 3) / 4; gs_cmd(&g, GS_SHAPES, flags, 1 + d); gs_w(&g, (uint32_t)first | (uint32_t)count << 16); for (int i = 0; i < d; i++) { uint32_t v; memcpy(&v, b + 4 * i, 4); gs_w(&g, v); } }
+static void shape_setup(const char *n) {
+    static uint8_t t[256 * 256]; for (int i = 0; i < 256 * 256; i++) t[i] = (uint8_t)(255 - ((i / 256 / 16 + i % 256 / 16) & 1) * 90 - i % 256 / 4);
+    begin(n); gs_mem(&g, GS_TEXMEM, 0x10000, t, sizeof t); gs_state(&g, GS_R_TEXADDR, 0x10000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(3, 0, 0, 3)); gs_state(&g, GS_R_TEXMODE, 0);
+    gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 1, 0, 1, 0)); gs_state(&g, GS_R_DEPTH, gs_depth(2, 1, 1, 0)); gs_clear(&g, 0xff203040, 0xffff); }
+static void shape_ref(int first, int count, bool fans, int cull, int stand) {
+    static const float size[3] = { 0.2f, 0.7f, 0.5f };
+    for (int nr = first; nr < first + count; nr++) for (int i = 0; i + 2 < shape_n[nr]; i++) {
+        int k[3] = { fans && nr & 1 ? 0 : i + (i & 1), fans && nr & 1 ? i + 1 : i + 1 - (i & 1), i + 2 }; uint32_t d[12]; float x[3], y[3];
+        for (int j = 0; j < 3; j++) { const uint8_t *p = shape_xyz[nr][k[j]]; float w = 27 + p[2] / 64.0f, oow = 1 / w; uint32_t b;
+            x[j] = roundf((W / 2 + (p[0] - 128) * size[stand] / w * (W / 2)) * 16) / 16; y[j] = roundf((H / 2 - (p[1] - 128) * size[stand] / w * (H / 2)) * 16) / 16;
+            memcpy(&b, &oow, 4); b = GS_STEP(b) << 10; d[4 * j] = (uint32_t)((int)(x[j] * 16) & 0xffff) | (uint32_t)(int)(y[j] * 16) << 16; d[4 * j + 1] = 0xff000000u | shape_l[nr][k[j]] * 0x010101u; d[4 * j + 2] = b;
+            d[4 * j + 3] = (uint32_t)(uint16_t)shape_st[nr][k[j]][0] | (uint32_t)(uint16_t)shape_st[nr][k[j]][1] << 16; }
+        float area = (x[1] - x[0]) * (y[2] - y[0]) - (y[1] - y[0]) * (x[2] - x[0]); if ((cull == 1 && area < 0) || (cull == 2 && area > 0)) continue;
+        gs_cmd(&g, GS_TRIS, GS_V_COLOR | GS_V_OOW | GS_V_ST16, 12); for (int j = 0; j < 12; j++) gs_w(&g, d[j]);
+    } }
+static int differ(const uint8_t *a, const uint8_t *b, int most) { int n = 0; for (int i = 0; i < W * H * 4; i += 4) if (abs(a[i] - b[i]) > most || abs(a[i + 1] - b[i + 1]) > most || abs(a[i + 2] - b[i + 2]) > most) n++; return n; }
+static void t_shapes(void) {
+    static uint8_t want_[W * H * 4]; uint32_t bad = rstats.bad;
+    for (int nr = 0; nr < 30; nr++) { int c[3] = { rand() % 160 + 48, rand() % 160 + 48, rand() % 256 }; shape_n[nr] = 3 + rand() % 10; for (int i = 0; i < shape_n[nr]; i++) { shape_l[nr][i] = (uint8_t)rand(); for (int k = 0; k < 3; k++) shape_xyz[nr][i][k] = (uint8_t)(c[k] + rand() % 90 - 45); for (int k = 0; k < 2; k++) shape_st[nr][i][k] = (int16_t)(rand() % 4096); } }
+    for (int stand = 0; stand < 2; stand++) for (int cull = 0; cull < 3; cull++) for (int fans = 0; fans < 2; fans++) {
+        static char nm[60]; snprintf(nm, sizeof nm, "shapes %s, cull %d%s", stand ? "over the edges" : "in view", cull, fans ? ", fans" : "");
+        shape_setup(nm); shape_ref(0, 30, fans, cull, stand); grab(); memcpy(want_, px, sizeof want_);
+        shape_setup(nm); shape_view(); shape_model(stand); for (int i = 0; i < 30; i++) shape_send(i, fans && i & 1); shape_draw(0, 12, cull); shape_draw(12, 18, cull); grab();
+        /* cut at the edge, a triangle has other corners, rounded to 1/16: a few pixels on its other edges may go either way */
+        int n = differ(want_, px, stand ? 6 : 0); if (n > (stand ? W * H / 25 : 0)) printf("  %d pixels\n", n); ok(n <= (stand ? W * H / 25 : 0), "not as the PC's triangles"); ok(differ(want_, px, 255) == 0 && px[(24 * W + 32) * 4] != 0, "nothing drawn");
+        gs_clear(&g, 0xff203040, 0xffff); shape_draw(0, 30, cull | GS_SHAPES_SAME); static uint8_t first[W * H * 4]; memcpy(first, px, sizeof first); grab(); ok(!memcmp(first, px, sizeof first), "not the same when drawn again without the light");
+        gs_clear(&g, 0xff203040, 0xffff); shape_l[4][1] ^= 255; shape_draw(0, 30, 3); grab(); ok(px[(24 * W + 32) * 4] == 0x20 && px[(24 * W + 32) * 4 + 2] == 0x40, "drawn, though it was not to be");
+        gs_clear(&g, 0xff203040, 0xffff); shape_draw(0, 30, cull | GS_SHAPES_SAME); grab(); memcpy(first, px, sizeof first); gs_clear(&g, 0xff203040, 0xffff); shape_draw(0, 30, cull); grab(); ok(!memcmp(first, px, sizeof first), "light that was only kept is lost");
+    }
+    // A floor from before the viewer to behind: seen up to the horizon line that its far end reaches, and nothing above it
+    static const uint8_t floor_[4][3] = { { 0, 126, 0 }, { 255, 126, 0 }, { 0, 126, 255 }, { 255, 126, 255 } }; shape_setup("a shape partly behind the viewer"); memcpy(shape_xyz[0], floor_, sizeof floor_); shape_n[0] = 4;
+    for (int i = 0; i < 4; i++) { shape_l[0][i] = 200; shape_st[0][i][0] = shape_st[0][i][1] = 0; }
+    shape_view(); shape_model(2); shape_send(0, false); shape_draw(0, 1, 0); grab();
+    { int seen = 0, above = 0; for (int yy = 0; yy < H; yy++) for (int x = 0; x < W; x++) { bool d = px[(yy * W + x) * 4] != 0x20; if (yy > H - 3 && d) seen++; if (yy < H / 2 + 7 && d) above++; }
+      ok(above == 0, "seen above the horizon"); ok(seen == 2 * W, "holes right in front of the viewer"); }
+    rstats.bad = bad; begin("shapes that make no sense"); shape_send(0, false); shape_send(2, false); run(); ok(rstats.bad == ++bad, "a number was left out"); shape_draw(1, 1, 0); run(); ok(rstats.bad == ++bad, "an unknown one");
+    gs_cmd(&g, GS_SHAPES, 0, 1); gs_w(&g, 1u << 16); run(); ok(rstats.bad == ++bad, "no light"); gs_cmd(&g, GS_SHAPES, 4, 1); gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "none at all"); gs_cmd(&g, GS_MODEL, 20, 2); gs_w(&g, 0); gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "too many values");
+    gs_cmd(&g, GS_SHAPE, 0, 5); for (int i = 0; i < 5; i++) gs_w(&g, i ? 0 : 1); run(); ok(rstats.bad == ++bad, "two corners"); shape_view(); gs_cmd(&g, GS_MODEL, GS_M_MATRIX, 16); for (int i = 0; i < 16; i++) gs_w(&g, i & 1 ? 0x7fc00000u : 0x7f7fffffu); shape_draw(0, 1, 0); grab(); ok(rstats.bad == bad, "a wild matrix");
+    begin("a new game knows no shapes"); shape_draw(0, 1, 0); run(); ok(rstats.bad == ++bad, "still there"); rstats.bad = 0;
+}
 static unsigned test_fbo;
 static void everything(unsigned fbo) {
     t_cover(); t_combine(); t_formats(); t_perspective();
@@ -483,7 +534,7 @@ int main(void) {
         what = ways[i].name; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
         printf("  %s: %d checks, %d failed\n", ways[i].name, checks - c0, fails - f0);
     }
-    render_default_look = 0; output_force_samples = 0; t_lab(); t_night(); t_torch();
+    render_default_look = 0; output_force_samples = 0; t_shapes(); t_lab(); t_night(); t_torch();
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);
     return fails != 0;
 }

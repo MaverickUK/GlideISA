@@ -1155,6 +1155,87 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
     return corners == 0 || corners == 3;
 }
 
+// Shapes the PC sent once (GS_SHAPE). They become ordinary triangles here, worked out as the PC's OpenGL layer does it, so everything after this treats them alike.
+static struct { uint32_t first; uint8_t n, fan; } shapes[GS_SHAPE_NUMBERS]; static uint32_t nshapes, ncorners; static float model[GS_M_VALUES];
+static struct { uint8_t at[4]; int16_t s, t; } shape_corner[GS_SHAPE_CORNERS]; static uint8_t shape_light[GS_SHAPE_CORNERS];
+typedef struct { float x, y, z, w, s, t, c; } clip_t;
+static void forget_shapes(void) { nshapes = ncorners = 0; memset(model, 0, sizeof model); }
+static bool keep_shape(const uint32_t *p, uint32_t len) {
+    uint32_t nr = p[0] & ~(uint32_t)GS_SHAPE_FAN, n = len / 2;
+    if (!nr) nshapes = ncorners = 0;
+    if (!(len & 1) || n < 3 || n > GS_SHAPE_MOST || nr != nshapes || nr >= GS_SHAPE_NUMBERS || ncorners + n > GS_SHAPE_CORNERS) return false;
+    shapes[nr].first = ncorners; shapes[nr].n = (uint8_t)n; shapes[nr].fan = p[0] >> 31; nshapes++; p++;
+    for (uint32_t i = 0; i < n; i++, p += 2, ncorners++) {
+        for (int k = 0; k < 3; k++) shape_corner[ncorners].at[k] = (uint8_t)(p[0] >> 8 * k);
+        shape_corner[ncorners].s = s16(p[1]); shape_corner[ncorners].t = s16(p[1] >> 16); shape_light[ncorners] = 255;
+    }
+    return true;
+}
+static float beyond(const clip_t *p, int k) { return k == 0 ? p->z + p->w : k == 1 ? p->w + p->x : k == 2 ? p->w - p->x : k == 3 ? p->w + p->y : p->w - p->y; }
+static inline int nearest(float v) { return (int)floorf(v + 0.5f); }                  // one instruction on the Pi, where lrintf is a call into the library
+typedef struct { int x, y; } spot_t;                                                  // on the screen, in sixteenths of a pixel, as the PC sends it
+static inline spot_t spot(const clip_t *p) {
+    const float *m = model; float w = 1 / fmaxf(p->w, 1e-6f);
+    return (spot_t){ nearest(clampf(m[0] + p->x * w * m[1], -2000, 2000) * 16), nearest(clampf(m[2] - p->y * w * m[3], -2000, 2000) * 16) };
+}
+static void finish(const corner_t *k, const clip_t *p, spot_t at, vert_t *o) {        // the rest, for corners of triangles that can be seen
+    union { float f; uint32_t u; } d = { .f = model[4] / fmaxf(p->w, 1e-6f) }; uint32_t v[4];
+    v[0] = (uint32_t)(at.x & 0xffff) | (uint32_t)at.y << 16; v[1] = 0xff000000u | (uint32_t)nearest(clampf(p->c, 0, 255)) * 0x010101u;
+    v[2] = GS_STEP(d.u) << 10; v[3] = ((uint32_t)nearest(clampf(p->s, -32768, 32767)) & 0xffff) | (uint32_t)nearest(clampf(p->t, -32768, 32767)) << 16;
+    corner(k, v, o);
+}
+static bool faces_us(spot_t a, spot_t b, spot_t c, uint32_t cull) {                   // as Glide's culling, from the PC's own coordinates
+    int area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    if (area && !(cull == 1 && area < 0) && !(cull == 2 && area > 0)) return true;
+    rstats.tris++; rstats.culled++; return false;
+}
+static void clipped(const corner_t *k, const clip_t *const *in, int sides, uint32_t cull) {
+    clip_t room[2][3 + 5], *a = room[0], *o; vert_t v[3 + 5]; spot_t at[3 + 5]; int n = 3;
+    for (int i = 0; i < 3; i++) a[i] = *in[i];
+    for (int e = 0; e < 5; e++) if (sides >> e & 1) {
+        int m = 0; const clip_t *s = &a[n - 1]; float ds = beyond(s, e); o = a == room[0] ? room[1] : room[0];
+        for (int i = 0; i < n; i++) {
+            const clip_t *p = &a[i]; float dp = beyond(p, e);
+            if ((dp >= 0) != (ds >= 0) && m < 8) { float f = ds / (ds - dp); for (int j = 0; j < 7; j++) (&o[m].x)[j] = (&s->x)[j] + f * ((&p->x)[j] - (&s->x)[j]); m++; }
+            if (dp >= 0 && m < 8) o[m++] = *p;
+            s = p; ds = dp;
+        }
+        a = o; n = m; if (n < 3) return;
+    }
+    for (int i = 0; i < n; i++) { at[i] = spot(&a[i]); finish(k, &a[i], at[i], &v[i]); }
+    for (int i = 1; i + 1 < n; i++) if (faces_us(at[0], at[i], at[i + 1], cull)) add_tri(&v[0], &v[i], &v[i + 1], false);
+}
+static bool draw_shapes(uint32_t flags, const uint32_t *p, uint32_t len) {
+    uint32_t nr = p[0] & 0xffff, end = nr + (p[0] >> 16), cull = flags & 3, n = 0; const uint8_t *light = (const uint8_t *)(p + 1);
+    if (end > nshapes || end == nr) return false;
+    for (uint32_t i = nr; i < end; i++) n += shapes[i].n;
+    if (flags & GS_SHAPES_SAME ? len != 1 : len != 1 + (n + 3) / 4) return false;
+    if (len > 1) memcpy(shape_light + shapes[nr].first, light, n);
+    if (cull == 3) return true;
+    const corner_t k = corner_now(GS_V_COLOR | GS_V_OOW | GS_V_ST16, false, false); const float *m = model + GS_M_MATRIX; centred = false;
+    if (batch_mode != GL_TRIANGLES) { flush(); batch_mode = GL_TRIANGLES; }
+    for (; nr < end; nr++) {
+        static clip_t c[GS_SHAPE_MOST]; static vert_t v[GS_SHAPE_MOST]; static spot_t on[GS_SHAPE_MOST]; uint8_t out[GS_SHAPE_MOST]; int count = shapes[nr].n; uint32_t at = shapes[nr].first;
+        for (int i = 0; i < count; i++, at++) {
+            float x = shape_corner[at].at[0], y = shape_corner[at].at[1], z = shape_corner[at].at[2];
+            c[i] = (clip_t){ m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14],
+                m[3] * x + m[7] * y + m[11] * z + m[15], shape_corner[at].s, shape_corner[at].t, shape_light[at] };
+            out[i] = 0; for (int e = 0; e < 5; e++) out[i] |= (uint8_t)(!(beyond(&c[i], e) >= 0) << e);
+            if (!out[i]) { on[i] = spot(&c[i]); out[i] = 0x80; }
+        }
+        for (int i = 0; i + 2 < count; i++) {
+            int a = shapes[nr].fan ? 0 : i + (i & 1), b = shapes[nr].fan ? i + 1 : i + 1 - (i & 1), d = i + 2;
+            if (out[a] & out[b] & out[d] & 0x1f) continue;
+            int any = (out[a] | out[b] | out[d]) & 0x1f;
+            if (any) { const clip_t *in[3] = { &c[a], &c[b], &c[d] }; clipped(&k, in, any, cull); continue; }
+            if (!faces_us(on[a], on[b], on[d], cull)) continue;
+            for (int j = 0, q[3] = { a, b, d }; j < 3; j++) if (out[q[j]] & 0x80) { finish(&k, &c[q[j]], on[q[j]], &v[q[j]]); out[q[j]] = 0; }
+            add_tri(&v[a], &v[b], &v[d], false);
+        }
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------- set-up and decoding
 static GLuint new_tex(int w, int h, GLenum fmt, const void *px, GLenum filter) {
     GLuint t; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t);
@@ -1300,7 +1381,7 @@ static int want_len(uint32_t op) {
 }
 
 static void command(uint32_t hdr, const uint32_t *p) {
-    uint32_t what = hdr >> 24; if (what != GS_STATE && what != GS_TRIS && what != GS_TRIS2 && what != GS_PACKED && what != GS_SWAP) settle();
+    uint32_t what = hdr >> 24; if (what != GS_STATE && what != GS_TRIS && what != GS_TRIS2 && what != GS_PACKED && what != GS_SWAP && what != GS_SHAPE && what != GS_MODEL && what != GS_SHAPES) settle();
     uint32_t op = hdr >> 24, flags = hdr >> 16 & 0xff, len = hdr & 0xffff;
     if (op != GS_HELLO && !session) return;
     int want = want_len(op);
@@ -1312,7 +1393,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
             fprintf(stderr, "HELLO not understood: magic %08x, version %u, %dx%d\n", p[0], p[1], w, h);
             rstats.bad++; session = false; return;
         }
-        name_[0] = 0; torch_new(); torch_was = torch_now; hello(w, h); if (render_speed) render_speed(-1); if (render_intro) render_intro(-1);
+        forget_shapes(); name_[0] = 0; torch_new(); torch_was = torch_now; hello(w, h); if (render_speed) render_speed(-1); if (render_intro) render_intro(-1);
         break; }
     case GS_SWAP:
         if (hold_on()) { if (nbatch) hold(); torch_size(scr_w, scr_h); torch_frame(); torch_was = torch_now; kind_was = torch_kind(); }
@@ -1350,6 +1431,13 @@ static void command(uint32_t hdr, const uint32_t *p) {
         break;
     case GS_TRIS: case GS_TRIS2: draw(flags, p, len, op == GS_TRIS2); front_drawn |= to_front; break;
     case GS_PACKED: if (!draw_packed(flags, p, len)) rstats.bad++;
+        front_drawn |= to_front; break;
+    case GS_SHAPE: if (!len || !keep_shape(p, len)) rstats.bad++; break;
+    case GS_MODEL:
+        if (!len || flags + len > GS_M_VALUES) { rstats.bad++; return; }
+        for (uint32_t i = 0; i < len; i++) { float f = f32(p[i]); model[flags + i] = isfinite(f) ? f : 0; }
+        break;
+    case GS_SHAPES: if (!len || !draw_shapes(flags, p, len)) rstats.bad++;
         front_drawn |= to_front; break;
     case GS_TEXMEM: {
         if (!len) { rstats.bad++; return; }
@@ -1411,7 +1499,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
 
 static void run(uint32_t hdr, const uint32_t *p) {
     command(hdr, p); uint32_t op = hdr >> 24;
-    if (op != GS_STATE && op != GS_TRIS && op != GS_TRIS2 && op != GS_PACKED && op != GS_TEXMEM && op != GS_PALETTE && op != GS_PALAGAIN) known.all = false;
+    if (op != GS_STATE && op != GS_TRIS && op != GS_TRIS2 && op != GS_PACKED && op != GS_SHAPE && op != GS_MODEL && op != GS_SHAPES && op != GS_TEXMEM && op != GS_PALETTE && op != GS_PALAGAIN) known.all = false;
 }
 static uint32_t cur_hdr, cur_got, cur_len, cur[65536];
 static bool in_cmd;

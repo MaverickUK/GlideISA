@@ -73,6 +73,7 @@ static void read_settings(void) {
     if ((p = value(t, "READBACK")) != 0) settings.readback = (int)number(p, 10);
     if (settings.rush) settings.tmus = 1;
     settings.look = read_look(t);
+    settings.shapes = choice(t, "SHAPES", "OFF ON", 0) == 1;
     settings.intro = choice(t, "INTRO", "OFF ON FIRST", 1); if (settings.intro > 2) settings.intro = 1;
     n = choice(t, "PISPEED", "NORMAL FAST", 0) == 1 ? 1100 : (int)mhz(t, "PISPEED", GS_CPU_NORMAL, GS_CPU_MAX);      /* FAST: from driver 0.18 */
     settings.speed = GS_SPEED_PUT(n, mhz(t, "PIGRAPHICS", GS_GRAPHICS_NORMAL, GS_GRAPHICS_MAX));
