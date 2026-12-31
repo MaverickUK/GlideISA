@@ -60,7 +60,7 @@ static bool set_lab(const char *t) {
         char *v = strchr(w, '='); if (!v) return false;
         *v++ = 0; int n = atoi(v);
         if (!strcasecmp(w, "ENLARGE") && (n == 0 || n == 2 || n == 4)) lab.enlarge = n; else if (!strcasecmp(w, "BUMP") && n >= 0 && n < 4) lab.bump = n; else if (!strcasecmp(w, "AO") && n >= 0 && n < 4) lab.ao = n; else if (!strcasecmp(w, "DETAIL") && n >= 0 && n < 4) lab.detail = n;
-        else if (!strcasecmp(w, "BETWEEN") && n >= 0 && n < 3) lab.between = n; else if (!strcasecmp(w, "NIGHT") && n >= 0 && n < 2) lab.night = n; else if (!strcasecmp(w, "TORCH") && n >= 0 && n < 2) lab.torch = n; else if (!strcasecmp(w, "PACK")) lab.pack = v; else if (!strcasecmp(w, "DUMP")) lab.dump = v; else return false;
+        else if (!strcasecmp(w, "BETWEEN") && n >= 0 && n < 3) lab.between = n; else if (!strcasecmp(w, "NIGHT") && n >= 0 && n < 2) lab.night = n; else if (!strcasecmp(w, "TORCH") && n >= 0 && n < 3) lab.torch = n; else if (!strcasecmp(w, "PACK")) lab.pack = v; else if (!strcasecmp(w, "DUMP")) lab.dump = v; else return false;
     }
     lab_middle = save_middle; return true;
 }
@@ -210,7 +210,7 @@ static void usage(void) {
          "         --web PORT        a page to change the picture from a phone while a game runs. Try --play FILE --loop --web 8080 --pace 30\n"
          "         --view PORT       send the pictures over the network, for tools/dosbox\n"
          "         --pace N          with --play: N frames a second, as a game would\n"
-         "         --lab A=B,C=D     experiments: BUMP, DETAIL, AO (0 to 3), BETWEEN=1, ENLARGE=2 or 4, PACK=folder, DUMP=folder\n"
+         "         --lab A=B,C=D     experiments: BUMP, DETAIL, AO (0 to 3), BETWEEN=1, NIGHT=1, TORCH=1 or 2, ENLARGE=2 or 4, PACK=folder, DUMP=folder\n"
          "         --set A=B,C=D     picture settings, as in GLIDEISA.CFG, for games that send none:\n"
          "                           AUTHENTIC AA SCALE FILTER SHARP COLOR DITHER OUTFILTER BLUR DOF BLOOM VIBRANCE STYLE STATS\n"
          "         --link-delay N    slow the card link down\n"

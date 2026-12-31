@@ -104,7 +104,7 @@ void GLIDEISA_NewMode(void) { if (glideisa_view) { glideisa_view = false; view_q
 static void view_callback(GFX_CallBackFunctions_t) { }
 /* For tests: GLIDEISA_KEYS="20:enter 24:up+" presses Enter after 20 seconds, and Up after 24, held down */
 static void key_tick(void) {
-	static const struct { const char *name; KBD_KEYS key; } names[] = { { "enter", KBD_enter }, { "esc", KBD_esc }, { "space", KBD_space }, { "up", KBD_up }, { "down", KBD_down }, { "left", KBD_left }, { "right", KBD_right } };
+	static const struct { const char *name; KBD_KEYS key; } names[] = { { "enter", KBD_enter }, { "esc", KBD_esc }, { "space", KBD_space }, { "ctrl", KBD_leftctrl }, { "up", KBD_up }, { "down", KBD_down }, { "left", KBD_left }, { "right", KBD_right } };
 	static const char *next = getenv("GLIDEISA_KEYS"); static time_t t0 = time(0); static Bit32u ms, release_at; static KBD_KEYS down;
 	if (++ms == release_at) KEYBOARD_AddKey(down, false);
 	int at, n = 0; char name[16], plus = 0; if (!next || ms < release_at || ms % 100 || sscanf(next, " %d:%15[a-z]%n", &at, name, &n) != 2 || time(0) - t0 < at) return;

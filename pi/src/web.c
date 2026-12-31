@@ -29,7 +29,7 @@ static const item_t items[] = {
     { "VIBRANCE", "Colour", "Digital vibrance", "Off|Low|Medium|High", GS_LOOK_VIB, NULL }, { "STYLE", "Colour", "Picture style", "Normal|Mono|Green|Amber|Cel", GS_LOOK_STYLE, NULL },
     { "BLUR", "Effects", "Motion blur", "Off|Low|Medium|High", GS_LOOK_BLUR, NULL }, { "DOF", "Effects", "Depth of field", "Off|Low|Medium|High", GS_LOOK_DOF, NULL }, { "BLOOM", "Effects", "Bloom", "Off|Low|Medium|High", GS_LOOK_BLOOM, NULL }, { "STATS", "Effects", "Figures on the monitor", "Off|Frame rate|All", GS_LOOK_STATS, NULL },
     { "BUMP", "Experiments", "Bump mapping", "Off|Low|Medium|High", 0, 2, &lab.bump }, { "DETAIL", "Experiments", "Detail textures", "Off|Low|Medium|High", 0, 2, &lab.detail }, { "AO", "Experiments", "Ambient occlusion", "Off|Low|Medium|High", 0, 2, &lab.ao }, { "BETWEEN", "Experiments", "Frame generation", "Off|On", 0, 1, &lab.between },
-    { "NIGHT", "Experiments", "Night with headlights, in GTA", "Off|On", 0, 1, &lab.night }, { "TORCH", "Experiments", "A torch for Lara, in Tomb Raider", "Off|On", 0, 1, &lab.torch } };
+    { "NIGHT", "Game-specific", "Grand Theft Auto (night and headlights)", "Off|On", 0, 1, &lab.night }, { "TORCH", "Game-specific", "Tomb Raider (torch, shadows and lit gunfire)", "Off|On|With shadows", 0, 2, &lab.torch } };
 #define ITEMS (sizeof items / sizeof *items)
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t taken = PTHREAD_COND_INITIALIZER;
@@ -121,6 +121,8 @@ static void answer(int s) {
     while (n < sizeof r - 1) { ssize_t k = recv(s, r + n, sizeof r - 1 - n, 0); if (k <= 0) return; n += (size_t)k; r[n] = 0; if ((end = strstr(r, "\r\n\r\n"))) break; }
     if (!end) { reply(s, "431 Request Header Fields Too Large", "text/plain", "", 0); return; }
     if (!strncmp(r, "GET / ", 6)) reply(s, "200 OK", "text/html; charset=utf-8", web_page, sizeof web_page - 1);
+    else if (!strncmp(r, "GET /favicon.ico ", 17)) reply(s, "200 OK", "image/png", web_icon, sizeof web_icon);
+    else if (!strncmp(r, "GET /apple-touch-icon", 21)) reply(s, "200 OK", "image/png", web_icon_big, sizeof web_icon_big);
     else if (!strncmp(r, "GET /state ", 11)) state(s);
     else if (!strncmp(r, "GET /screenshot", 15)) screenshot(s);
     else if (!strncmp(r, "GET /picture", 12)) picture(s);

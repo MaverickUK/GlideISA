@@ -389,18 +389,25 @@ static void t_night(void) {
     ok(glGetError() == GL_NO_ERROR, "an error was raised"); night("DEMOFX.EXE", false, true, false, A_CAR); ok(!memcmp(day, px, sizeof day), "it does not get light again");
 }
 // Tomb Raider: a striped wall, Lara's shadow on the floor in front of it, turned a quarter to the left or not, and a line of text
-static void torch(const char *game, bool on, int bump, bool shadow, bool left, bool picture) {
+static int slab;                                        // 1: a thing in the beam, in front of the wall. 2: the same, but its texture is one big hole
+static int shots;                                       // so many patches of a gun's fire in front of her, in the last frames
+static void torch(const char *game, int on, int bump, bool shadow, bool left, bool picture) {
     static uint16_t t[64 * 64]; uint32_t name[4] = { 0 }; memcpy(name, game, strlen(game)); lab.torch = on; lab.bump = bump; what = "torch"; g.n = 0; gs_hello(&g, 256, 192);
     gs_cmd(&g, GS_NAME, 0, 4); for (int i = 0; i < 4; i++) gs_w(&g, name[i]);
     for (int i = 0; i < 64 * 64; i++) t[i] = i % 8 < 4 ? 0xa108 : 0xb18c;
     gs_mem(&g, GS_TEXMEM, 0x2000, t, sizeof t); gs_state(&g, GS_R_TEXADDR, 0x2000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(11, 2, 2, 3)); gs_state(&g, GS_R_ALPHATEST, 7);
     static const float eight[8][2] = { { -50, 100 }, { 50, 100 }, { 100, 50 }, { 100, -50 }, { 50, -100 }, { -50, -100 }, { -100, -50 }, { -100, 50 } };
     for (int k = 0; k < 20; k++) {                      // it fades in
-        gs_clear(&g, 0, 0xffff); gs_state(&g, GS_R_BLEND, 0x0404); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 1, 0, 1, 0)); if (picture) rect(0, 0, 256, 192, ~0u, 1, 0, 256, 256);
-        gs_state(&g, GS_R_CONSTCOLOR, (uint32_t)k); rect(0, 0, 256, 192, 0xff808080, 1 / 3000.0f, 0, 256, 256);
+        gs_clear(&g, 0, 0xffff); gs_state(&g, GS_R_BLEND, 0x0404); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 1, 0, 1, 0)); gs_state(&g, GS_R_DEPTH, 0x12); if (picture) rect(0, 0, 256, 192, ~0u, 1, 0, 256, 256);
+        gs_state(&g, GS_R_DEPTH, 0x112); gs_state(&g, GS_R_CONSTCOLOR, (uint32_t)k); rect(0, 0, 256, 192, 0xff808080, 1 / 3000.0f, 0, 256, 256);
+        if (slab) { static uint16_t hole[64 * 64]; for (int i = 0; i < 64 * 64; i++) hole[i] = 0xfc1f; if (!k) gs_mem(&g, GS_TEXMEM, 0x6000, hole, sizeof hole);
+            gs_state(&g, GS_R_CHROMA, 1 << 24 | 0xff00ff); if (slab == 2) gs_state(&g, GS_R_TEXADDR, 0x6000);       // the key is on for everything, as in Tomb Raider
+            float s = 256 * 381 / 640.0f / 2500; rect(128 - 250 * s, 96 + 60 * s, 128 + 150 * s, 96 + 160 * s, 0xff808080, 1 / 2500.0f, 0, 256, 256); gs_state(&g, GS_R_TEXADDR, 0x2000); }
         if (shadow) { gs_state(&g, GS_R_BLEND, 0x0451); gs_state(&g, GS_R_COLORCOMBINE, 0); gs_cmd(&g, GS_TRIS, GS_V_OOW | GS_P_FAN, 16);
             for (int i = 0; i < 8; i++) { float x = left ? -eight[i][1] : eight[i][0], z = 2000 + (left ? eight[i][0] : eight[i][1]), s = 256 * 381 / 640.0f / z; gs_w(&g, (uint32_t)GS_XY(128 + x * s, 96 + 500 * s)); gs_w(&g, gs_f(1 / z)); } }
-        gs_state(&g, GS_R_BLEND, 0x0404); gs_state(&g, GS_R_COLORCOMBINE, 1); rect(2, 2, 6, 6, 0xffc0c0c0, 1, 0, 0, 0); grab();
+        gs_state(&g, GS_R_BLEND, 0x0404);
+        for (int i = 0; i < shots && k > 16; i++) rect(118 + 12 * (float)i, 94, 124 + 12 * (float)i, 98, 0xff606060, 1 / 1900.0f, 0, 32, 32);
+        gs_state(&g, GS_R_COLORCOMBINE, 1); rect(2, 2, 6, 6, 0xffc0c0c0, 1, 0, 0, 0); grab();
     }
     lab.torch = lab.bump = 0;
 }
@@ -416,6 +423,19 @@ static void t_torch(void) {
         for (int y = 40; y < 152; y += 8) for (int x = 8; x < 248; x += 8) { int a = 0, b = 0; for (int k = 0; k < 8; k++) { a += AT((x + k) * s, y * s); b += lit[(y * 256 + x + k) * 4 + 1]; } off += abs(a - b) > 80; }
         ok(!off, i ? "the light is elsewhere with the T-buffer" : "the light is elsewhere at 2x"); render_default_look = 0; }
     torch("TOMB.EXE", true, 0, false, false, false); ok(!memcmp(plain, px, 40 * 256 * 4), "a torch without Lara"); torch("TOMB.EXE", true, 0, true, false, true); ok(!memcmp(plain, px, 40 * 256 * 4), "a torch in a menu");
+    torch("TOMB.EXE", 2, 0, true, false, false); int open_ = most(120), side = most(180); memcpy(lit, px, sizeof lit); ok(open_ > was + 15, "with shadows on, no light"); ok(AT(3, 3) == 0xc0, "with shadows on, the text is lit");
+    slab = 1; torch("TOMB.EXE", 2, 0, true, false, false); ok(most(120) < open_ - 15, "the slab casts no shadow"); ok(abs(most(180) - side) < 4, "shadow beside the slab's");
+    torch("TOMB.EXE", 1, 0, true, false, false); ok(most(120) > was + 15, "a shadow when they are off");
+    slab = 2; torch("TOMB.EXE", 2, 0, true, false, false); ok(!memcmp(lit, px, sizeof lit), "a hole casts a shadow"); slab = 0;
+    for (int i = 1; i < 3; i++) {                       // her guns light the wall beside the beam too
+        torch("TOMB.EXE", i, 0, true, false, false); int far_ = most(60); shots = 2; torch("TOMB.EXE", i, 0, true, false, false); ok(most(60) > far_ + 6, "her guns give no light"); ok(AT(3, 3) == 0xc0, "her guns light the text");
+        ok(px[(96 * 256 + 60) * 4] > px[(96 * 256 + 60) * 4 + 2] + 4, "the light of her guns is not warm"); ok(most(60) < far_ + 60, "the light of her guns is too strong");
+        shots = 1; torch("TOMB.EXE", i, 0, true, false, false); ok(abs(most(60) - far_) < 3, "one grey patch is taken for a gun");
+        shots = 2; torch("TOMB.EXE", i, 0, false, false, false); ok(!memcmp(plain, px, 40 * 256 * 4), "guns without Lara"); torch("TOMB.EXE", i, 0, true, false, true); ok(!memcmp(plain, px, 40 * 256 * 4), "guns in a menu");
+        torch("TOMB.EXE", 0, 0, true, false, false); ok(!memcmp(plain, px, 40 * 256 * 4), "guns light things with the torch off"); shots = 0; }
+    int more[2]; for (int i = 0; i < 2; i++) { slab = i; torch("TOMB.EXE", 2, 0, true, false, false); int dim = AT(108, 104); shots = 2; torch("TOMB.EXE", 2, 0, true, false, false); more[i] = AT(108, 104) - dim; shots = 0; }
+    slab = 0; ok(more[0] > 6, "no light from her guns behind the slab"); ok(more[1] < more[0] / 2, "the slab casts no shadow in the light of her guns");
+    torch("TOMB.EXE", 2, 0, false, false, false); ok(!memcmp(plain, px, 40 * 256 * 4), "shadows without Lara"); ok(rstats.bad == 0, "a good command was refused");
     ok(glGetError() == GL_NO_ERROR, "an error was raised");
 }
 static unsigned test_fbo;

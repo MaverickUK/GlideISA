@@ -8,7 +8,7 @@ typedef struct {
     const char *pack, *dump;       // folders: better textures to use instead, and where to save the game's own
     int bump, ao, detail;          // 0 to 3
     int night;                     // 1 = GTA at night: see night.h
-    int torch;                     // 1 = a torch for Lara in Tomb Raider: see torch.h
+    int torch;                     // 1 = a torch for Lara in Tomb Raider, 2 = with shadows: see torch.h
     int between;                   // 1 = show a made-up frame before each real one. 2 = make frame n-1 out of n-2 and n, to compare with the real one
 } lab_t;
 extern lab_t lab;
@@ -17,7 +17,7 @@ extern unsigned lab_middle_fbo;
 
 typedef struct { float x, y, z; uint8_t c[4]; float s, t, oow, s1, t1, fogw; } vert_t;     // oow is for the textures, fogw for fog and depth
 // One batch of triangles as it was drawn. flat: not part of the 3D scene (no depth test).
-typedef struct { uint32_t reg[21]; int first, n; unsigned mode; bool flat; } batch_t;
+typedef struct { uint32_t reg[21]; int first, n; unsigned mode; bool flat; int kind; } batch_t;
 typedef struct { batch_t *b; int nb, mb; vert_t *v; int nv, mv; uint32_t clear; } frame_t;
 typedef struct { int tris, matched, moving, used; float error; bool good; } between_t;
 // Puts into out (room for b->nv) the corners of frame b as they would have been half-way back to frame a, and into out_a (a->nv)

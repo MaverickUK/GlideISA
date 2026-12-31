@@ -213,7 +213,7 @@ int post_effects(uint32_t l, char out[][COLS + 1]) {
         { "BUMP MAPPING", (unsigned)lab.bump }, { "DETAIL TEXTURES", (unsigned)lab.detail }, { "AMBIENT OCCLUSION", a > 1 ? 0 : (unsigned)lab.ao } };        // the last not with these two: set_size()
     for (unsigned i = 0; i < sizeof levels / sizeof *levels; i++) if (levels[i].v) LINE("%s %s", levels[i].name, how[levels[i].v & 3]);
     if (lab.night) LINE("NIGHT");
-    if (lab.torch) LINE("TORCH");
+    if (lab.torch) LINE(lab.torch == 2 ? "TORCH WITH SHADOWS" : "TORCH");
     if (lab.between == 1) LINE("FRAME GENERATION");
     if (lab.enlarge) LINE("TEXTURES ENLARGED %dX", lab.enlarge);
     #undef LINE

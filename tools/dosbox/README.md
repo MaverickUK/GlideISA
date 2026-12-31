@@ -35,7 +35,7 @@ GTA gives some effects nothing to work with: depth of field, bump mapping, detai
     DMA_16_bit 5
 
 A game's menu may be the PC's own graphics, as GTA's is. It then shows in DOSBox's window only, and the Pi's monitor keeps its last picture. Our Quake has no sound and no mouse.
-`GLIDEISA_KEYS="12:enter 26:up+"` presses keys by itself, for tests: here Enter after 12 seconds, and Up from 26 on, held down.
+`GLIDEISA_KEYS="12:enter 26:up+"` presses keys by itself, for tests: here Enter after 12 seconds, and Up from 26 on, held down. The names are enter, esc, space, ctrl, up, down, left and right.
 Ctrl+F10 gives the mouse back, Ctrl+F9 ends DOSBox.
 
 USB brings about 1 MB/s, less than ISA: this shows whether a game works, not how fast it will be.
