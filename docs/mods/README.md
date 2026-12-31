@@ -1,7 +1,7 @@
 # Mods: night in GTA, a torch for Lara
 
 A mod changes how the Pi draws one game, chosen by the game's name (`GS_NAME`). The PC sends nothing more, so the ISA bus carries nothing more.
-Both are experiments, off unless asked for. There is no system for adding others yet: these two are part of `glide_pi` (`pi/src/night.c` and `torch.c`).
+Both are experiments, off unless asked for. There is no system for adding others yet: these two are part of `glide_pi` (`pi/src/night.c` and `torch.c`). **[The plan for one](plan.md)** is a to-do list.
 
 ## A torch for Lara, in Tomb Raider
 
@@ -27,6 +27,10 @@ Left: just before a shot. Right: as she fires.
 **Speed on a Zero 2 W**, 640x480, from the recording: 196 frames a second without it, 128 with it, 91 with bump mapping on High. With shadows, in short pieces that also load the level each time: 57 to 67, and 45 to 52 with bump mapping on High, where the torch alone had 90 to 107 and 67 to 77. The game asks for 30.
 With her guns lighting the room, a recording of 2,269 frames with much shooting: 143 with the torch, 77 with shadows, 58 with shadows and bump mapping on High.
 In play through the BB48R it is 30 in small rooms and about 20 in a big cave, with or without the torch.
+
+[![Four views of the same scene: its triangles, the way each surface faces, the torch's light alone, and the finished picture](tomb-explained.jpg)](tomb-explained.mp4)
+
+*How it works, in a minute and without sound. [Watch the video](tomb-explained.mp4). Its pictures were drawn by the same renderer on a computer.*
 
 How it works: each corner comes with its distance, so the Pi can work out where it is and which way each surface faces. Lara is found by her shadow. It lies flat on the floor and turns with her, so it gives her place, which way is up and which way she looks.
 For the shadows, a frame's shapes are held until it is finished. The scene is then drawn from the torch first, 512x512, keeping only how far away things are. What lies farther than that is in shadow.

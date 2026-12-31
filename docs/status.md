@@ -403,6 +403,7 @@ Not tried: a long session.
 DOSBox does not imitate ISA's speed, and USB brings about 1 MB/s, so this shows whether games work, not how fast they will be.
 
 ## Ideas for next
+- **[One lighting system for many games](mods/plan.md)**: torches, gunfire and glowing things that light the scene, with a short profile for each game. Quake first.
 - Detail textures (3dfx's test 21, and some games' close-up walls).
 - Glide 3 (`glide3x.dll`) for Windows, for later games such as Diablo II.
 - Custom Quake: the Pi holds the maps and textures, the PC sends only positions. A few KB a frame.
