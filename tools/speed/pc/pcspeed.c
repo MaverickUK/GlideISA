@@ -181,7 +181,8 @@ static void mesh(int n) { int m, i, j; for (m = 0; m < n; m++) { take(&src[m * 3
 static void make_loose(void) { int i; for (i = 0; i < 480; i += 3) { float x = rnd(50, 500), y = rnd(50, 400); int k; for (k = 0; k < 3; k++) corner(&src[i + k], x + rnd(-40, 40), y + rnd(-40, 40), rnd(5, 40), rnd(0, 255), rnd(0, 255), rnd(40, 250)); } }
 static void loose(int n) { int i; for (i = 0; i < n; i++) { take(&src[i * 3], 3); if (draw) TRI(0, 1, 2); } if (draw) grBufferSwap(0); }
 /* Flat walls of five corners, each with its own texture, as in Quake */
-static void make_walls(void) { static const float px[5] = { 0, 50, 70, 40, -10 }, py[5] = { 0, -5, 30, 60, 40 }; int i, k; for (i = 0; i < 160; i++) { float x = rnd(50, 500), y = rnd(50, 380), s = rnd(-900, 900), t = rnd(-900, 900);
+static float far_off;                           /* a level's walls count their texture from the middle of the world */
+static void make_walls(void) { static const float px[5] = { 0, 50, 70, 40, -10 }, py[5] = { 0, -5, 30, 60, 40 }; int i, k; for (i = 0; i < 160; i++) { float x = rnd(50, 500), y = rnd(50, 380), s = rnd(-900, 900) + far_off, t = rnd(-900, 900) + far_off;
     for (k = 0; k < 5; k++) corner(&src[i * 5 + k], x + px[k] + rnd(-5, 5), y + py[k] + rnd(-5, 5), rnd(5, 40), s + px[k] * 3, t + py[k] * 3, 255); } }
 static void walls(int n) { int i; for (i = 0; i < n; i++) { take(&src[i * 5], 5); if (draw) { grTexSource(0, (u32)(i & 3) * 65536, 3, &tex[0]); grDrawPolygonVertexList(5, hot); } } if (draw) grBufferSwap(0); }
 /* Columns one pixel wide, as Blood draws its walls; a palette for every 32 */
@@ -229,6 +230,23 @@ static void result0(const char *name, void (*f)(int), int n, double less, const 
     say("  %-34s %7.0f clocks  %7.2f us  %6.1f bytes  a %s\n", name, (with - less) * mhz, with - less, b * 4.0 / n, of);
 }
 
+/* What a line costs that is not in the cache, by how long after reading it we write to it. An answer is for one line of 32 bytes. */
+#define LINES 4096
+#define FILL8 "mov [esi],eax" "mov [esi+4],eax" "mov [esi+8],eax" "mov [esi+12],eax" "mov [esi+16],eax" "mov [esi+20],eax" "mov [esi+24],eax" "mov [esi+28],eax"
+#define NEXT "add esi,32" "dec ecx" "jnz again"
+void l_write(u32 *p, u32 n);
+#pragma aux l_write = "again:" FILL8 NEXT __parm [__esi] [__ecx] __modify [__eax __esi __ecx]
+void l_read(u32 *p, u32 n);
+#pragma aux l_read = "again: mov eax,[esi]" NEXT __parm [__esi] [__ecx] __modify [__eax __esi __ecx]
+void l_both(u32 *p, u32 n);
+#pragma aux l_both = "again: mov eax,[esi]" FILL8 NEXT __parm [__esi] [__ecx] __modify [__eax __esi __ecx]
+void l_wait(u32 *p, u32 n);
+#pragma aux l_wait = "again: mov eax,[esi]" "mov edx,40" "w: dec edx" "jnz w" FILL8 NEXT __parm [__esi] [__ecx] __modify [__eax __edx __esi __ecx]
+void l_ahead(u32 *p, u32 n);
+#pragma aux l_ahead = "again: mov eax,[esi+32]" FILL8 NEXT __parm [__esi] [__ecx] __modify [__eax __esi __ecx]
+static void lab(int n) { u32 *p = big; if (!draw) return;
+    switch (n) { case 0: l_write(p, LINES); break; case 1: l_read(p, LINES); break; case 2: l_both(p, LINES); break; case 3: l_wait(p, LINES); break; case 4: l_ahead(p, LINES); break; } }
+
 int main(int argc, char **argv) {
     int i, k; double one, line; char *all = (char *)malloc((4u << 20) + 32768 + MESH * 36 * sizeof *src + 4096 + 32);
     /* at the start of a cache line, in every version of this program */
@@ -246,6 +264,11 @@ int main(int argc, char **argv) {
     for (i = 8; i <= 4096; i = i == 8 ? 128 : i == 128 ? 1024 : i * 4) { one = timed(rd, i) / (i * 32); line = timed(wr, i) / (i * 32); say("  within %4d KB: read %.3f (%.0f)  write %.3f (%.0f)\n", i, one, one * mhz, line, line * mhz); }
     (void)argc; (void)argv;
 
+    if (has_counters) {
+        static const char *const what[5] = { "written only", "read only", "read, then written at once", "read, 40 clocks, then written", "the next one read first" };
+        say("A line that is not in the cache:\n"); draw = 1;
+        for (i = 0; i < 5; i++) { one = timed(lab, i) / LINES; say("  %-34s %7.1f clocks\n", what[i], one * mhz); counts(lab, i, LINES); }
+    }
     for (i = 0; i < 32768; i++) texels[i] = (u8)rnd(0, 255);
     for (k = 0; k < 4; k++) for (i = 0; i < 256; i++) pal[k][i] = (u32)i * (k + 1) * 0x010203u & 0xffffff;
     for (i = 0; i < 4; i++) { tex[i].smallLod = 8; tex[i].largeLod = 2; tex[i].aspectRatio = 3; tex[i].format = 5; tex[i].data = texels + i * 6000; }
@@ -272,6 +295,9 @@ int main(int argc, char **argv) {
     result0("a 64x64 texture, the same one", same_texture, 10, 0, "texture");
     result0("a 64x64 texture, another one", new_texture, 10, 0, "texture");
     result0("clear and swap", frame, 100, 0, "frame");
+    grTexCombine(0, 3, 1, 3, 1, 0, 0); grHints(0, 16); grDepthBufferMode(1); grCullMode(0); grTexClampMode(0, 0, 0); grTexClampMode(1, 0, 0);    /* 0 = repeat */
+    far_off = 0; make_walls();     result("walls with a light map, repeated", walls, 160, 160, "wall");
+    far_off = 20000; make_walls(); result("the same, with s and t far from 0", walls, 160, 160, "wall");
     grGlideShutdown();
     say("Done\n");
     return 0;

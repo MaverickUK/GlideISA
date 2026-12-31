@@ -12,7 +12,9 @@ static int q(float v) { return (int)floorf(v * 4096 + 0.5f); }
 static uint32_t mixin(uint32_t h, uint32_t v) { h = (h ^ v) * 0x9E3779B1u; return h ^ h >> 15; }
 static uint32_t tri_key(const batch_t *b, const vert_t *v) {
     uint32_t h = mixin(b->reg[13], b->reg[14] & 0x7ff0f);
-    for (int i = 0; i < 3; i++) { h = mixin(h, (uint32_t)q(v[i].s / v[i].oow)); h = mixin(h, (uint32_t)q(v[i].t / v[i].oow)); if (b->reg[17]) { h = mixin(h, (uint32_t)q(v[i].s1 / v[i].oow)); h = mixin(h, (uint32_t)q(v[i].t1 / v[i].oow)); } }
+    // The driver moves large s and t by whole repeats, not the same in every frame: so counted from the first corner's repeat.
+    int s0 = q(v[0].s / v[0].oow) & ~4095, t0 = q(v[0].t / v[0].oow) & ~4095;
+    for (int i = 0; i < 3; i++) { h = mixin(h, (uint32_t)(q(v[i].s / v[i].oow) - s0)); h = mixin(h, (uint32_t)(q(v[i].t / v[i].oow) - t0)); if (b->reg[17]) { h = mixin(h, (uint32_t)q(v[i].s1 / v[i].oow)); h = mixin(h, (uint32_t)q(v[i].t1 / v[i].oow)); } }
     return h;
 }
 typedef struct { double x, y, w; } pt_t;

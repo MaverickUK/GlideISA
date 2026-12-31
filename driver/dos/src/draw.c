@@ -131,47 +131,6 @@ static int hi16(u32 v) { return (int)(s16)(v >> 16); }
 #define STEP_ONE  12582912.0f       /* 1.5 * 2^23: the last bit of the sum is 1 */
 #define ONE_BITS  0x4B400000u       /* that number as bits: 0 */
 
-/* One vertex. Returns its size in dwords, or 0 if s or t does not fit 12.4. */
-static int encode(u32 *o, const GrVertex *v, u32 f) {
-    const u32 *in = (const u32 *)v; u32 *p = o; bits_t x, y;
-    /* Fixed point that wraps, as on the chip: games "snap" vertices by adding a large number, and those go the slow way. */
-    if ((in[0] & 0x7fffffffu) < 0x48800000u && (in[1] & 0x7fffffffu) < 0x48800000u) {
-        x.f = v->x + STEP_16TH; y.f = v->y + STEP_16TH; *p++ = y.u << 16 | (x.u & 0xffffu);
-    } else *p++ = ((u32)f2i(v->y * 16.0f) << 16) | ((u32)f2i(v->x * 16.0f) & 0xffffu);
-    if (f & GS_V_COLOR) {
-        const float *c = drv.s.delta0_on ? drv.s.delta0 : &v->r; bits_t r, g, b, a;
-        a.f = v->a + STEP_ONE; r.f = c[0] + STEP_ONE; g.f = c[1] + STEP_ONE; b.f = c[2] + STEP_ONE;
-        a.u ^= ONE_BITS; r.u ^= ONE_BITS; g.u ^= ONE_BITS; b.u ^= ONE_BITS;
-        if ((a.u | r.u | g.u | b.u) & ~255u) { a.u = (u32)channel(v->a); r.u = (u32)channel(c[0]); g.u = (u32)channel(c[1]); b.u = (u32)channel(c[2]); }
-        *p++ = a.u << 24 | r.u << 16 | g.u << 8 | b.u;
-    }
-    if (f & GS_V_OOW) {
-        bits_t w; float z;
-        w.u = (f & (GS_V_ST16 | GS_V_STF)) && (drv.s.hints & HINT_W_DIFF_TMU0) ? in[11] : in[8];
-        *p++ = w.u;
-        if (f & GS_V_ST16) {
-            if ((int)w.u <= 0x358637BD) return 0;                      /* 1e-6. Positive floats sort like whole numbers */
-            z = 16.0f / w.f;
-            x.f = v->tmuvtx[0].sow * z + STEP_ONE; y.f = v->tmuvtx[0].tow * z + STEP_ONE;
-            if (x.u - (ONE_BITS - 32700u) > 65400u || y.u - (ONE_BITS - 32700u) > 65400u) return 0;
-            if (f & GS_V_OOZ) *p++ = in[6];
-            if (f & NEED_FOGW) *p++ = in[8];
-            *p++ = y.u << 16 | (x.u & 0xffffu);
-            if (f & NEED_ST1) {
-                if (drv.s.hints & HINT_W_DIFF_TMU1) { if ((int)in[14] <= 0x358637BD) return 0; z = 16.0f / v->tmuvtx[1].oow; }
-                x.f = v->tmuvtx[1].sow * z + STEP_ONE; y.f = v->tmuvtx[1].tow * z + STEP_ONE;
-                if (x.u - (ONE_BITS - 32700u) > 65400u || y.u - (ONE_BITS - 32700u) > 65400u) return 0;
-                *p++ = y.u << 16 | (x.u & 0xffffu);
-            }
-            return (int)(p - o);
-        }
-    }
-    if (f & GS_V_OOZ) *p++ = in[6];
-    if (f & NEED_FOGW) *p++ = in[8];
-    if (f & GS_V_STF) { *p++ = in[9]; *p++ = in[10]; if (f & NEED_ST1) { *p++ = in[12]; *p++ = in[13]; } }
-    return (int)(p - o);
-}
-
 /* ------------------------------------------------------------------ primitives */
 /* The command at the end of the stage stays open so that more vertices can join it. Lines and points are sent as they are;
  * triangles are packed, as described in glide_stream.h, which takes about half the bytes.
@@ -186,7 +145,13 @@ static u32 oflags; static int osize, ocount;
  * read a line from memory and 8 to write a dword that is not in the cache (docs/status.md). So the tables here are small and used over and over, and what is
  * about to be written is read first: that brings in a whole line. In recorded games 99% of the corners used again are among the last 32. */
 #define SEEN 32
-#define TOUCH(p) (void)*(volatile const u8 *)(p)
+#ifdef __WATCOMC__
+void touch(const void *);           /* Watcom drops a read whose value is not used, volatile or not */
+#pragma aux touch = "test [eax],al" __parm [__eax] __modify __exact []
+#define TOUCH(p) touch(p)
+#else
+#define TOUCH(p) (void)(p)
+#endif
 static corner_t seen[SEEN + 10];                               /* the last new corners of this command: number k is seen[k + 1 - oldest] */
 static corner_t *top = seen, *fresh; static int nseen, oldest;                              /* the last new corner, and where the next one is worked out */
 static int last0, last1, last2;                                /* its last triangle, as such numbers. -1 = none yet */
@@ -247,50 +212,15 @@ static void packed_open(u32 flags) {
 #define PACKED_ROOM(f) if (bp >= full || oflags != (f) || nseen > GS_K_MAX - 8) packed_open(f); \
     if (top >= seen + SEEN) seen_again();
 
-/* A corner as sent. 0: s or t does not fit 12.4. */
-static int work_out(corner_t *o, const GrVertex *v, u32 f) {
-    const u32 *in = (const u32 *)v; bits_t a, b; int i, k; float z;
-    a.f = v->x + STEP_16TH; b.f = v->y + STEP_16TH;
-    i = (int)(a.u - 0x49400000u); k = (int)(b.u - 0x49400000u);
-    /* Fixed point that wraps, as on the chip: games "snap" vertices by adding a large number. */
-    if ((u32)(i + 32768) > 65535u) i = (s16)f2i(v->x * 16.0f);
-    if ((u32)(k + 32768) > 65535u) k = (s16)f2i(v->y * 16.0f);
-    o->x = i; o->y = k;
-    if (f & GS_V_COLOR) {
-        const float *c = drv.s.delta0_on ? drv.s.delta0 : &v->r; bits_t r, g;
-        r.f = c[0] + STEP_ONE; g.f = c[1] + STEP_ONE; b.f = c[2] + STEP_ONE; a.f = v->a + STEP_ONE;
-        r.u -= ONE_BITS; g.u -= ONE_BITS; b.u -= ONE_BITS; a.u -= ONE_BITS;
-        if ((r.u | g.u | b.u | a.u) > 255u) { a.u = (u32)channel(v->a); r.u = (u32)channel(c[0]); g.u = (u32)channel(c[1]); b.u = (u32)channel(c[2]); }
-        o->c = ((a.u << 8 | r.u) << 8 | g.u) << 8 | b.u;
-    } else o->c = 0;
-    o->w = 0;
-    if (f & GS_V_OOW) {
-        a.u = in[8];
-        if ((f & (GS_V_ST16 | GS_V_STF)) && (drv.s.hints & HINT_W_DIFF_TMU0)) a.u = in[11];
-        o->w = a.u;
-    }
-    o->z = f & GS_V_OOZ ? in[6] : 0;
-    if (f & GS_V_ST16) {
-        if ((int)a.u <= 0x358637BD) return 0;                          /* 1e-6. Positive floats sort like whole numbers */
-        z = 16.0f / a.f;
-        a.f = v->tmuvtx[0].sow * z + STEP_ONE; b.f = v->tmuvtx[0].tow * z + STEP_ONE;
-        i = (int)(a.u - ONE_BITS); k = (int)(b.u - ONE_BITS);
-        o->s = i; o->t = k;
-        if ((u32)(i + 32700) > 65400u || (u32)(k + 32700) > 65400u) return 0;
-        if (f & NEED_ST1) {
-            if (drv.s.hints & HINT_W_DIFF_TMU1) { if ((int)in[14] <= 0x358637BD) return 0; z = 16.0f / v->tmuvtx[1].oow; }
-            a.f = v->tmuvtx[1].sow * z + STEP_ONE; b.f = v->tmuvtx[1].tow * z + STEP_ONE;
-            i = (int)(a.u - ONE_BITS); k = (int)(b.u - ONE_BITS);
-            o->s1 = i; o->t1 = k;
-            if ((u32)(i + 32700) > 65400u || (u32)(k + 32700) > 65400u) return 0;
-        } else o->s1 = o->t1 = 0;
-    } else {
-        o->s = o->t = o->s1 = o->t1 = 0;
-        if (f & GS_V_STF) { o->s = (int)in[9]; o->t = (int)in[10]; if (f & NEED_ST1) { o->s1 = (int)in[12]; o->t1 = (int)in[13]; } }
-    }
-    o->fw = f & NEED_FOGW ? in[8] : 0;
-    return 1;
-}
+/* A repeated texture looks the same a whole number of repeats further on, and 256 is that for both sides of every texture. So where s or t is too large
+ * for 12.4, as on Quake's walls, a shape is moved to near 0: 2 to 4 bytes a corner instead of 8. 1: the next corner says how far, 2: use that. */
+static int far_on, far_by[4], was_far;          /* was_far: the last shape had to be moved, so the next is tried that way first */
+#define WHOLE (256 * 16)
+/* What nearly every corner needs lies together below, up to polygon(), and the rest after that: a Pentium's code cache is only 8 or 16 KB as well,
+ * and parts that lie far apart can push each other out. */
+static int work_out(corner_t *o, const GrVertex *v, u32 f);
+static int far_corner(const GrVertex *v, int nr);
+static void large_shape(const GrVertex *const *v, int nv, u32 f);
 
 #define PLACE(v) (((v)->x ^ (v)->y * 32 ^ (v)->x >> 7) & 255)
 #define PAIR(into, shift, dx, dy, a, b) { \
@@ -397,7 +327,7 @@ static int corner(const GrVertex *v, int nr) {
         outside &= m->out; return m->num;
     }
     o = fresh; f = oflags;
-    TOUCH(&m->in[0]); TOUCH(&m->in[8]); TOUCH(o); TOUCH(&o->s); TOUCH(&o->t1);      /* the compiler aligns to 4 bytes, so 64 bytes may lie on three lines */
+    TOUCH(&m->in[0]); TOUCH(&m->in[8]); TOUCH(o); TOUCH(&o->s);         /* 64 bytes may lie on three lines. m's third was read with m->serial, nothing is in o's */
     if ((f & (GS_V_ST16 | GS_V_OOW | NEED_FOGW)) == (GS_V_ST16 | GS_V_OOW) && !own_w) {
         /* work_out() for what nearly every game sends. A division takes a Pentium up to 39 clocks, but whole-number work can go on beside it:
          * so nothing else may touch a float, call or branch between the division and the use of its answer. */
@@ -462,7 +392,7 @@ static int shape(const GrVertex *const *v, int nv, u32 f) {
     int k[8], i, p, q, r;
     PACKED_ROOM(f)
     fresh = top + 1; outside = 15;
-    for (i = 0; i < nv; i++) if ((k[i] = corner(v[i], i)) == -2) return 0;
+    for (i = 0; i < nv; i++) if ((k[i] = far_on ? far_corner(v[i], i) : corner(v[i], i)) == -2) return 0;
     if (outside) return 1;
     drv.tris_out += (u32)nv - 2;
     p = SPOT(k[0]); q = SPOT(k[1]); r = SPOT(k[2]);
@@ -481,27 +411,7 @@ static int shape(const GrVertex *const *v, int nv, u32 f) {
 }
 static void any_shape(const GrVertex *const *v, int nv) {
     u32 f = drv.need & KEEP;
-    if (!shape(v, nv, f)) shape(v, nv, (f & ~GS_V_ST16) | GS_V_STF);
-}
-
-static u32 enc[2 * MAX_VERT];
-/* Encodes the ends of a line, or a point. Returns the flags used, or 0 if it is off the screen. */
-static u32 encode_all(const GrVertex *const *v, int nv, int *size, u32 f) {
-    u32 *p = enc, lo = drv.s.reg[GS_R_CLIPMIN], hi = drv.s.reg[GS_R_CLIPMAX];
-    int i, n = 0, x0 = 32767, y0 = 32767, x1 = -32768, y1 = -32768;
-    for (i = 0; i < nv; i++) {
-        n = encode(p, v[i], f);
-        if (!n) { f = (f & ~GS_V_ST16) | GS_V_STF; i = -1; p = enc; x0 = y0 = 32767; x1 = y1 = -32768; continue; }
-        { int x = lo16(p[0]), y = hi16(p[0]);
-          if (x < x0) x0 = x;
-          if (x > x1) x1 = x;
-          if (y < y0) y0 = y;
-          if (y > y1) y1 = y; }
-        p += n;
-    }
-    *size = n;
-    if (x1 < lo16(lo) * 16 || y1 < hi16(lo) * 16 || x0 >= lo16(hi) * 16 || y0 >= hi16(hi) * 16) return 0;
-    return f | 0x10000u;             /* never 0 */
+    if (was_far || !shape(v, nv, f)) large_shape(v, nv, f);
 }
 
 #define AREA2(a, b, c) (((b)->x - (a)->x) * ((c)->y - (a)->y) - ((b)->y - (a)->y) * ((c)->x - (a)->x))
@@ -519,7 +429,7 @@ static void triangle(const GrVertex *a, const GrVertex *b, const GrVertex *c) {
     PACKED_ROOM(f)
     fresh = top + 1; outside = 15;
     if ((i = corner(a, 0)) == -2 || (j = corner(b, 1)) == -2 || (k = corner(c, 2)) == -2) {
-        const GrVertex *v[3]; v[0] = a; v[1] = b; v[2] = c; shape(v, 3, (f & ~GS_V_ST16) | GS_V_STF); return;
+        const GrVertex *v[3]; v[0] = a; v[1] = b; v[2] = c; large_shape(v, 3, f); return;
     }
     if (outside) return;
     drv.tris_out++;
@@ -549,6 +459,154 @@ static void polygon(const GrVertex *const *v, int nv) {
 static const GrVertex *plist[128];
 static void poly_list(int n, const GrVertex *v) { int i; if (n > 128) n = 128; for (i = 0; i < n; i++) plist[i] = v + i; polygon(plist, n); }
 static void poly_index(int n, const int *l, const GrVertex *v) { int i; if (n > 128) n = 128; for (i = 0; i < n; i++) plist[i] = v + l[i]; polygon(plist, n); }
+
+/* ------------------------------------------------------------------ the less frequent ways */
+static int far_away(int *i, int *k, int unit) {
+    int *by = far_by + unit * 2;
+    /* STEP_ONE's sums are right to 2^22, and beyond that they are larger still */
+    if ((u32)(*i + 0x3fff00) > 0x7ffe00u || (u32)(*k + 0x3fff00) > 0x7ffe00u) return 0;
+    if (far_on == 1) {
+        u32 clamp = drv.s.reg[unit ? GS_R_TEXMODE1 : GS_R_TEXMODE];
+        if ((drv.need & (NEED_UNIT1 | NEED_ST1)) == NEED_UNIT1) clamp |= drv.s.reg[GS_R_TEXMODE1];         /* the same s and t for both */
+        by[0] = clamp & 4 ? 0 : (*i + WHOLE / 2) & ~(WHOLE - 1); by[1] = clamp & 8 ? 0 : (*k + WHOLE / 2) & ~(WHOLE - 1);
+    }
+    *i -= by[0]; *k -= by[1];
+    return 1;
+}
+
+/* A corner as sent. 0: s or t does not fit 12.4. */
+static int work_out(corner_t *o, const GrVertex *v, u32 f) {
+    const u32 *in = (const u32 *)v; bits_t a, b; int i, k; float z;
+    a.f = v->x + STEP_16TH; b.f = v->y + STEP_16TH;
+    i = (int)(a.u - 0x49400000u); k = (int)(b.u - 0x49400000u);
+    /* Fixed point that wraps, as on the chip: games "snap" vertices by adding a large number. */
+    if ((u32)(i + 32768) > 65535u) i = (s16)f2i(v->x * 16.0f);
+    if ((u32)(k + 32768) > 65535u) k = (s16)f2i(v->y * 16.0f);
+    o->x = i; o->y = k;
+    if (f & GS_V_COLOR) {
+        const float *c = drv.s.delta0_on ? drv.s.delta0 : &v->r; bits_t r, g;
+        r.f = c[0] + STEP_ONE; g.f = c[1] + STEP_ONE; b.f = c[2] + STEP_ONE; a.f = v->a + STEP_ONE;
+        r.u -= ONE_BITS; g.u -= ONE_BITS; b.u -= ONE_BITS; a.u -= ONE_BITS;
+        if ((r.u | g.u | b.u | a.u) > 255u) { a.u = (u32)channel(v->a); r.u = (u32)channel(c[0]); g.u = (u32)channel(c[1]); b.u = (u32)channel(c[2]); }
+        o->c = ((a.u << 8 | r.u) << 8 | g.u) << 8 | b.u;
+    } else o->c = 0;
+    o->w = 0;
+    if (f & GS_V_OOW) {
+        a.u = in[8];
+        if ((f & (GS_V_ST16 | GS_V_STF)) && (drv.s.hints & HINT_W_DIFF_TMU0)) a.u = in[11];
+        o->w = a.u;
+    }
+    o->z = f & GS_V_OOZ ? in[6] : 0;
+    if (f & GS_V_ST16) {
+        if ((int)a.u <= 0x358637BD) return 0;                          /* 1e-6. Positive floats sort like whole numbers */
+        z = 16.0f / a.f;
+        a.f = v->tmuvtx[0].sow * z + STEP_ONE; b.f = v->tmuvtx[0].tow * z + STEP_ONE;
+        i = (int)(a.u - ONE_BITS); k = (int)(b.u - ONE_BITS);
+        if (far_on && !far_away(&i, &k, 0)) return 0;
+        o->s = i; o->t = k;
+        if ((u32)(i + 32700) > 65400u || (u32)(k + 32700) > 65400u) return 0;
+        if (f & NEED_ST1) {
+            if (drv.s.hints & HINT_W_DIFF_TMU1) { if ((int)in[14] <= 0x358637BD) return 0; z = 16.0f / v->tmuvtx[1].oow; }
+            a.f = v->tmuvtx[1].sow * z + STEP_ONE; b.f = v->tmuvtx[1].tow * z + STEP_ONE;
+            i = (int)(a.u - ONE_BITS); k = (int)(b.u - ONE_BITS);
+            if (far_on && !far_away(&i, &k, 1)) return 0;
+            o->s1 = i; o->t1 = k;
+            if ((u32)(i + 32700) > 65400u || (u32)(k + 32700) > 65400u) return 0;
+        } else o->s1 = o->t1 = 0;
+    } else {
+        o->s = o->t = o->s1 = o->t1 = 0;
+        if (f & GS_V_STF) { o->s = (int)in[9]; o->t = (int)in[10]; if (f & NEED_ST1) { o->s1 = (int)in[12]; o->t1 = (int)in[13]; } }
+    }
+    o->fw = f & NEED_FOGW ? in[8] : 0;
+    return 1;
+}
+
+/* corner() for a shape that is moved: its numbers are not for others, so they are not remembered. Whole corners that are the same may still be shared. */
+static int far_corner(const GrVertex *v, int nr) {
+    static memo_t nobody; corner_t *o = fresh; const corner_t *e; int k = 0;
+    asked[nr] = &nobody;
+    if (!work_out(o, v, oflags)) return -2;
+    far_on = 2;
+    if (o->x < cx0) k = 1;
+    if (o->x > cx1) k |= 2;
+    if (o->y < cy0) k |= 4;
+    if (o->y > cy1) k |= 8;
+    outside &= k;
+    k = where[PLACE(o)];
+    if (k >= oldest && k < nseen) {
+        e = &seen[k + 1 - oldest];
+        if (e->x == o->x && e->y == o->y && e->s == o->s && e->t == o->t && e->w == o->w && e->c == o->c && e->z == o->z && e->fw == o->fw && e->s1 == o->s1 && e->t1 == o->t1) return k;
+    }
+    fresh = o + 1;
+    return -1;
+}
+/* s or t does not fit: moved by whole repeats if that helps, or else as floats. */
+static void large_shape(const GrVertex *const *v, int nv, u32 f) {
+    int ok = 0;
+    was_far = 0;
+    if (f & GS_V_ST16) { far_by[0] = far_by[1] = far_by[2] = far_by[3] = 0; far_on = 1; ok = shape(v, nv, f); far_on = 0; if (ok) was_far = far_by[0] | far_by[1] | far_by[2] | far_by[3]; }
+    if (!ok) shape(v, nv, (f & ~GS_V_ST16) | GS_V_STF);
+}
+/* One vertex. Returns its size in dwords, or 0 if s or t does not fit 12.4. */
+static int encode(u32 *o, const GrVertex *v, u32 f) {
+    const u32 *in = (const u32 *)v; u32 *p = o; bits_t x, y;
+    /* Fixed point that wraps, as on the chip: games "snap" vertices by adding a large number, and those go the slow way. */
+    if ((in[0] & 0x7fffffffu) < 0x48800000u && (in[1] & 0x7fffffffu) < 0x48800000u) {
+        x.f = v->x + STEP_16TH; y.f = v->y + STEP_16TH; *p++ = y.u << 16 | (x.u & 0xffffu);
+    } else *p++ = ((u32)f2i(v->y * 16.0f) << 16) | ((u32)f2i(v->x * 16.0f) & 0xffffu);
+    if (f & GS_V_COLOR) {
+        const float *c = drv.s.delta0_on ? drv.s.delta0 : &v->r; bits_t r, g, b, a;
+        a.f = v->a + STEP_ONE; r.f = c[0] + STEP_ONE; g.f = c[1] + STEP_ONE; b.f = c[2] + STEP_ONE;
+        a.u ^= ONE_BITS; r.u ^= ONE_BITS; g.u ^= ONE_BITS; b.u ^= ONE_BITS;
+        if ((a.u | r.u | g.u | b.u) & ~255u) { a.u = (u32)channel(v->a); r.u = (u32)channel(c[0]); g.u = (u32)channel(c[1]); b.u = (u32)channel(c[2]); }
+        *p++ = a.u << 24 | r.u << 16 | g.u << 8 | b.u;
+    }
+    if (f & GS_V_OOW) {
+        bits_t w; float z;
+        w.u = (f & (GS_V_ST16 | GS_V_STF)) && (drv.s.hints & HINT_W_DIFF_TMU0) ? in[11] : in[8];
+        *p++ = w.u;
+        if (f & GS_V_ST16) {
+            if ((int)w.u <= 0x358637BD) return 0;                      /* 1e-6. Positive floats sort like whole numbers */
+            z = 16.0f / w.f;
+            x.f = v->tmuvtx[0].sow * z + STEP_ONE; y.f = v->tmuvtx[0].tow * z + STEP_ONE;
+            if (x.u - (ONE_BITS - 32700u) > 65400u || y.u - (ONE_BITS - 32700u) > 65400u) return 0;
+            if (f & GS_V_OOZ) *p++ = in[6];
+            if (f & NEED_FOGW) *p++ = in[8];
+            *p++ = y.u << 16 | (x.u & 0xffffu);
+            if (f & NEED_ST1) {
+                if (drv.s.hints & HINT_W_DIFF_TMU1) { if ((int)in[14] <= 0x358637BD) return 0; z = 16.0f / v->tmuvtx[1].oow; }
+                x.f = v->tmuvtx[1].sow * z + STEP_ONE; y.f = v->tmuvtx[1].tow * z + STEP_ONE;
+                if (x.u - (ONE_BITS - 32700u) > 65400u || y.u - (ONE_BITS - 32700u) > 65400u) return 0;
+                *p++ = y.u << 16 | (x.u & 0xffffu);
+            }
+            return (int)(p - o);
+        }
+    }
+    if (f & GS_V_OOZ) *p++ = in[6];
+    if (f & NEED_FOGW) *p++ = in[8];
+    if (f & GS_V_STF) { *p++ = in[9]; *p++ = in[10]; if (f & NEED_ST1) { *p++ = in[12]; *p++ = in[13]; } }
+    return (int)(p - o);
+}
+
+static u32 enc[2 * MAX_VERT];
+/* Encodes the ends of a line, or a point. Returns the flags used, or 0 if it is off the screen. */
+static u32 encode_all(const GrVertex *const *v, int nv, int *size, u32 f) {
+    u32 *p = enc, lo = drv.s.reg[GS_R_CLIPMIN], hi = drv.s.reg[GS_R_CLIPMAX];
+    int i, n = 0, x0 = 32767, y0 = 32767, x1 = -32768, y1 = -32768;
+    for (i = 0; i < nv; i++) {
+        n = encode(p, v[i], f);
+        if (!n) { f = (f & ~GS_V_ST16) | GS_V_STF; i = -1; p = enc; x0 = y0 = 32767; x1 = y1 = -32768; continue; }
+        { int x = lo16(p[0]), y = hi16(p[0]);
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y; }
+        p += n;
+    }
+    *size = n;
+    if (x1 < lo16(lo) * 16 || y1 < hi16(lo) * 16 || x0 >= lo16(hi) * 16 || y0 >= hi16(hi) * 16) return 0;
+    return f | 0x10000u;             /* never 0 */
+}
 
 static void simple(const GrVertex *a, const GrVertex *b, u32 shape) {
     const GrVertex *v[2]; u32 f; int n, k = b ? 2 : 1;

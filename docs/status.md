@@ -271,18 +271,23 @@ with a pretend card that only counts. So waiting for the bus is not in these tim
 
 | Clocks, measured | 0.20 | Now | |
 |---|---|---|---|
-| A triangle that shares corners | 809 | 618 | -24% |
-| A loose triangle | 1,908 | 1,185 | -38% |
-| A wall of five corners, with its texture | 3,304 | 2,880 | -13% |
-| The same with a light map | 3,729 | 3,429 | -8% |
-| A column one pixel wide, as in Blood | 3,189 | 1,711 | -46% |
-| Going back to a palette the Pi knows | 5,914 | 905 | -85% |
-| Recognising a 64x64 texture that has not changed | 26,597 | 13,613 | -49% |
+| A triangle that shares corners | 805 | 614 | -24% |
+| A loose triangle | 1,931 | 1,143 | -41% |
+| A wall of five corners, with its texture | 3,381 | 2,748 | -19% |
+| The same with a light map | 3,729 | 3,203 | -14% |
+| A wall whose texture is moved, see below | 3,576 | 3,696 | +3%, for 31% fewer bytes |
+| A column one pixel wide, as in Blood | 3,185 | 1,642 | -48% |
+| Going back to a palette the Pi knows | 6,680 | 897 | -87% |
+| Recognising a 64x64 texture that has not changed | 26,494 | 13,618 | -49% |
 
-- **This PC seems to have no second-level cache.** Reading a line that is not in the processor takes 28 clocks, from 128 KB to 4 MB alike, and writing it 66 to 73. So the driver's tables were made small, and lines are read before they are written.
+- **This PC seems to have no second-level cache.** Reading a line that is not in the processor takes 28 clocks, from 128 KB to 4 MB alike, and writing it 66 to 73. So the driver's tables were made small.
   Triangles that share corners take 12.1 bytes instead of 11.8 for it. On PCs with such a cache this should do no harm; that has not been measured.
-- **With 16 KB of a game's own data read between two walls** nothing is gained: about 9,200 to 9,500 clocks, before and now. The driver then has to come from memory each time.
-- **Open:** the PC counts about 31 writes a wall that miss the cache; a simulation of the cache finds 4.
+- **With 16 KB of a game's own data read between two walls** the new driver is 7% slower (8,868 and 9,530 clocks): the tables then come from memory each time. With 8 KB it is 8% quicker.
+- **Lines are read before they are written**, by an instruction of its own: Watcom drops a read whose value is not used, `volatile` or not. Writes that miss the cache went from 57 a wall to 1.
+- **The code for a corner lies together** in `draw.c`. Spread out, 5.6 reads of code a wall missed the cache, which cost about 200 clocks.
+- **Fewer bytes for repeated textures (not in `prebuilt/` either).** Quake counts a wall's texture from the middle of the level, which often does not fit the short form. The driver now moves such a shape by whole repeats, which looks the same.
+  The same frames drawn again with `tools/speed/redrive.c`: Quake `demo2` 9.93 to 6.91 MB (-30%), a walk 12.16 to 11.00 (-10%), `demo1` 16.86 to 16.49 (-2%); Tomb Raider, GTA and Blood within 0.4%.
+  Of 330 pictures 276 are identical, and in the worst one 0.008% of the values are more than 16 of 255 apart. On the PC, 106 bytes a wall instead of 154.
 - **The bus's gap setting is not worth using.** Intel's bridges of that time (82371, data sheet 290550, page 33) force a gap of 3.5 bus clocks after a port write, and this PC adds one.
   Without the added one, an 8-bit write to an empty port took 1.131 instead of 1.189 microseconds, and 4 bytes 3.425 instead of 3.474.
 

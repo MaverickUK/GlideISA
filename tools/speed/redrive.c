@@ -1,0 +1,77 @@
+/* redrive IN.gs OUT.gs: draws a recording again with another version of the driver: every triangle goes through its own code, and everything else as it is.
+ * So two versions can be compared on the same frames of a real game, in bytes (tools/compare/streams.c) and in pictures (glide_pi --play).
+ *   D=/folder/with/driver/src; gcc -std=gnu11 -O2 -w -I$D -I../../pi/src -I../../firmware/src -o redrive redrive.c $D/draw.c $D/stream.c -lm */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "drv.h"
+#include "regs.h"
+typedef int s32;
+settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1, 0, 1 };
+static FILE *to; static u32 total, token, swaps;
+u32 hw_in(int r) { switch (r) { case REG_ID: return CARD_ID; case REG_STATUS: return ST_PI_READY | ST_EMPTY | token << 8; case REG_CONSUMED: return total / 4 & 0xffff; case REG_SWAPS: return ++swaps & 0xffff; case REG_VERSION: return 2; } return 0xffff; }
+void hw_out(int r, u32 v) { if (r == REG_CONTROL) token = v >> 8 & 255; }
+void hw_write(const void *p, u32 n) { total += n; fwrite(p, 4, n, to); }
+void hw_take(u16 *p, u32 n) { (void)p; (void)n; }
+u32 hw_seconds(void) { return 0; }
+void hw_log(const char *t) { fprintf(stderr, "driver: %s\n", t); }
+void lfb_changed(int b) { (void)b; } void lfb_swapped(void) { } void lfb_copy(const u32 *p) { (void)p; } void tex_flush(void) { }
+void GAPI grDrawTriangle(const GrVertex *a, const GrVertex *b, const GrVertex *c);
+void GAPI grHints(u32 type, u32 mask);
+
+static const u8 *P;
+static u32 take(int n) { u32 v = 0; for (int i = 0; i < n; i++) v |= (u32)P[i] << 8 * i; P += n; return v; }
+static u32 get_long(int how, u32 old) { return !how ? old : how == 1 ? old + (u32)(s32)(s16)take(2) : how == 2 ? old + (u32)((s32)(take(3) << 8) >> 8) : take(4); }
+static u32 get_pair(int how, u32 old) {
+    if (!how) return old;
+    if (how == 3) return take(4);
+    u32 v = take(how + 1); int x = how == 1 ? (signed char)v : (s32)(v << 20) >> 20, y = how == 1 ? (signed char)(v >> 8) : (s32)(v << 8) >> 20;
+    return ((old + (u32)x) & 0xffff) | ((old >> 16) + (u32)y) << 16;
+}
+typedef struct { u32 xy, c, w, z, fw, st, st1, f[4]; } v_t;
+static float fl(u32 u) { bits_t b; b.u = u; return b.f; }
+static GrVertex game(const v_t *v, u32 f) {
+    GrVertex g; memset(&g, 0, sizeof g); float w = f & GS_V_OOW ? fl(v->w) : 1;
+    g.x = (s16)v->xy / 16.0f; g.y = (s16)(v->xy >> 16) / 16.0f; g.a = v->c >> 24; g.r = v->c >> 16 & 255; g.g = v->c >> 8 & 255; g.b = v->c & 255; g.ooz = fl(v->z);
+    g.oow = f & GS_K_FOGW ? fl(v->fw) : w; g.tmuvtx[0].oow = g.tmuvtx[1].oow = w;
+    if (f & GS_V_STF) { g.tmuvtx[0].sow = fl(v->f[0]); g.tmuvtx[0].tow = fl(v->f[1]); g.tmuvtx[1].sow = fl(v->f[2]); g.tmuvtx[1].tow = fl(v->f[3]); }
+    else { g.tmuvtx[0].sow = (s16)v->st / 16.0f * w; g.tmuvtx[0].tow = (s16)(v->st >> 16) / 16.0f * w; g.tmuvtx[1].sow = (s16)v->st1 / 16.0f * w; g.tmuvtx[1].tow = (s16)(v->st1 >> 16) / 16.0f * w; }
+    return g;
+}
+static long odd;
+static void packed(u32 f, const u32 *p, u32 len) {
+    static v_t seen[GS_K_MAX + 2]; static GrVertex g[GS_K_MAX + 2]; int n = 0, corners = 0, t[3] = { 0 }; const u8 *end = (const u8 *)(p + len);
+    u32 want = (f & 31 & ~(u32)(GS_V_ST16 | GS_V_STF)) | (f & GS_K_TWO ? NEED_ST1 : 0) | (f & GS_K_FOGW ? NEED_FOGW : 0);
+    grHints(0, (f & GS_K_TWO ? HINT_ST_DIFF_TMU1 : 0) | (f & GS_K_FOGW ? HINT_W_DIFF_TMU0 | HINT_W_DIFF_TMU1 : 0)); state_flush();
+    if ((drv.need & (GS_V_COLOR | GS_V_OOW | GS_V_OOZ | NEED_ST1 | NEED_FOGW)) != want) odd++;
+    memset(seen, 0, sizeof seen[0]); P = (const u8 *)p;
+    while (P < end && *P) {
+        u32 a = take(1), join = a >> 6; int now;
+        if (!(a >> 4 & 3)) now = n + 1 - (int)take(1);
+        else {
+            u32 c = f & (GS_V_COLOR | GS_V_OOZ | GS_K_TWO | GS_K_FOGW) ? take(1) : 0; v_t *v = &seen[n + 1]; *v = seen[n]; now = ++n;
+            v->xy = get_pair(a >> 4 & 3, v->xy);
+            if (f & GS_V_COLOR) switch (c & 3) { case 1: v->c = (v->c & 0xff000000) | take(1) * 0x10101u; break; case 2: v->c = (v->c & 0xff000000) | take(3); break; case 3: v->c = take(4); }
+            v->w = get_long(a >> 2 & 3, v->w); v->z = get_long(c >> 2 & 3, v->z); v->fw = get_long(c >> 6, v->fw);
+            if (f & GS_V_STF) for (int i = 0; i < (f & GS_K_TWO ? 4 : 2); i++) v->f[i] = take(4);
+            else { v->st = get_pair(a & 3, v->st); v->st1 = get_pair(c >> 4 & 3, v->st1); }
+            g[now] = game(v, f);
+        }
+        if (join) { if (join == 2) { t[0] = t[1]; t[1] = t[2]; } if (join == 3) { t[1] = t[0]; t[0] = t[2]; } t[2] = now; }
+        else { if (corners == 3) corners = 0; t[corners++] = now; }
+        if (corners == 3) grDrawTriangle(&g[t[0]], &g[t[1]], &g[t[2]]);
+    }
+}
+int main(int c, char **v) {
+    if (c < 3) return 1;
+    FILE *f = fopen(v[1], "rb"); fseek(f, 0, 2); long n = ftell(f) / 4; rewind(f); u32 *d = malloc((size_t)n * 4 + 64); n = (long)fread(d, 4, (size_t)n, f); to = fopen(v[2], "wb");
+    drv.open = 1; drv.w = 640; drv.h = 480; stream_start(); sent_all(); total = 0;
+    for (long i = 0; i < n;) {
+        u32 h = d[i], op = h >> 24, len = h & 0xffff; const u32 *p = d + i + 1; if (i + 1 + len > n) break;
+        i += len + 1; if (!h) continue;
+        if (op == GS_STATE) { for (u32 k = 0; k < len; k++) set_reg((int)((h >> 16 & 255) + k), p[k]); continue; }
+        if (op == GS_PACKED) { packed(h >> 16 & 255, p, len); continue; }
+        state_flush(); prim_close(); cmd_bulk((int)op, (int)(h >> 16 & 255), p, 0, len); out_data(p, len);
+    }
+    out_flush(); fclose(to); if (odd) printf("%ld commands with other fields than this driver would send\n", odd); return 0;
+}
