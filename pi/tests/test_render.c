@@ -342,6 +342,19 @@ static void t_effects(void) {
         g.n = 0; gs_hello(&g, W, H); look((uint32_t)GS_LOOK_PUT(f, GS_LOOK_FILTER)); gs_mem(&g, GS_TEXMEM, 0x10000, t, 64 * 64 * 2); gs_state(&g, GS_R_TEXADDR, 0x10000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 2, 2, 3)); gs_state(&g, GS_R_TEXMODE, f == 1 ? 3 : 0); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0));
         rect(0, 0, W, H, ~0u, 1, 0, 9.3f, 7.1f); grab(); int mid = 0; for (int i = 0; i < W * H; i++) mid += px[i * 4] > 40 && px[i * 4] < 215; ok(f < 2 ? !mid : mid > 500, f < 2 ? "blended, but should be sharp" : "sharp, but should be blended"); }
     begin("statistics"); static uint8_t o[320 * 120 * 4]; look((uint32_t)GS_LOOK_PUT(2, GS_LOOK_STATS)); gs_clear(&g, 0xff0000ff, 0xffff); grab(); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); { glBindFramebuffer(GL_FRAMEBUFFER, render_out_fbo()); glReadPixels(0, 0, 320, 120, GL_RGBA, GL_UNSIGNED_BYTE, o); int green = 0, black = 0; for (int i = 0; i < 320 * 120; i++) { green += o[i * 4 + 1] == 255 && o[i * 4] == 0x55; black += !o[i * 4] && !o[i * 4 + 2]; } ok(green > 60 && black > 3000, "no figures in the corner"); } want(9, 9, 0x0000ff, 0);
+    { lab_t was = lab; enum { OW = 320, OH = 120 }; static uint8_t whole[OW * OH * 4];
+        #define OUTPUT() (glBindFramebuffer(GL_FRAMEBUFFER, render_out_fbo()), glReadPixels(0, 0, OW, OH, GL_RGBA, GL_UNSIGNED_BYTE, whole))
+        #define IS(x, y, r, gg, b) (abs(whole[((y) * OW + (x)) * 4] - (r)) < 12 && abs(whole[((y) * OW + (x)) * 4 + 1] - (gg)) < 12 && abs(whole[((y) * OW + (x)) * 4 + 2] - (b)) < 12)
+        ok(post_show(0) == 0 && post_show(GS_LOOK_PUT(1, GS_LOOK_STATS)) == SHOW_FPS && post_show(GS_LOOK_PUT(2, GS_LOOK_STATS)) == SHOW_ALL, "the game's own setting is not followed");
+        lab.show = 0; ok(post_show(GS_LOOK_PUT(2, GS_LOOK_STATS)) == 0, "the page cannot turn the figures off"); lab.show = SHOW_TEMP | SHOW_CPU; ok(post_show(0) == (SHOW_TEMP | SHOW_CPU), "the page cannot choose the figures");
+        int sizes[2]; for (int i = 0; i < 2; i++) { int w, h; post_stats(i ? SHOW_ALL : SHOW_CPU, 0, 0, 0, &w, &h); sizes[i] = h; ok(w <= POST_STATS_W && h <= POST_STATS_H, "larger than the texture"); } ok(sizes[0] == 13 && sizes[1] == 63, "not one line for each figure");
+        what = "badge"; lab.show = 0;
+        for (int better = 0; better < 2; better++) for (int at = 0; at < 3; at++) {
+            lab.badge = at; begin("badge"); look(better ? (uint32_t)GS_LOOK_PUT(1, GS_LOOK_BLOOM) : (uint32_t)(GS_LOOK_PUT(1, GS_LOOK_16BIT) | GS_LOOK_PUT(1, GS_LOOK_DITHER))); gs_clear(&g, 0xff0000ff, 0xffff); grab(); OUTPUT();
+            int gold = 0, grey = 0, low = 0; for (int y = 0; y < OH; y++) for (int x = 0; x < OW; x++) { int a = IS(x, y, 0xe0, 0xb0, 0x4a), b = IS(x, y, 0x55, 0x58, 0x5b); gold += a; grey += b; low += (a || b) && y < OH / 2; }
+            ok(at ? better ? gold > 300 && !grey : grey > 300 && !gold : !gold && !grey, better ? "ON is not shown, or not only where asked" : "OFF is not shown, or not only where asked"); if (at) ok(at == 1 ? low == gold + grey : !low, "in the wrong corner");
+        }
+        lab = was; }
     { char on[20][25]; what = "list of effects"; lab_t was = lab; memset(&lab, 0, sizeof lab); ok(post_effects(0, on) == 0, "something listed with all off");
         uint32_t l = GS_LOOK_PUT(2, GS_LOOK_AA) | GS_LOOK_PUT(3, GS_LOOK_DOF); lab.bump = 2; lab.ao = 3; int n = post_effects(l, on);
         ok(n == 3 && !strcmp(on[0], "4X MULTISAMPLE") && !strcmp(on[1], "DEPTH OF FIELD HIGH") && !strcmp(on[2], "BUMP MAPPING MEDIUM"), "the wrong three");      // no ambient occlusion with multisampling

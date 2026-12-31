@@ -13,7 +13,7 @@
 #include "post.h"
 
 render_stats_t rstats;
-lab_t lab;
+lab_t lab = { .show = SHOW_AS_SET };
 
 // ---------------------------------------------------------------- state
 #define BATCH_MAX 30000
@@ -760,6 +760,13 @@ static void middle_4_3(int *x, int *y, int *w, int *h) {                 // what
     if (out_w * 3 > out_h * 4) { *w = out_h * 4 / 3; *h = out_h; } else { *w = out_w; *h = out_w * 3 / 4; }
     *x = (out_w - *w) / 2; *y = (out_h - *h) / 2;
 }
+// Our own things, over the finished picture. The texture's top left part, up to u, v.
+static void on_top(GLuint t, int x, int y, int w, int h, float u, float v, bool smooth) {
+    vert_t q[4]; for (int i = 0; i < 4; i++) q[i] = (vert_t){ .x = i & 1 ? 1 : -1, .y = i & 2 ? 1 : -1, .s = i & 1 ? u : 0, .t = i & 2 ? 0 : v, .oow = 1, .fogw = 1 };
+    glViewport(x, y, w, h); glUseProgram(blit_prog); glUniform3f(blit_gamma, 1, smooth ? 0.5f : -1, 1); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR : GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+    pointers(q); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
 static void show(int vsyncs, bool counted) {
     int x, y, w, h, f = back ^ 1; middle_4_3(&x, &y, &w, &h);
     if (render_intro) render_intro(0);
@@ -775,14 +782,17 @@ static void show(int vsyncs, bool counted) {
     int own = whole ? big : 1;
     glViewport(x, y, w, h);
     quad(tex, -1, -1, 1, 1, 1, 0, w != scr_w * own || h != scr_h * own, gamma_, false, 0);
-    if (LOOK(GS_LOOK_STATS) && counted) {
-        int sw, sh, k = h / 240 ? h / 240 : 1; GLuint t = post_stats((int)LOOK(GS_LOOK_STATS), look, rstats.tris - rstats.culled, rstats.dwords, &sw, &sh);
-        glViewport(x + 8 * k, y + h - (8 + sh) * k, sw * k, sh * k);
-        vert_t q[4]; float u = (float)sw / POST_STATS_W, v = (float)sh / POST_STATS_H;
-        for (int i = 0; i < 4; i++) q[i] = (vert_t){ .x = i & 1 ? 1 : -1, .y = i & 2 ? 1 : -1, .s = i & 1 ? u : 0, .t = i & 2 ? 0 : v, .oow = 1, .fogw = 1 };
-        glUseProgram(blit_prog); glUniform3f(blit_gamma, 1, -1, 1); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, t);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        pointers(q); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    if (counted && !post_show(look)) post_busy = false;
+    if (counted && (post_show(look) || lab.badge)) {
+        int sw, sh, k = h / 240 ? h / 240 : 1;
+        if (post_show(look)) {
+            GLuint t = post_stats(post_show(look), look, rstats.tris - rstats.culled, rstats.dwords, &sw, &sh);
+            if (sh) on_top(t, x + 8 * k, y + h - (8 + sh) * k, sw * k, sh * k, (float)sw / POST_STATS_W, (float)sh / POST_STATS_H, false);
+        }
+        if (lab.badge) {                                // 22 lines of 240 high, so a quarter of what is in badge.h
+            GLuint t = post_badge(post_better(look), &sw, &sh); int bw = sw * k / 4, bh = sh * k / 4;
+            on_top(t, lab.badge == 2 ? x + w - 8 * k - bw : x + 8 * k, lab.badge == 2 ? y + h - 8 * k - bh : y + 8 * k, bw, bh, 1, 1, true);
+        }
     }
     if (present_cb) present_cb(vsyncs, counted);
     front_drawn = false;

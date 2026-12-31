@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "badge.h"
 #include "post.h"
 #include "lab.h"
 #include <GLES2/gl2.h>
@@ -11,13 +12,13 @@ typedef struct { GLuint tex, fbo; int w, h; } target_t;
 static target_t work[2], small[2], done;
 static int now_;                                         // work[now_] is the newest
 static bool have_last;
-static GLuint mix_prog, bright_prog, blur_prog, bits_prog, out_prog, stats_tex;
+static GLuint mix_prog, bright_prog, blur_prog, bits_prog, out_prog, stats_tex, badge_tex[2];
 static uint32_t mix_key = ~0u, out_key = ~0u;
 
 void post_forget(void) { have_last = false; }
 void post_lost(void) {
     memset(work, 0, sizeof work); memset(small, 0, sizeof small); memset(&done, 0, sizeof done);
-    mix_prog = bright_prog = blur_prog = bits_prog = out_prog = stats_tex = 0; mix_key = out_key = ~0u; have_last = false;
+    mix_prog = bright_prog = blur_prog = bits_prog = out_prog = stats_tex = badge_tex[0] = badge_tex[1] = 0; mix_key = out_key = ~0u; have_last = false;
 }
 bool post_wanted(uint32_t l) {
     unsigned aa = GS_LOOK_GET(l, GS_LOOK_AA);
@@ -179,7 +180,7 @@ static const uint8_t glyph[][7] = {                      // 5 x 7, highest bit l
     {17,17,17,17,17,10,4},{17,17,10,4,10,17,17},{17,17,10,4,4,4,4},{0,0,0,14,0,0,0},
     {0,12,12,0,12,12,0},{7,2,2,2,2,18,12},{14,17,17,17,21,18,13},{31,1,2,4,8,16,31} };
 #define COLS 24
-#define ROWS 20                                          // four of figures, then what is switched on, one a line
+#define ROWS 23                                          // up to six of figures, then what is switched on, one a line
 _Static_assert(COLS * 6 + 6 == POST_STATS_W && ROWS * 10 + 3 == POST_STATS_H, "the size in post.h");
 static uint32_t pic[(ROWS * 10 + 3) * (COLS * 6 + 6)];
 static void text(int row, const char *s) {
@@ -219,23 +220,33 @@ int post_effects(uint32_t l, char out[][COLS + 1]) {
     #undef LINE
     return n;
 }
-unsigned post_stats(int level, uint32_t l, uint32_t tris, uint64_t dwords, int *w, int *h) {
-    static double t0, cpu0; static uint32_t frames, tris0; static uint64_t d0; static int rows;
-    double t = clock_s(CLOCK_MONOTONIC); frames++;
-    if (!stats_tex || t - t0 >= 0.5) {
-        char s[4][40]; double dt = t - t0, cpu = clock_s(CLOCK_THREAD_CPUTIME_ID), kb = (double)(dwords - d0) / 256; int temp = 0;
-        FILE *f = level > 1 ? fopen("/sys/class/thermal/thermal_zone0/temp", "r") : NULL;
-        if (f) { if (fscanf(f, "%d", &temp) != 1) temp = 0; fclose(f); }
-        bool first = !t0 || dt > 5;
-        if (first) snprintf(s[0], sizeof s[0], "FPS");
-        else snprintf(s[0], sizeof s[0], level > 1 ? "%.0f FPS  %.1f MS" : "%.0f FPS", frames / dt, dt * 1000 / frames);
-        snprintf(s[1], sizeof s[1], "ISA %.1f MB/S  %.0f KB", first ? 0 : kb / 1024 / dt, first ? 0 : kb / frames);
-        snprintf(s[2], sizeof s[2], "%.0f TRIANGLES", first ? 0 : (double)(tris - tris0) / frames);
-        if (temp) snprintf(s[3], sizeof s[3], "CPU %.0f%%  %d C  %s", first ? 0 : (cpu - cpu0) * 100 / dt, temp / 1000, post_note); else snprintf(s[3], sizeof s[3], "CPU %.0f%%", first ? 0 : (cpu - cpu0) * 100 / dt);
+int post_show(uint32_t l) {
+    static const int as_set[4] = { 0, SHOW_FPS, SHOW_ALL, SHOW_ALL };
+    return lab.show & SHOW_AS_SET ? as_set[GS_LOOK_GET(l, GS_LOOK_STATS)] : lab.show & SHOW_ALL;
+}
+_Atomic int post_cpu = -1, post_gpu = -1; _Atomic bool post_busy;
+unsigned post_stats(int show, uint32_t l, uint32_t tris, uint64_t dwords, int *w, int *h) {
+    static double t0, cpu0; static uint32_t frames, tris0; static uint64_t d0; static int rows, wide, shown;
+    double t = clock_s(CLOCK_MONOTONIC); frames++; post_busy = show & (SHOW_CPU | SHOW_GPU);
+    if (!stats_tex || t - t0 >= 0.5 || show != shown) {
+        char s[ROWS][COLS + 1]; double dt = t - t0, cpu = clock_s(CLOCK_THREAD_CPUTIME_ID), kb = (double)(dwords - d0) / 256; int n = 0;
+        bool first = !t0 || dt > 5 || dt < 0.1; if (first) dt = 1;
+        #define LINE(...) snprintf(s[n++], COLS + 1, __VA_ARGS__)
+        if (show & SHOW_FPS) { if (first) LINE("FPS"); else if (show == SHOW_FPS) LINE("%.0f FPS", frames / dt); else LINE("%.0f FPS  %.1f MS", frames / dt, dt * 1000 / frames); }
+        if (show & SHOW_BUS) LINE("ISA %.1f MB/S  %.0f KB", first ? 0 : kb / 1024 / dt, first ? 0 : kb / frames);
+        if (show & SHOW_TRIS) LINE("%.0f TRIANGLES", first ? 0 : (double)(tris - tris0) / frames);
+        if (show & SHOW_CPU) { int busy = post_cpu; LINE("CPU %.0f%%", busy >= 0 ? busy : first ? 0 : (cpu - cpu0) * 100 / dt); }
+        if (show & SHOW_GPU) { int busy = post_gpu; if (busy >= 0) LINE("GPU %d%%", busy); else LINE("GPU -"); }
+        if (show & SHOW_TEMP) {
+            int temp = 0; FILE *f = fopen("/sys/class/thermal/thermal_zone0/temp", "r"); if (f) { if (fscanf(f, "%d", &temp) != 1) temp = 0; fclose(f); }
+            if (temp) LINE("PI %u C  %.12s", (unsigned)temp / 1000 % 1000, post_note); else LINE("PI - C  %.12s", post_note);
+        }
+        #undef LINE
+        if (show & SHOW_ON) n += post_effects(l, s + n);
         for (unsigned i = 0; i < sizeof pic / sizeof *pic; i++) pic[i] = 0xff000000;
-        for (int i = 0; i < (level > 1 ? 4 : 1); i++) text(i, s[i]);
-        char on[ROWS][COLS + 1]; int n = level > 1 ? post_effects(l, on) : 0; rows = 4 + n; for (int i = 0; i < n; i++) text(4 + i, on[i]);
-        t0 = t; cpu0 = cpu; frames = 0; tris0 = tris; d0 = dwords;
+        rows = n; if (show != shown) wide = 0;           // it grows, but does not jump back and forth with the figures
+        for (int i = 0; i < n; i++) { int k = (int)strlen(s[i]); if (k > wide) wide = k; text(i, s[i]); }
+        t0 = t; cpu0 = cpu; frames = 0; tris0 = tris; d0 = dwords; shown = show;
         glActiveTexture(GL_TEXTURE0);
         if (!stats_tex) glGenTextures(1, &stats_tex);
         glBindTexture(GL_TEXTURE_2D, stats_tex);
@@ -243,6 +254,22 @@ unsigned post_stats(int level, uint32_t l, uint32_t tris, uint64_t dwords, int *
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, COLS * 6 + 6, ROWS * 10 + 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, pic);
     }
-    *w = level > 1 ? COLS * 6 + 6 : 48; *h = level > 1 ? rows * 10 + 3 : 13;
+    *w = wide * 6 + 6 < 48 ? 48 : wide * 6 + 6;
+    *h = rows ? rows * 10 + 3 : 0;
     return stats_tex;
+}
+// The colours of a Voodoo are not an improvement, but part of the 1990s: they alone leave the badge at OFF.
+bool post_better(uint32_t l) {
+    char on[ROWS][COLS + 1]; return post_effects(l & ~(GS_LOOK_PUT(1, GS_LOOK_16BIT) | GS_LOOK_PUT(1, GS_LOOK_DITHER) | GS_LOOK_PUT(3, GS_LOOK_OUT)), on) > 0;
+}
+unsigned post_badge(bool on, int *w, int *h) {
+    *w = on ? BADGE_ON_W : BADGE_OFF_W; *h = BADGE_H;
+    if (!badge_tex[on]) {
+        const uint8_t *p = on ? badge_on : badge_off, *end = p + (on ? sizeof badge_on : sizeof badge_off); const uint32_t *c = on ? badge_on_colours : badge_off_colours;
+        static uint32_t px[(BADGE_ON_W > BADGE_OFF_W ? BADGE_ON_W : BADGE_OFF_W) * BADGE_H]; int n = 0; for (; p < end; p++) for (int k = *p >> 4; k >= 0; k--) px[n++] = c[*p & 15];
+        glActiveTexture(GL_TEXTURE0); glGenTextures(1, &badge_tex[on]); glBindTexture(GL_TEXTURE_2D, badge_tex[on]); glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, *w, *h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    }
+    return badge_tex[on];
 }

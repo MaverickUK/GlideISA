@@ -10,7 +10,10 @@ typedef struct {
     int night;                     // 1 = GTA at night: see night.h
     int torch;                     // 1 = a torch for Lara in Tomb Raider, 2 = with shadows: see torch.h
     int between;                   // 1 = show a made-up frame before each real one. 2 = make frame n-1 out of n-2 and n, to compare with the real one
+    int show;                      // the figures on the monitor, SHOW_ bits. SHOW_AS_SET: what the game's STATS setting says
+    int badge;                     // "Glide ISA ON / OFF": 1 = at the bottom left, 2 = at the top right
 } lab_t;
+enum { SHOW_FPS = 1, SHOW_BUS = 2, SHOW_TRIS = 4, SHOW_CPU = 8, SHOW_GPU = 16, SHOW_TEMP = 32, SHOW_ON = 64, SHOW_ALL = 127, SHOW_AS_SET = 128 };
 extern lab_t lab;
 extern void (*lab_middle)(uint32_t swap);            // between == 2: a made-up frame is ready in lab_middle_fbo
 extern unsigned lab_middle_fbo;

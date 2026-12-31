@@ -11,7 +11,7 @@ src/web_page.h: web/page.html web/icon.png web/icon-big.png
 	python3 -c "import json; print('static const char web_page[] =\n' + '\n'.join(json.dumps(l) for l in open('web/page.html')) + ';'); [print('static const unsigned char %s[] = { %s };' % (n, ','.join(map(str, open(f, 'rb').read())))) for n, f in (('web_icon', 'web/icon.png'), ('web_icon_big', 'web/icon-big.png'))]" > $@
 glide_pi: $(SRC) src/web_page.h $(wildcard src/*.h tools/*.h)
 	$(CC) $(CFLAGS) -DBUILD='"$(BUILD)"' -o $@ $(SRC) $(LDFLAGS) $(LIBS)
-test: tests/test_render tests/test_link tests/test_lab tests/test_intro tests/test_speed
+test: tests/test_page.ok tests/test_render tests/test_link tests/test_lab tests/test_intro tests/test_speed
 	./tests/test_speed
 	./tests/test_lab
 	./tests/test_link
@@ -37,6 +37,8 @@ install: glide_pi
 	install -m 755 install/glide_banner /usr/local/bin/
 	install -m 644 install/glide_pi.service install/glide_banner.service /etc/systemd/system/
 	systemctl daemon-reload
+tests/test_page.ok: tests/test_page.py web/page.html src/web.c src/post.c
+	python3 tests/test_page.py && touch $@
 clean:
-	rm -f glide_pi cut src/web_page.h tests/test_render tests/test_link tests/test_lab tests/test_intro tests/test_speed
+	rm -f tests/test_page.ok glide_pi cut src/web_page.h tests/test_render tests/test_link tests/test_lab tests/test_intro tests/test_speed
 .PHONY: test install clean

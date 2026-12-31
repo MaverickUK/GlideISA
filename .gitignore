@@ -14,3 +14,4 @@ pi/src/web_page.h
 pi/tests/test_lab
 pi/install/glide-mesa-*.tar.gz
 pi/install/glide-kernel-*.img
+pi/tests/test_page.ok

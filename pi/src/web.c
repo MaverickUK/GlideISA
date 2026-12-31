@@ -20,19 +20,22 @@
 #include "glide_stream.h"
 #include "lab.h"
 #include "names.h"
+#include "post.h"
 #include "render.h"
 #include "web_page.h"
 
 // Everything the page can change. The words are in the order of the values.
+// bits 0: any number of the words at once, each a bit of the value
 typedef struct { const char *name, *group, *title, *words; int shift, bits; int *lab; } item_t;
 static const item_t items[] = {
     { "AA", "Smoothness", "Antialiasing", "Off|FXAA|4x multisample|4x T-Buffer", GS_LOOK_AA, NULL }, { "SCALE", "Smoothness", "Drawing size", "1x|2x", GS_LOOK_DOUBLE, NULL },
     { "FILTER", "Smoothness", "Texture filter", "Game's|Pixels|Bilinear|Trilinear", GS_LOOK_FILTER, NULL }, { "SHARP", "Smoothness", "Texture sharpness", "Normal|1|2|3", GS_LOOK_SHARP, NULL },
     { "COLOR", "Colour", "Colour depth", "32-bit|16-bit", GS_LOOK_16BIT, NULL }, { "DITHER", "Colour", "Dithering", "Off|On", GS_LOOK_DITHER, NULL }, { "OUTFILTER", "Colour", "Output filter", "None|Voodoo 1/2|Voodoo 3", GS_LOOK_OUT, NULL },
     { "VIBRANCE", "Colour", "Digital vibrance", "Off|Low|Medium|High", GS_LOOK_VIB, NULL }, { "STYLE", "Colour", "Picture style", "Normal|Mono|Green|Amber|Cel", GS_LOOK_STYLE, NULL },
-    { "BLUR", "Effects", "Motion blur", "Off|Low|Medium|High", GS_LOOK_BLUR, NULL }, { "DOF", "Effects", "Depth of field", "Off|Low|Medium|High", GS_LOOK_DOF, NULL }, { "BLOOM", "Effects", "Bloom", "Off|Low|Medium|High", GS_LOOK_BLOOM, NULL }, { "STATS", "Effects", "Figures on the monitor", "Off|Frame rate|All", GS_LOOK_STATS, NULL },
+    { "BLUR", "Effects", "Motion blur", "Off|Low|Medium|High", GS_LOOK_BLUR, NULL }, { "DOF", "Effects", "Depth of field", "Off|Low|Medium|High", GS_LOOK_DOF, NULL }, { "BLOOM", "Effects", "Bloom", "Off|Low|Medium|High", GS_LOOK_BLOOM, NULL },
     { "BUMP", "Experiments", "Bump mapping", "Off|Low|Medium|High", 0, 2, &lab.bump }, { "DETAIL", "Experiments", "Detail textures", "Off|Low|Medium|High", 0, 2, &lab.detail }, { "AO", "Experiments", "Ambient occlusion", "Off|Low|Medium|High", 0, 2, &lab.ao }, { "BETWEEN", "Experiments", "Frame generation", "Off|On", 0, 1, &lab.between },
-    { "NIGHT", "Game-specific", "Grand Theft Auto (night and headlights)", "Off|On", 0, 1, &lab.night }, { "TORCH", "Game-specific", "Tomb Raider (torch, shadows and lit gunfire)", "Off|On|With shadows", 0, 2, &lab.torch } };
+    { "NIGHT", "Game-specific", "Grand Theft Auto (night and headlights)", "Off|On", 0, 1, &lab.night }, { "TORCH", "Game-specific", "Tomb Raider (torch, shadows and lit gunfire)", "Off|On|With shadows", 0, 2, &lab.torch },
+    { "STATS", "Debug", "Figures on the monitor", "Frame rate|ISA bus|Triangles|Pi processor|Pi graphics|Pi temperature|Active effects", 0, 0, &lab.show }, { "BADGE", "Debug", "Glide ISA badge on the monitor", "Off|Bottom left|Top right", 0, 2, &lab.badge } };
 #define ITEMS (sizeof items / sizeof *items)
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t taken = PTHREAD_COND_INITIALIZER;
@@ -56,12 +59,13 @@ void web_title(const char *program, char *to, size_t room) {      // DEMOFX.EXE:
     if (shouts) for (char *c = to; *c && *++c;) if (*c >= 'A' && *c <= 'Z') *c = (char)(*c + 32);
 }
 static double clock_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
-static int value(uint32_t look, unsigned i) { return items[i].lab ? *items[i].lab : (int)(look >> items[i].shift & ((1u << items[i].bits) - 1)); }
+static int value(uint32_t look, unsigned i) { return items[i].lab == &lab.show ? post_show(look) : items[i].lab ? *items[i].lab : (int)(look >> items[i].shift & ((1u << items[i].bits) - 1)); }
 
 bool web_set(const char *name, const char *v) {
     if (!strcasecmp(name, "GAME")) { pthread_mutex_lock(&lock); back_to_game = changed = true; pthread_mutex_unlock(&lock); return true; }
     for (unsigned i = 0; i < ITEMS; i++) if (!strcasecmp(items[i].name, name)) {
         int most = 0, n = atoi(v); for (const char *c = items[i].words; *c; c++) most += *c == '|';
+        if (!items[i].bits) most = (2 << most) - 1;
         if (*v < '0' || *v > '9' || n > most) return false;
         pthread_mutex_lock(&lock); wanted[i] = n; touched[i] = changed = true; pthread_mutex_unlock(&lock); return true;
     }
@@ -99,7 +103,7 @@ static void reply(int s, const char *status, const char *type, const void *body,
     if (send(s, h, (size_t)k, MSG_NOSIGNAL) != k) return;
     for (const char *p = body; n;) { ssize_t did = send(s, p, n, MSG_NOSIGNAL); if (did <= 0) return; p += did; n -= (size_t)did; }
 }
-// How busy the Pi is, in percent, -1 = not known. Only worked out while somebody has the page open.
+// How busy the Pi is, in percent, -1 = not known. Only worked out while somebody has the page open, or a game shows it on the monitor.
 // Processor: our busiest thread, since one thread cannot use more than one core. Not the one that reads the card: it has core 3 to itself, and counts as busy while it waits.
 // Graphics: this GPU counts nothing by itself, but the kernel shows its registers, and one of them says whether it is binning or drawing now. So: look 50 times
 // a second, at uneven times, or the looks fall in step with the frames. The figure is smoothed over about 3 seconds.
@@ -129,13 +133,13 @@ static void *watch(void *arg) {
     (void)arg; cpu_set_t c; CPU_ZERO(&c); for (int i = 0; i < 3; i++) CPU_SET(i, &c); pthread_setaffinity_np(pthread_self(), sizeof c, &c); setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
     unsigned seed = 1; double smooth = -1;
     for (bool fresh = true;;) {
-        pthread_mutex_lock(&lock); bool idle = !asked || clock_now() - asked > 5; if (idle) cpu_busy = gpu_busy = -1; pthread_mutex_unlock(&lock);
+        pthread_mutex_lock(&lock); double at = clock_now(); bool idle = (!asked || at - asked > 5) && !(post_busy && at - last_frame < 2); if (idle) cpu_busy = gpu_busy = post_cpu = post_gpu = -1; pthread_mutex_unlock(&lock);
         if (idle) { fresh = true; smooth = -1; sleep(1); continue; }
         if (fresh) busiest(1);
         double t = clock_now(); int looks = 0, yes = 0, now = 0;
         while (clock_now() - t < 1) { if (now >= 0 && (now = drawing_now()) >= 0) { looks++; yes += now; } usleep(10000 + (useconds_t)rand_r(&seed) % 20000); }
         int cpu = busiest(clock_now() - t); fresh = false;
-        pthread_mutex_lock(&lock); cpu_busy = cpu; smooth = !looks ? -1 : smooth < 0 ? yes * 100.0 / looks : smooth * 0.6 + yes * 40.0 / looks; gpu_busy = smooth < 0 ? -1 : (int)(smooth + 0.5); pthread_mutex_unlock(&lock);
+        pthread_mutex_lock(&lock); cpu_busy = cpu; smooth = !looks ? -1 : smooth < 0 ? yes * 100.0 / looks : smooth * 0.6 + yes * 40.0 / looks; gpu_busy = smooth < 0 ? -1 : (int)(smooth + 0.5); post_cpu = cpu_busy; post_gpu = gpu_busy; pthread_mutex_unlock(&lock);
     }
     return NULL;
 }
@@ -143,7 +147,7 @@ static void state(int s) {
     static char b[6000]; int n = 0, temp = 0; FILE *f = fopen("/sys/class/thermal/thermal_zone0/temp", "r"); if (f) { if (fscanf(f, "%d", &temp) != 1) temp = 0; fclose(f); }
     pthread_mutex_lock(&lock); asked = clock_now(); bool live = asked - last_frame < 2;
     n += snprintf(b + n, sizeof b - (size_t)n, "{\"playing\":%s,\"game\":\"%s\",\"fps\":%.1f,\"kbs\":%.0f,\"tris\":%.0f,\"temp\":%d,\"cpu\":%d,\"gpu\":%d,\"items\":[", live ? "true" : "false", live ? game : "", live ? fps : 0, live ? kbs : 0, live ? tris : 0, temp / 1000, cpu_busy, gpu_busy);
-    for (unsigned i = 0; i < ITEMS; i++) n += snprintf(b + n, sizeof b - (size_t)n, "%s{\"name\":\"%s\",\"group\":\"%s\",\"title\":\"%s\",\"words\":\"%s\",\"value\":%d}", i ? "," : "", items[i].name, items[i].group, items[i].title, items[i].words, touched[i] ? wanted[i] : now_[i]);
+    for (unsigned i = 0; i < ITEMS; i++) n += snprintf(b + n, sizeof b - (size_t)n, "%s{\"name\":\"%s\",\"group\":\"%s\",\"title\":\"%s\",\"words\":\"%s\",\"many\":%s,\"value\":%d}", i ? "," : "", items[i].name, items[i].group, items[i].title, items[i].words, items[i].bits ? "false" : "true", touched[i] ? wanted[i] : now_[i]);
     pthread_mutex_unlock(&lock);
     n += snprintf(b + n, sizeof b - (size_t)n, "]}"); reply(s, "200 OK", "application/json", b, (size_t)n);
 }
