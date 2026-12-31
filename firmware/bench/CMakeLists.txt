@@ -24,6 +24,10 @@ endfunction()
 bench(pico2_self_test self_test.c ../../pi/src/link.c)
 pico_generate_pio_header(pico2_self_test ${CMAKE_CURRENT_LIST_DIR}/stopwatch.pio)
 
+bench(bb48r_self_test self_test.c ../../pi/src/link.c)
+target_compile_definitions(bb48r_self_test PRIVATE BENCH_BB48R)
+pico_generate_pio_header(bb48r_self_test ${CMAKE_CURRENT_LIST_DIR}/stopwatch.pio)
+
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/setup.bin
     COMMAND cc -O2 -o ${CMAKE_BINARY_DIR}/make_setup ${CMAKE_CURRENT_LIST_DIR}/make_setup.c ${CMAKE_CURRENT_LIST_DIR}/../../pi/tools/demo.c -lm
     COMMAND ${CMAKE_BINARY_DIR}/make_setup ${CMAKE_BINARY_DIR}/setup.bin

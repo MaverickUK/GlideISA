@@ -47,6 +47,21 @@ static void t_cover(void) {
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, x >= 8 && x < 16 && y >= 8 && y < 16 ? 0xffffff : 0x112233, 0);
 }
 
+// Strips one pixel wide, as Blood draws everything: each triangle's corners lie on the pixels' centres, and it has one row or column of them.
+static void corners(const float (*v)[2], uint32_t c) { gs_cmd(&g, GS_TRIS, V_ALL | GS_P_LIST, 18); for (int i = 0; i < 3; i++) vert(v[i][0], v[i][1], c, 1, 0, 0, 0); }
+static uint32_t stripe(int i) { static const uint32_t c[3] = { 0xff0000, 0x00ff00, 0x0000ff }; return c[i % 3]; }
+static void t_strips(void) {
+    begin("columns of one pixel"); gs_clear(&g, 0xffffffff, 0xffff);
+    for (int x = 0; x < W; x++) { float l = x + 0.5f; corners((const float[3][2]){ { l, 4.5f }, { l + 1, 4.5f }, { l, 40.5f } }, 0xff000000 | stripe(x)); } grab();
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, y >= 4 && y < 40 ? stripe(x) : 0xffffff, 0);
+    begin("rows of one pixel"); gs_clear(&g, 0xffffffff, 0xffff);
+    for (int y = 0; y < H; y++) { float t = y + 0.5f, l = 3.5f, r = 60.5f; if (y & 1) corners((const float[3][2]){ { r, t }, { l, t + 1 }, { l, t } }, 0xff000000 | stripe(y)); else corners((const float[3][2]){ { l, t }, { r, t }, { r, t + 1 } }, 0xff000000 | stripe(y)); } grab();
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, x >= 3 && x < 60 ? stripe(y) : 0xffffff, 0);
+    begin("corners on centres"); gs_clear(&g, 0xffffffff, 0xffff);
+    for (int x = 0; x < W; x += 8) for (int y = 0; y < H; y += 8) rect(x + 0.5f, y + 0.5f, x + 8.5f, y + 8.5f, 0xff000000 | stripe(x / 8 + y / 8), 1, 0, 0, 0);
+    grab(); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) want(x, y, stripe(x / 8 + y / 8), 0);
+}
+
 static float factor(int f, float local, float oa, float la, float ta, float trgb) {
     float v = 0; switch (f & 7) { case 1: v = local; break; case 2: v = oa; break; case 3: v = la; break; case 4: v = ta; break; case 5: v = trgb; break; }
     return f & 8 ? 1 - v : v; }
@@ -213,6 +228,12 @@ static void t_memory(void) {
         static const uint32_t col[3] = { 0xff0000, 0x00ff00, 0x0000ff }; for (uint32_t k = 0; k < 3; k++) { uint32_t q[257] = { k * 60 }; q[1 + 7] = col[k]; gs_cmd(&g, GS_PALETTE, GS_PAL_KEEP, 257); memcpy(gs_room(&g, 257), q, 1028); }
         for (int f = 0; f < 3; f++) { for (uint32_t k = 0; k < 6; k++) { gs_cmd(&g, GS_PALAGAIN, 0, 1); *gs_room(&g, 1) = k % 2 * 120; gs_state(&g, GS_R_TEXADDR, k % 2 ? 0x3400 : 0x3000); rect((int)k * 10, 0, (int)k * 10 + 10, H, ~0u, 1, 0, 0, 0); }
             unsigned was = rstats.tex_uploads; grab(); for (int k = 0; k < 6; k++) want(k * 10 + 5, 9, col[k % 2 * 2], 0); if (f) { checks++; if (rstats.tex_uploads != was) { fails++; printf("FAIL kept palettes: textures made again\n"); } } }
+    }
+    begin("one texture, many palettes"); { uint8_t one = 7; tex1(0x3000, 5, &one, 1); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff);
+        for (uint32_t k = 0; k < 60; k++) { uint32_t q[257] = { k }; q[1 + 7] = k * 0x040201; gs_cmd(&g, GS_PALETTE, GS_PAL_KEEP, 257); memcpy(gs_room(&g, 257), q, 1028); }
+        for (int f = 0; f < 3; f++) { for (uint32_t k = 0; k < 60; k++) { gs_cmd(&g, GS_PALAGAIN, 0, 1); *gs_room(&g, 1) = k; rect((float)k, 0, (float)k + 1, H, ~0u, 1, 0, 0, 0); }
+            unsigned was = rstats.tex_uploads; grab(); for (uint32_t k = 0; k < 60; k++) want((int)k, 9, k * 0x040201, 0); if (f) { checks++; if (rstats.tex_uploads != was) { fails++; printf("FAIL many palettes: %u textures made again\n", rstats.tex_uploads - was); } } }
+        one = 8; gs_mem(&g, GS_TEXMEM, 0x3000, &one, 1); rect(0, 0, W, H, ~0u, 1, 0, 0, 0); grab(); want(30, 9, 0, 0);
     }
     begin("palette changed after use"); uint32_t p[256] = { 0 }; p[7] = 0x123456; gs_cmd(&g, GS_PALETTE, 0, 256); memcpy(gs_room(&g, 256), p, 1024); uint8_t v = 7; tex1(0x3000, 5, &v, 1); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_clear(&g, 0, 0xffff); rect(0, 0, 32, H, ~0u, 1, 0, 0, 0); p[7] = 0x654321; gs_cmd(&g, GS_PALETTE, 0, 256); memcpy(gs_room(&g, 256), p, 1024); rect(32, 0, W, H, ~0u, 1, 0, 0, 0); grab(); want(9, 9, 0x123456, 0); want(50, 9, 0x654321, 0);
     begin("2,000 textures in one frame"); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 8, 8, 3)); for (uint32_t i = 0; i < 2000; i++) { uint16_t c = (uint16_t)(i * 29 + 1); gs_mem(&g, GS_TEXMEM, i * 1024, &c, 2); }
@@ -448,7 +469,7 @@ int main(void) {
     unsigned fbo; setvbuf(stdout, NULL, _IONBF, 0);
     if (!offscreen_open(320, 120, &fbo) || !render_init(320, 120, fbo, NULL)) return 2;
     test_fbo = fbo;
-    everything(fbo); t_gamma(); t_colour(); t_16bit(); t_effects(); t_edges(1, false, "FXAA"); t_edges(0, true, "2x"); t_edges(3, false, "T-buffer");
+    t_strips(); everything(fbo); t_gamma(); t_colour(); t_16bit(); t_effects(); t_edges(1, false, "FXAA"); t_edges(0, true, "2x"); t_edges(3, false, "T-buffer");
     what = "GL"; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
     t_stream(); rstats.bad = rstats.unknown = 0;
     // Everything again, with the picture drawn in each of the other ways. Shapes with whole-pixel edges must come out the same.

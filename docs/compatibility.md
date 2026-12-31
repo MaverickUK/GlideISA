@@ -13,6 +13,7 @@ Nothing has run on real hardware yet. 29 December 2026, driver 0.15, renderer 0.
 | [Nostalgic Glide demo](https://github.com/efliks/nostalgic-glide-demo) | yes | DOS only | not compared |
 | Grand Theft Auto, official 3dfx demo | yes, unmodified | not tried | not compared |
 | Extreme Assault demo | yes, unmodified | | not compared |
+| Blood, 3dfx alpha 1.20 | yes: menus, its demos and the first level | | not compared; looks right since renderer 0.25 |
 | Redguard demo | yes, unmodified. World, characters, fog, water, text | | not compared; looks right, menu included |
 | Burnout: Championship Drag Racing demo | yes, unmodified. A race, the garage and a drive | | not compared; looks right |
 | Archimedean Dynasty demo, 3dfx patch | yes, unmodified: one mission | | not compared; looks right |

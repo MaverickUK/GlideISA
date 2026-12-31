@@ -10,7 +10,7 @@ The game runs in DOSBox, a real Pi draws it, and the pictures come back over the
     ./build_mac.sh                  # once, a few minutes
     ./play.sh quake
 
-1. Put each game in its own folder in `build/games`, with our `GLIDE2X.OVL` from [`prebuilt/`](../../prebuilt) in it. `play.sh` starts `QUAKE` (`qglide.exe`) `GTA` (`gta\gtados\demofx.exe`) and `TOMB` by itself. [`tomb.py`](tomb.py) makes that last one, two levels of Tomb Raider, from the free demos and a patch. With any other folder's name it stops at the DOS prompt.
+1. Put each game in its own folder in `build/games`, with our `GLIDE2X.OVL` from [`prebuilt/`](../../prebuilt) in it. `play.sh` starts `QUAKE` (`qglide.exe`) `GTA` (`gta\gtados\demofx.exe`) `TOMB` and `BLOOD` ([how to set it up](../../docs/games.md#blood)) by itself. [`tomb.py`](tomb.py) makes that last one, two levels of Tomb Raider, from the free demos and a patch. With any other folder's name it stops at the DOS prompt.
 2. Connect an Olimex BB48R to the Pi with the [16 wires](../../firmware/bench/wiring-bb48r.svg), and load `bb48r_usb.uf2` on it ([how](../../firmware/bench/README.md#3-dos-games-through-the-wires)).
 3. On the Pi, let `glide_pi` show its pictures: `sudo systemctl edit glide_pi`, and add
 
@@ -20,7 +20,7 @@ The game runs in DOSBox, a real Pi draws it, and the pictures come back over the
 
    Anyone on your network can then see the game, so take it out again when you are done.
 
-`PI=name` gives the Pi's address if it is not `glidezero.local`. **Without a BB48R**, `./play.sh quake --direct` sends everything over the network. That needs SSH to the Pi, and games that read the picture back do not work.
+`PI=name` gives the Pi's address if it is not `glidezero.local`. **Without a BB48R**, `./play.sh quake --direct` sends everything over the network, and the picture is on the Pi's monitor too. That needs SSH to the Pi, and games that read the picture back do not work.
 `./play.sh gta --tour` shows every picture setting of the Pi in turn once the 3D has started, 6 seconds each (`EACH=10` for 10). The names appear in the terminal and in the overlay on the Pi's monitor; DOSBox's window does not show the overlay.
 Or change them yourself from a phone: `http://glidezero.local:8080`.
 GTA gives some effects nothing to work with: depth of field, bump mapping, detail textures and sharper textures change nothing there. Quake shows them all.

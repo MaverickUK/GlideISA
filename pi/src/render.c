@@ -279,10 +279,11 @@ static struct { bool all; GLuint prog; uint32_t misc, depth, blend, clip[2], tex
 #define PAGE 1024u
 #define TEXTURES 1024
 #define TEX_BUDGET (lab.enlarge || lab.pack ? 128u << 20 : 48u << 20)
-typedef struct { bool used; uint32_t addr, fmt, checked, last, bytes; uint64_t stamp; GLuint id; bool mips; uint32_t mode; int uploads, times; uint64_t want; } tex_t;     // want: the larger one that is being made
+typedef struct { bool used; uint32_t addr, fmt, pal, checked, last, bytes; uint64_t stamp; GLuint id; bool mips; uint32_t mode; int uploads, times; uint64_t want; } tex_t;     // want: the larger one that is being made
 static uint8_t texmem[GS_TEXMEM_TOTAL];
 static uint32_t page_stamp[GS_TEXMEM_TOTAL / PAGE], mem_stamp = 1, table_stamp = 1, frame_no;
 static tex_t texs[TEXTURES];
+static uint8_t shades_of[TEXTURES];             // how many palettes a texture has had: larger() leaves those with many alone
 static uint32_t tex_bytes, palettes[2][256], nccs[2][12], kept_pals[GS_PALETTES][256];
 static uint32_t pal_id[2] = { 1, 1 }, ncc_id[2] = { 1, 1 };      // made from the contents, so a palette that comes back is known
 static const uint32_t *palette = palettes[0], *ncc = nccs[0];   // those of the unit being bound
@@ -426,26 +427,27 @@ static void bind_texture(int unit) {
     bool mips = (mode >> 4 & 3) != 0 && small > large;
     uint32_t end = addr + tex_size(fmt, small, large);
     tex_t *t = NULL, *lru = NULL;
-    uint32_t h = (addr >> 3) * 2654435761u ^ fmt * 40503u;
+    // Blood draws one texture with dozens of palettes in every frame, one for each brightness: each pair is kept as a texture of its own.
+    uint32_t f = fmt & 15, pid = f == 5 || f == 14 ? pal_id[unit] : 0, h = (addr >> 3) * 2654435761u ^ fmt * 40503u ^ pid * 2246822519u;
     for (int i = 0; i < 16; i++) {
         tex_t *c = &texs[(h + (uint32_t)i) % TEXTURES];
-        if (c->used && c->addr == addr && c->fmt == fmt) { t = c; break; }
+        if (c->used && c->addr == addr && c->fmt == fmt && c->pal == pid) { t = c; break; }
         if (!lru || (lru->used && (!c->used || c->last < lru->last))) lru = c;
     }
     bool fresh = !t;
     if (fresh) {
         t = lru;
         if (t->used) tex_free(t);
-        *t = (tex_t){ .used = true, .addr = addr, .fmt = fmt, .mode = ~0u };
+        *t = (tex_t){ .used = true, .addr = addr, .fmt = fmt, .pal = pid, .mode = ~0u };
+        if (pid) { uint8_t *n = &shades_of[((addr >> 3) * 2654435761u ^ fmt * 40503u) % TEXTURES]; t->uploads = *n; if (*n < 3) ++*n; }
         glGenTextures(1, &t->id);
     }
     glBindTexture(GL_TEXTURE_2D, t->id);
     t->last = frame_no;
-    uint32_t seen = mem_stamp + table_stamp, f = fmt & 15;
+    uint32_t seen = mem_stamp + table_stamp;
     if (fresh || t->checked != seen || (mips && !t->mips)) {
         uint64_t st = 0;
         for (uint32_t p = addr / PAGE; p <= (end - 1) / PAGE; p++) if (page_stamp[p] > st) st = page_stamp[p];
-        if (f == 5 || f == 14) st |= (uint64_t)pal_id[unit] << 32;
         if (f == 1 || f == 9) st |= (uint64_t)ncc_id[unit] << 32;
         if (fresh || st != t->stamp || (mips && !t->mips)) tex_upload(t, small, large, mips);
         t->stamp = st; t->checked = seen;
@@ -867,6 +869,29 @@ static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len, bool agai
     if (flags & 2) show(0, false);
 }
 
+// Blood draws strips one pixel wide, as triangles with their corners exactly on the pixels' centres. A Voodoo then draws what lies on the left
+// and top edges, not on the right and bottom ones. The Pi would let rounding decide, and it rounds towards the middle of the screen. So a corner
+// on a centre goes 1/16 of a pixel left and up, and a triangle that covers one row or column of centres is drawn as all of that row or column.
+static bool centred;                           // the command being drawn has a corner on a centre
+static inline bool half(float v) { return ((int)(v * 16) & 15) == 8; }         // exact: these came as sixteenths
+static inline bool on_centre(const vert_t *v) { return half(v->x) && half(v->y); }
+static float off_centre(float v, int size) { return v - (v < size / 2 ? 3 / 32.0f : 1 / 32.0f); }
+static void add_centred(const vert_t *a, const vert_t *b, const vert_t *c) {
+    const vert_t *v[3] = { a, b, c }; vert_t o[4]; bool on[3] = { on_centre(a), on_centre(b), on_centre(c) };
+    if (nbatch + 6 > BATCH_MAX) flush();
+    for (int across = on[0] && on[1] && on[2] ? 1 : -1; across >= 0; across--) for (int i = 0; i < 3; i++) {
+        const vert_t *p = v[i], *q = v[(i + 1) % 3], *r = v[(i + 2) % 3]; float at = across ? p->y : p->x, tip = across ? r->y : r->x;
+        if (at != (across ? q->y : q->x) || fabsf(tip - at) != 1) continue;
+        if (tip < at) return;                  // the edge is a right or bottom one
+        for (int k = 0; k < 4; k++) {
+            o[k] = k & 1 ? *q : *p;
+            if (across) { o[k].x = off_centre(o[k].x, scr_w); o[k].y = at + (k & 2 ? 0.5f : -0.5f); } else { o[k].y = off_centre(o[k].y, scr_h); o[k].x = at + (k & 2 ? 0.5f : -0.5f); }
+        }
+        static const uint8_t order[6] = { 0, 1, 2, 1, 3, 2 }; for (int k = 0; k < 6; k++) batch[nbatch++] = o[order[k]];
+        return;
+    }
+    for (int i = 0; i < 3; i++) { vert_t *w = &batch[nbatch++]; *w = *v[i]; if (on[i]) { w->x = off_centre(w->x, scr_w); w->y = off_centre(w->y, scr_h); } }
+}
 static void add_tri(const vert_t *a, const vert_t *b, const vert_t *c, bool flip) {
     float area = (b->x - a->x) * (c->y - a->y) - (b->y - a->y) * (c->x - a->x);
     if (R(GS_R_MISC, 6, 1)) area = -area;      // y was already turned over: judge the PC's coordinates
@@ -874,6 +899,7 @@ static void add_tri(const vert_t *a, const vert_t *b, const vert_t *c, bool flip
     uint32_t cull = R(GS_R_MISC, 0, 2);
     rstats.tris++;
     if (area == 0 || (cull == 1 && area < 0) || (cull == 2 && area > 0)) { rstats.culled++; return; }
+    if (centred) { add_centred(a, b, c); return; }
     if (nbatch + 3 > BATCH_MAX) flush();
     batch[nbatch++] = *a; batch[nbatch++] = *b; batch[nbatch++] = *c;
 }
@@ -894,7 +920,8 @@ static corner_t corner_now(uint32_t flags, bool two, bool own_fogw) {
 }
 static inline const uint32_t *corner(const corner_t *k, const uint32_t *p, vert_t *o) {
     uint32_t c = 0xffffffff, flags = k->flags; float ooz = 0, s = 0, t = 0;
-    o->x = s16(*p) / 16.0f; o->y = s16(*p >> 16) / 16.0f; p++;
+    o->x = s16(*p) / 16.0f; o->y = s16(*p >> 16) / 16.0f; if ((*p & 0xf000f) == 0x80008) centred = true;
+    p++;
     if (k->lower) o->y = scr_h - o->y;
     o->oow = 1;
     if (flags & GS_V_COLOR) c = *p++;
@@ -917,7 +944,7 @@ static void draw(uint32_t flags, const uint32_t *p, uint32_t len, bool two) {
     uint32_t size = 1 + !!(flags & GS_V_COLOR) + !!(flags & GS_V_OOW) + !!(flags & GS_V_OOZ) + !!(flags & GS_V_ST16) + (flags & GS_V_STF ? 2 : 0);
     if (two) size += !!(flags & GS_V_ST16) + (flags & GS_V_STF ? 2 : 0);
     if (len % size || (flags & 0xe0) > GS_P_POINTS) { rstats.bad++; return; }
-    int n = (int)(len / size); const corner_t k = corner_now(flags, two, false);
+    centred = false; int n = (int)(len / size); const corner_t k = corner_now(flags, two, false);
     for (int i = 0; i < n; i++) p = corner(&k, p, &v[i]);
     night_note(v, n, flags);
     uint32_t shape = flags & 0xe0;
@@ -1081,7 +1108,7 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
     uint16_t tri[3] = { 0 }; uint32_t f = flags & 31; bool two = flags & GS_K_TWO, own = flags & GS_K_FOGW; int nseen = 0, corners = 0, nout = 0;
     if (flags & 0x80 || ((f & GS_V_ST16) && (f & GS_V_STF))) return false;
     int st = f & GS_V_STF ? two ? 4 : 2 : f & GS_V_ST16 ? two ? 2 : 1 : 0, size = 1 + !!(f & GS_V_COLOR) + !!(f & GS_V_OOW) + !!(f & GS_V_OOZ) + own + st;
-    const corner_t k = corner_now(f, two, own);
+    const corner_t k = corner_now(f, two, own); centred = false;
     bytes_t b = { (const uint8_t *)d, (const uint8_t *)(d + len) };
     memset(seen[0], 0, sizeof seen[0]);              // seen[n] is new vertex n - 1; seen[0] is what the first one is compared with
     while (b.p < b.end && *b.p) {
@@ -1212,6 +1239,7 @@ static void hello(int w, int h) {
     gamma_ = 1; nbatch = 0; finished = false;
     // Texture memory stays: POD loads its textures, then opens the display again.
     for (int i = 0; i < TEXTURES; i++) if (texs[i].used) tex_free(&texs[i]);
+    memset(shades_of, 0, sizeof shades_of);
     game_look = render_default_look; if (!forced) look = game_look;
     set_size(w, h);
     session = true;

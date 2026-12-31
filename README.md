@@ -106,6 +106,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Game | Version | System | Simulation | Real hardware | KB a frame |
 |---|---|---|---|---|---|
 | Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | Not yet | 28 |
+| Blood | Full game, with the 3dfx alpha program (see [games](docs/games.md#blood)) | DOS | ✅ Plays the first level, looks right with renderer 0.25 | Not yet | 97 to 158 |
 | Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | Not yet | 24 |
 | Carmageddon 2 | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 56 |
 | Carmageddon 2 | The same demo's Direct3D version | Windows | ✅ Plays, looks right | Not yet | 91 |

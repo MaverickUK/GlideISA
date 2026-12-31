@@ -7,6 +7,15 @@
 #include "../../pi/src/link.h"
 #include "../../pi/src/gpio.h"
 
+#ifdef BENCH_BB48R      // Olimex's BB48R: only the ISA side, on GPIO0-28. The wires to the Pi may stay: this drives none of the lines that the Pi drives.
+#undef PARTS
+#define PARTS 1
+#define BOARD "BB48R"
+#define ALONE "Only the wires to the Pi may be connected."
+#else
+#define BOARD "Pico 2"
+#define ALONE "Nothing should be connected to its pins."
+#endif
 #define NS(cycles) ((cycles) * 20u / 3u)
 static char report[9000]; static volatile uint32_t report_n;
 static volatile int failures, stage;
@@ -202,7 +211,7 @@ void __not_in_flash_func(pi_begins)(void) {             // the first 20 blocks o
 }
 void __not_in_flash_func(pi_step_watched)(void) {       // SOE# rises, then the pins are read every clock
     uint32_t a[8], last = 0;
-    register uint32_t s asm("r0") = SIO_BASE, m asm("r1") = 1u << BP_SOE; register uint32_t *to asm("r12") = a;
+    register uint32_t s asm("r0") = SIO_BASE, m asm("r1") = 1u << (BP_SOE & 31); register uint32_t *to asm("r12") = a;
     asm volatile("str r1, [r0, %0]\n ldr r2, [r0, %1]\n ldr r2, [r0, %1]\n ldr r2, [r0, %1]\n ldr r3, [r0, %1]\n ldr r4, [r0, %1]\n ldr r5, [r0, %1]\n"
                  "ldr r6, [r0, %1]\n ldr r8, [r0, %1]\n ldr r9, [r0, %1]\n ldr r10, [r0, %1]\n stmia r12, {r2-r6, r8-r10}"
                  :: "i" (SIO_GPIO_OUT_SET_OFFSET), "i" (SIO_GPIO_IN_OFFSET), "r" (s), "r" (m), "r" (to) : "r2", "r3", "r4", "r5", "r6", "r8", "r9", "r10", "memory");
@@ -265,6 +274,7 @@ static bool link_round(uint32_t words) {   // core 1
     while (!stop_pi && !time_reached(end)) { link_run(&stop_pi); consume(); }
     return stop_pi && good_words + bad_words == target;
 }
+#if PARTS & 2
 static void link_tests(void) {
     uint32_t n = QUICK ? 4000 : 500000; char b[90];
     say("\n2. The link to the Pi. This chip plays the Pi, with the Pi's own link code\n");
@@ -305,6 +315,9 @@ static void link_tests(void) {
     snprintf(b, sizeof b, "the card offers the next 512 bytes within %lu us (limit 30)", (unsigned long)gap);
     check(max_gap && gap <= 30, b);
 }
+#else
+static void link_tests(void) { (void)link_round; }
+#endif
 
 static void core1(void) {
     m33_hw->demcr |= M33_DEMCR_TRCENA_BITS; m33_hw->dwt_ctrl |= 1;
@@ -319,7 +332,7 @@ int main(void) {
     gpio_init(25); gpio_set_dir(25, true);
     bench_stdio();
     for (int i = 0; i < (QUICK ? 1 : 20); i++) { gpio_xor_mask(1u << 25); sleep_ms(QUICK ? 1 : 100); }
-    say("Glide ISA card firmware %u.%u, self-test on a Pico 2\nThe chip runs at %lu MHz. Nothing should be connected to its pins.\n", FW_VERSION >> 8, FW_VERSION & 255, (unsigned long)(clock_get_hz(clk_sys) / 1000000));
+    say("Glide ISA card firmware %u.%u, self-test on a " BOARD "\nThe chip runs at %lu MHz. " ALONE "\n", FW_VERSION >> 8, FW_VERSION & 255, (unsigned long)(clock_get_hz(clk_sys) / 1000000));
     static const bench_pins_t isa = { .dreq = 27, .sync = 28, .ready = 26, .d = 32, .soe = 40, .swe = 41, .dack = 42, .led = 46, .pio_base = 16, .isa = true };
     multicore_launch_core1(core1);
     if (PARTS & 1) { card_runs = true; run_card(&isa); }

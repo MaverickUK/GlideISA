@@ -15,7 +15,8 @@ Our driver replaces the file a game loads: `GLIDE2X.OVL` (DOS), or `glide2x.dll`
 | Extreme Assault | **The demo runs in DOSBox**: menus, briefing and flight. 43 KB a frame in flight (busiest tenth 72), much of it the cockpit's radar and scrolling text |
 | Carmageddon Splat Pack | The full game only. Its demo has Glide 2.11 built in and cannot work |
 | Archimedean Dynasty | Tested with its demo: a mission plays and looks right, about 28 KB a frame |
-| Screamer 2, Blood | The December 1996 Screamer 2 demo has no 3dfx support |
+| Blood | **The 3dfx version runs in DOSBox**, into the first level. [Heavy, and how to set it up](#blood) |
+| Screamer 2 | The December 1996 Screamer 2 demo has no 3dfx support |
 | Redguard | Tested with its demo: plays and looks right, about 52 KB a frame. Needs driver 0.11 for the picture in its menu |
 
 ## Free demos to test with
@@ -71,3 +72,18 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 | DirectX 6 and later | Games that ask for it and have no Glide or OpenGL |
 
 Quake also has [our own DOS build](../games/quake/README.md).
+
+## Blood
+The 3dfx version is an alpha from 1998, `3DFX.EXE` 1.20, which Monolith never finished. It is not in GOG's "One Unit Whole Blood".
+The patch `OUWB-3DFX_patch.7z` for that edition is in [Dukeworld's copy of the RTCM archive](https://dukeworld.com/2001-current/rtcm/blood-patchs/).
+
+For [DOSBox on the Mac](../tools/dosbox/README.md), in `build/games/BLOOD`:
+1. The files of the GOG game, `3DFX.EXE` from the patch, and our `GLIDE2X.OVL`. No `GLIDEISA.CFG`: Blood takes every `.CFG` for its own and asks which one to use.
+2. `GO.BAT`: `set BUILD_640x480=1`, then `3dfx.exe -quick`. The patch's own batch file lists the other settings.
+3. `data.cue`, for the CD: GOG's `game.ins` with only its first track. DOSBox could not open the whole one, so there is no CD music.
+
+`./play.sh blood --direct` starts it: about 19 frames a second in the first room, against 7 through the BB48R's USB.
+
+**How it draws.** Not as 3D shapes: walls, floors and sprites are cut into strips one pixel wide, about 5,000 a frame, already flattened by the PC. Each brightness is a palette of its own.
+That costs 97 KB a frame standing still and up to 158 on the move: 20 to 40 frames a second at the most over ISA at 3 to 4 MB/s, worked out, not measured.
+Every corner has the same 1/w, so there is no distance in what it sends. Bump mapping and ambient occlusion do nothing.

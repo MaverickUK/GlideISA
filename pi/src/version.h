@@ -1,6 +1,6 @@
 // The renderer's version: shown before the first game. docs/status.md has it too. BUILD comes from the Makefile.
 #pragma once
-#define GLIDE_PI_VERSION "0.24"
+#define GLIDE_PI_VERSION "0.25"
 #ifndef BUILD
 #define BUILD "?"
 #endif

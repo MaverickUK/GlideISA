@@ -1,11 +1,12 @@
 # Test programs for a Raspberry Pi Pico 2 and a BB48R
 
 They run the card's own firmware (`../src`) on a Pico 2, which has the same chip in a smaller case.
-**The Pico 2 programs have so far run only in an emulator of the chip**, with the Pi played by a model. The BB48R one has run for real.
+**The Pico 2 programs have so far run only in an emulator of the chip**, with the Pi played by a model. The BB48R ones have run for real.
 
 | Program | Needs | Shows |
 |---|---|---|
 | `pico2_self_test.uf2` | A Pico 2, nothing else | The firmware works on a real chip, and how fast it answers |
+| `bb48r_self_test.uf2` | An Olimex RP2350-PICO2-BB48R. The wires to the Pi may stay on | The same for the ISA side only. [What it showed](../../docs/status.md#the-isa-side-on-a-real-chip) |
 | `pico2_link.uf2` | Pico 2, Pi Zero 2 W, 16 wires, a monitor | The Pi takes the card's data fast enough, draws it, and sends pictures back |
 | `bb48r_link.uf2` | The same with an Olimex RP2350-PICO2-BB48R in place of the Pico 2 | The same, on the card's own pins (GPIO29 to 42) |
 
@@ -20,6 +21,8 @@ All are in [`prebuilt/`](../../prebuilt). It must be a Pico **2**. A first-gener
 One half of the chip runs the card's firmware. The other half plays the PC on the same pins, and then the Pi, with the Pi's own code (`pi/src/link.c`).
 
 What it cannot show: the bus buffers, the board, and a real PC's or Pi's timing.
+
+`bb48r_self_test.uf2` uses GPIO0 to 28 of the BB48R, so nothing but the Pi's wires may be connected. Load `bb48r_usb.uf2` again afterwards to play games.
 
 ## 2. Link test
 Both boards need header pins. Keep the wires short, 10 cm if you can, and connect everything with the power off.

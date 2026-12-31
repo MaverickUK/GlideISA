@@ -7,9 +7,9 @@ Last updated 30 December 2026.
 | Board | Rev A | Electrical rules ([run after ordering, no faults](../hardware/checks/README.md)), design rules, every pad against the schematic, ISA and Pi pinouts against separate tables | Never built |
 | Bracket | 1 | Fit against the board model | Never printed or fitted |
 | [Pi cover](../hardware/pi-cover/README.md) | 1 | Fit against models of the Pi and the rev B card | Never printed or fitted. How warm the Pi gets under it |
-| Firmware | 0.3.1 | PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
-| Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it | A real Pico 2. `bb48r_link` has run on a real [BB48R](#the-link-on-real-wires); the self-test on no real chip |
-| Pi renderer | 0.24 | 91,160 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
+| Firmware | 0.3.1 | **On a real chip, the BB48R's: [the whole ISA side](#the-isa-side-on-a-real-chip)**, with the chip playing the PC as well. PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
+| Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it. `bb48r_link` and `bb48r_self_test` have run on a real BB48R ([link](#the-link-on-real-wires), [ISA side](#the-isa-side-on-a-real-chip)) | A real Pico 2 |
+| Pi renderer | 0.25 | 101,108 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
 | DOS driver | 0.20 | 258,843 checks against a pretend card; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
 | Windows driver | 0.20 | The real DLLs under Wine (0.17 to 0.20 only compiled), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
@@ -68,6 +68,19 @@ Not tried: HDMI, the real card, the 64-bit system.
 |---|---|
 | Quake: temple, `demo1`, `demo2` | 49.8, 44.8, 59.6 |
 | Start-up animation | 47 |
+
+### The ISA side on a real chip
+31 December 2026, `bb48r_self_test.uf2` on the BB48R, which has the card's own chip. One core runs the card's firmware, the other plays the PC on the same pins, on an 8.33 MHz bus. Three runs, the same each time:
+
+| | Measured | Needed |
+|---|---|---|
+| IOCHRDY low after IOR# falls | 40 ns | 80 at the most |
+| Data ready after IOR# falls | 146 ns | IOCHRDY holds the PC until then |
+| Data lines let go after IOR# rises | 73 ns | under 400, the test's own limit |
+| Shortest IOW# pulse that still works | 26 ns | ISA gives 180 |
+| 3,000 registers written and read, 3.9 MB of data, other cards' addresses, the reset button | all right | |
+
+**Not shown:** the bus buffers, the board, and a real PC. Both sides run on one chip and one clock, so signals arrive cleaner and more in step than they will in a slot.
 
 ### The link on real wires
 30 December 2026. An Olimex BB48R (RP2350B, the card's type of chip) ran the card's own link firmware on the card's own pins, with 16 jumper wires to the Zero 2 W. [How](../firmware/bench/README.md). No ISA side, no monitor.
@@ -392,6 +405,7 @@ Not tried:
 - With DOSBox's `cycles=max` it slowed to 3 frames a second, and Quake once stood still: DOSBox takes waiting for the card for overload. A fixed speed cured the slowing, and it has not stood still since.
 - Tomb Raider, two levels made from its demos: the menu, a level and the inventory, 30 frames a second, 100 to 760 KB/s. The inventory reads the picture back from the Pi through the wires.
 - Quake was played for a moment with the keyboard.
+- [Blood](games.md#blood), its 3dfx alpha: 7 frames a second through the wires, 19 over the network, both in the first room. It showed two faults, mended in renderer 0.25: strips one pixel wide went missing, and a texture was made again for every change of palette (its recording went from 4 or 5 frames a second to 61).
 - [A torch for Lara](mods/README.md) in Tomb Raider, with and without bump mapping: 30 frames a second in small rooms, about 20 in a big cave, where it is no faster without.
 - [Night in GTA](mods/README.md): 23 frames a second in play, by day and by night.
 - The yellow points that burst into a grid of dots after a crash are GTA's own effect, not a fault.

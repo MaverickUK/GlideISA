@@ -1,4 +1,4 @@
-# glide_pi 0.24: the Pi renderer for the Glide card
+# glide_pi 0.25: the Pi renderer for the Glide card
 
 Reads the card's command stream and draws it on HDMI with the Pi Zero 2 W's GPU (OpenGL ES 2, no desktop needed).
 **Tested on a PC with a software GPU and a model of the card, and [on a bare Pi Zero 2 W](../docs/status.md#first-run-on-the-cards-own-pi-a-zero-2-w). On HDMI too, with DOS games [through a BB48R](../docs/status.md#dos-games-on-this-desk-drawn-by-the-real-pi). Not yet with a real card.**
@@ -47,6 +47,7 @@ If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was 
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.25: strips one pixel wide with corners on the pixels' centres are drawn as a Voodoo does, and a texture is kept for each palette it is used with. Blood needs both.
 New in 0.24: Lara's guns light the room when they fire. In 0.23: shadows from her torch.
 New in 0.22: [a torch for Lara](../docs/mods/README.md) in Tomb Raider, an experiment. Bump mapping works in its light.
 New in 0.21: the web page shows a test card while no game runs. Its pictures, and those in DOSBox's window, were too dark in games that ask for more brightness, such as Tomb Raider. The monitor was right.
