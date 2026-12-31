@@ -64,7 +64,14 @@ static bool set_lab(const char *t) {
     }
     lab_middle = save_middle; return true;
 }
-static void frame_over(void) { static double due; if (web_port) web_frame(); if (view_port) view_frame(); if (pace) { double t = now(); if (due > t) usleep((useconds_t)((due - t) * 1e6)); due = (due > t - pace ? due : t) + pace; } }
+// The monitor's size follows the setting. A monitor is dark for a second or two while it changes, so only when it has to
+static int start_w, start_h;
+static void follow_size(void) {
+    int w = start_w, h = start_h; static int had_w, had_h; if (!screen) return;
+    render_wants(&w, &h); if (w == had_w && h == had_h) return;
+    had_w = w; had_h = h; if (kms_size(w, h, &w, &h)) { out_w = w; out_h = h; render_out(w, h); }
+}
+static void frame_over(void) { follow_size(); static double due; if (web_port) web_frame(); if (view_port) view_frame(); if (pace) { double t = now(); if (due > t) usleep((useconds_t)((due - t) * 1e6)); due = (due > t - pace ? due : t) + pace; } }
 // Before the first game: what this is, and where the settings are. Drawn again only when a line changes, such as once Wi-Fi is there.
 static void waiting_screen(void) {
     static char l[4][64], last[4][64]; static double next; double t = now(); if (t < next) return;
@@ -148,7 +155,7 @@ static void bench(void) {
 
 // The same names and values as GLIDEISA.CFG on the PC. Several in one go: "AA=4,BLOOM=2".
 static bool set_look(const char *t) {
-    static const struct { const char *name; int shift, bits; } n[] = { { "AA", GS_LOOK_AA }, { "SCALE", GS_LOOK_DOUBLE }, { "FILTER", GS_LOOK_FILTER }, { "SHARP", GS_LOOK_SHARP }, { "COLOR", GS_LOOK_16BIT },
+    static const struct { const char *name; int shift, bits; } n[] = { { "AA", GS_LOOK_AA }, { "SCALE", GS_LOOK_DOUBLE }, { "SIZE", GS_LOOK_SIZE }, { "FILTER", GS_LOOK_FILTER }, { "SHARP", GS_LOOK_SHARP }, { "COLOR", GS_LOOK_16BIT },
         { "DITHER", GS_LOOK_DITHER }, { "OUTFILTER", GS_LOOK_OUT }, { "BLUR", GS_LOOK_BLUR }, { "DOF", GS_LOOK_DOF }, { "BLOOM", GS_LOOK_BLOOM }, { "VIBRANCE", GS_LOOK_VIB }, { "STATS", GS_LOOK_STATS }, { "STYLE", GS_LOOK_STYLE } };
     static const struct { const char *word; int v; } words[] = { { "FXAA", 1 }, { "MSAA", 2 }, { "4", 2 }, { "TBUFFER", 3 }, { "GAME", 0 }, { "POINT", 1 }, { "BILINEAR", 2 }, { "TRILINEAR", 3 }, { "16", 1 }, { "32", 0 }, { "MONO", 1 }, { "GREEN", 2 }, { "AMBER", 3 }, { "CEL", 4 } };
     char copy[300], *save = NULL; snprintf(copy, sizeof copy, "%s", t);
@@ -212,7 +219,7 @@ static void usage(void) {
          "         --pace N          with --play: N frames a second, as a game would\n"
          "         --lab A=B,C=D     experiments: BUMP, DETAIL, AO (0 to 3), BETWEEN=1, NIGHT=1, TORCH=1 or 2, ENLARGE=2 or 4, PACK=folder, DUMP=folder\n"
          "         --set A=B,C=D     picture settings, as in GLIDEISA.CFG, for games that send none:\n"
-         "                           AUTHENTIC AA SCALE FILTER SHARP COLOR DITHER OUTFILTER BLUR DOF BLOOM VIBRANCE STYLE STATS\n"
+         "                           AUTHENTIC AA SCALE SIZE FILTER SHARP COLOR DITHER OUTFILTER BLUR DOF BLOOM VIBRANCE STYLE STATS\n"
          "         --link-delay N    slow the card link down\n"
          "         --link-pins       read the card's pins one at a time, not with the SMI hardware\n"
          "         --any-start       let a game raise the Pi's speed after a restart too, and in the normal system. For testing\n"
@@ -266,7 +273,7 @@ int main(int argc, char **argv) {
     if (!screen && want_w) { w = want_w; h = want_h; }
     if (!render_init(w, h, fbo, present)) { fprintf(stderr, "the renderer did not start\n"); kms_close(); return 1; }
 
-    out_w = w; out_h = h;
+    out_w = start_w = w; out_h = start_h = h;
     if (web_port && !web_start(web_port)) return 1;
     if (view_port && !view_start(view_port)) return 1;
     int rc = 0; pthread_t th;

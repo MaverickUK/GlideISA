@@ -4,6 +4,8 @@
 #define SHAPE_API_H
 #include "glide_stream.h"
 #define HINT_SHAPES 0x49534148u
+/* grHints(HINT_NOTE, address of a text): a line for GLIDEISA.LOG, for what the player should know. */
+#define HINT_NOTE   0x49534E54u
 #ifdef __WATCOMC__
 #define SHAPE_CALL __stdcall
 #else

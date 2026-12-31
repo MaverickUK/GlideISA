@@ -74,6 +74,12 @@ static DWORD port_in(DWORD p, int size) {
     if (r >= 0x20) return ~0u;
     return size == 4 ? read16(r) | read16(r + 2) << 16 : read16(r);
 }
+/* For the driver of "make direct", which calls instead of being caught */
+__declspec(dllexport) DWORD WINAPI card_in(DWORD p, int size) { return port_in(p, size); }
+__declspec(dllexport) void WINAPI card_out(DWORD p, const void *from, DWORD n, int size) {
+    const unsigned char *s = from;
+    for (; n; n--, s += size) port_out(p, size == 4 ? *(const DWORD *)s : size == 2 ? *(const WORD *)s : *s, size);
+}
 static LONG CALLBACK trap(EXCEPTION_POINTERS *e) {
     CONTEXT *c = e->ContextRecord; unsigned char *p = (unsigned char *)c->Eip; int size = 4, rep = 0; DWORD port;
     if (e->ExceptionRecord->ExceptionCode != 0xC0000096) return EXCEPTION_CONTINUE_SEARCH;       /* privileged instruction */

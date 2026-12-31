@@ -33,7 +33,7 @@ All are off unless chosen, and then the picture is what it was before driver 0.1
 |---|---|
 | `AUTHENTIC=1` | Looks like a real Voodoo: 16-bit colour, dithering and the Voodoo's output filter. Turns the improvements below off |
 | `AA=FXAA`, `MSAA` or `TBUFFER` | Smooth edges: a filter over the finished picture, four samples in each pixel, or four pictures blended as on a Voodoo 5 |
-| `SCALE=2` | Draws at twice the width and height, then scales down |
+| `SCALE=1`, `800`, `1024` or `2` | The size the Pi draws at: the game's own, 800 x 600, 1024 x 768, or twice as wide and high. The monitor follows if it can. Never smaller than the game asks for, and not together with the T-buffer |
 | `FILTER=POINT`, `BILINEAR` or `TRILINEAR` | Texture filtering, whatever the game asks for |
 | `SHARP=1` to `3` | Sharper distant textures |
 | `COLOR=16`, `DITHER=1`, `OUTFILTER=1` or `2` | Voodoo colour, step by step. The output filter is that of the Voodoo 1 and 2, or the Voodoo 3 |

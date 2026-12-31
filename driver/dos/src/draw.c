@@ -795,6 +795,7 @@ static void shapes_ask(shape_api_t *a) { if (settings.shapes) { a->keep = shape_
 
 void GAPI grHints(u32 type, u32 mask) {
     if (type == HINT_SHAPES) { shapes_ask((shape_api_t *)(size_t)mask); return; }  /* our opengl32.dll */
+    if (type == HINT_NOTE) { hw_log((const char *)(size_t)mask); return; }        /* our opengl32.dll */
     if (type == HINT_COPY) { lfb_copy((const u32 *)(size_t)mask); return; }       /* our ddraw.dll */
     if (type == 0 && drv.s.hints != (int)mask) { drv.s.hints = (int)mask; drv.dirty |= 1u << GS_R_TEXCOMBINE; } }
 void GAPI grClipWindow(u32 x0, u32 y0, u32 x1, u32 y1) {

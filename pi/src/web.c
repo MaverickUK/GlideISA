@@ -28,7 +28,7 @@
 // bits 0: any number of the words at once, each a bit of the value
 typedef struct { const char *name, *group, *title, *words; int shift, bits; int *lab; } item_t;
 static const item_t items[] = {
-    { "AA", "Smoothness", "Antialiasing", "Off|FXAA|4x multisample|4x T-Buffer", GS_LOOK_AA, NULL }, { "SCALE", "Smoothness", "Drawing size", "1x|2x", GS_LOOK_DOUBLE, NULL },
+    { "AA", "Smoothness", "Antialiasing", "Off|FXAA|4x multisample|4x T-Buffer", GS_LOOK_AA, NULL }, { "SIZE", "Smoothness", "Resolution", "Game's|800 x 600|1024 x 768|Double", GS_LOOK_SIZE, NULL },
     { "FILTER", "Smoothness", "Texture filter", "Game's|Pixels|Bilinear|Trilinear", GS_LOOK_FILTER, NULL }, { "SHARP", "Smoothness", "Texture sharpness", "Normal|1|2|3", GS_LOOK_SHARP, NULL },
     { "COLOR", "Colour", "Colour depth", "32-bit|16-bit", GS_LOOK_16BIT, NULL }, { "DITHER", "Colour", "Dithering", "Off|On", GS_LOOK_DITHER, NULL }, { "OUTFILTER", "Colour", "Output filter", "None|Voodoo 1/2|Voodoo 3", GS_LOOK_OUT, NULL },
     { "VIBRANCE", "Colour", "Digital vibrance", "Off|Low|Medium|High", GS_LOOK_VIB, NULL }, { "STYLE", "Colour", "Picture style", "Normal|Mono|Green|Amber|Cel", GS_LOOK_STYLE, NULL },
@@ -59,7 +59,9 @@ void web_title(const char *program, char *to, size_t room) {      // DEMOFX.EXE:
     if (shouts) for (char *c = to; *c && *++c;) if (*c >= 'A' && *c <= 'Z') *c = (char)(*c + 32);
 }
 static double clock_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
-static int value(uint32_t look, unsigned i) { return items[i].lab == &lab.show ? post_show(look) : items[i].lab ? *items[i].lab : (int)(look >> items[i].shift & ((1u << items[i].bits) - 1)); }
+static bool is_size(unsigned i) { return !strcmp(items[i].name, "SIZE"); }
+static int value(uint32_t look, unsigned i) { return is_size(i) && !GS_LOOK_GET(look, GS_LOOK_SIZE) && GS_LOOK_GET(look, GS_LOOK_DOUBLE) ? 3 :      // SCALE=2 in the game's settings
+     items[i].lab == &lab.show ? post_show(look) : items[i].lab ? *items[i].lab : (int)(look >> items[i].shift & ((1u << items[i].bits) - 1)); }
 
 bool web_set(const char *name, const char *v) {
     if (!strcasecmp(name, "GAME")) { pthread_mutex_lock(&lock); back_to_game = changed = true; pthread_mutex_unlock(&lock); return true; }
@@ -79,7 +81,7 @@ void web_frame(void) {
     if (t - t0 >= 1) { double d = t - t0; if (t0 && rstats.swaps > s0) { fps = (rstats.swaps - s0) / d; kbs = (double)(rstats.dwords - d0) / 256 / d; tris = (double)(rstats.tris - n0) / (rstats.swaps - s0); } t0 = t; s0 = rstats.swaps; n0 = rstats.tris; d0 = rstats.dwords; }
     if (changed) {
         lab_t before = lab; uint32_t l = render_look();
-        for (unsigned i = 0; i < ITEMS; i++) if (touched[i] && !back_to_game) { if (items[i].lab) *items[i].lab = wanted[i]; else l = (l & ~(((1u << items[i].bits) - 1) << items[i].shift)) | (uint32_t)wanted[i] << items[i].shift; }
+        for (unsigned i = 0; i < ITEMS; i++) if (touched[i] && !back_to_game) { if (items[i].lab) *items[i].lab = wanted[i]; else l = (l & ~(((1u << items[i].bits) - 1) << items[i].shift)) | (uint32_t)wanted[i] << items[i].shift; if (touched[i] && is_size(i)) l &= ~(uint32_t)GS_LOOK_PUT(1, GS_LOOK_DOUBLE); }
         if (back_to_game) { lab.bump = lab.ao = lab.detail = lab.between = lab.night = lab.torch = 0; }
         memset(touched, 0, sizeof touched); changed = false;
         render_change(l, !back_to_game, memcmp(&before, &lab, sizeof lab) != 0); back_to_game = false;

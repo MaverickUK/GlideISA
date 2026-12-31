@@ -46,12 +46,13 @@ static u32 choice(const char *text, const char *name, const char *words, u32 oth
 /* How the picture is drawn: everything in one dword for the Pi. */
 static u32 read_look(const char *t) {
     static const char level[] = "OFF LOW MEDIUM HIGH", onoff[] = "OFF ON";
-    u32 real = choice(t, "AUTHENTIC", onoff, 0) != 0, few = choice(t, "COLOR", "", real ? 16 : 32) == 16, look = 0, aa;
+    u32 real = choice(t, "AUTHENTIC", onoff, 0) != 0, few = choice(t, "COLOR", "", real ? 16 : 32) == 16, look = 0, aa, size;
     if (few) look = GS_LOOK_PUT(1, GS_LOOK_16BIT) | GS_LOOK_PUT(choice(t, "DITHER", onoff, real) != 0, GS_LOOK_DITHER) | GS_LOOK_PUT(choice(t, "OUTFILTER", "OFF VOODOO1 VOODOO3", real), GS_LOOK_OUT);
     look |= GS_LOOK_PUT(choice(t, "STATS", "OFF FPS ALL", 0), GS_LOOK_STATS);
     if (real) return look;              /* a real Voodoo had none of the rest */
+    size = choice(t, "SCALE", "", 1); size = size == 800 ? 1 : size == 1024 ? 2 : size == 2 ? 3 : 0;      /* 1 = the size the game asks for */
     aa = choice(t, "AA", "OFF FXAA MSAA TBUFFER", 0);
-    return look | GS_LOOK_PUT(aa == 4 ? 2 : aa, GS_LOOK_AA) | GS_LOOK_PUT(choice(t, "SCALE", "", 1) == 2, GS_LOOK_DOUBLE) | GS_LOOK_PUT(choice(t, "FILTER", "GAME POINT BILINEAR TRILINEAR", 0), GS_LOOK_FILTER)
+    return look | GS_LOOK_PUT(aa == 4 ? 2 : aa, GS_LOOK_AA) | GS_LOOK_PUT(size, GS_LOOK_SIZE) | GS_LOOK_PUT(choice(t, "FILTER", "GAME POINT BILINEAR TRILINEAR", 0), GS_LOOK_FILTER)
         | GS_LOOK_PUT(choice(t, "SHARP", level, 0), GS_LOOK_SHARP) | GS_LOOK_PUT(choice(t, "BLUR", level, 0), GS_LOOK_BLUR) | GS_LOOK_PUT(choice(t, "DOF", level, 0), GS_LOOK_DOF)
         | GS_LOOK_PUT(choice(t, "BLOOM", level, 0), GS_LOOK_BLOOM) | GS_LOOK_PUT(choice(t, "VIBRANCE", level, 0), GS_LOOK_VIB) | GS_LOOK_PUT(choice(t, "STYLE", "NORMAL MONO GREEN AMBER CEL", 0), GS_LOOK_STYLE);
 }

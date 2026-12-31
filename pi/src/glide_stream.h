@@ -78,6 +78,8 @@
 #define GS_LOOK_VIB    18, 2   /* 0 to 3 */
 #define GS_LOOK_STATS  20, 2   /* 1 = frame rate, 2 = everything */
 #define GS_LOOK_STYLE  22, 3   /* 1 = black and white, 2 = green monitor, 3 = amber monitor, 4 = cel shaded */
+#define GS_LOOK_SIZE   25, 2   /* 1 = drawn 600 lines high, 2 = 768, 3 = twice as wide and high; the monitor follows if it can. Never smaller than the
+                                * game's own. Before GS_LOOK_DOUBLE, and like that not with the T-buffer (renderer 0.30 and later) */
 #define GS_LOOK_PUT_(v, shift, bits) ((unsigned long)((v) & ((1ul << (bits)) - 1ul)) << (shift))
 #define GS_LOOK_GET_(d, shift, bits) ((unsigned)((d) >> (shift)) & ((1u << (bits)) - 1u))
 #define GS_LOOK_PUT(v, field) GS_LOOK_PUT_(v, field)

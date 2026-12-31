@@ -147,6 +147,8 @@ static void store(u8 *row, int x, int w, int fmt, const u8 *s, GLenum f) {
     }
 }
 /* The smallest format that keeps what is there. in = what the game asked for, 3 or GL_RGB meaning no alpha. */
+/* A line for the driver's log. Another Glide than ours does not know this hint. */
+static void note(const char *t) { if (sizeof(void *) == 4) G(grHints)(HINT_NOTE, (u32)(size_t)t); }
 static int choose(GLint in, GLenum f, const u8 *s, int w, int h, int stride) {
     int x, y, c = comps(f), cut = 0;
     if (f == GL_COLOR_INDEX) return FMT_P8;
@@ -169,7 +171,7 @@ void APIENTRY glTexImage2D(GLenum tg, GLint l, GLint in, GLsizei w, GLsizei h, G
     } else if (!t->w || !t->lev[l - 1] || (t->w >> l ? t->w >> l : 1) != w || (t->h >> l ? t->h >> l : 1) != h) return;
     if ((f == GL_COLOR_INDEX) != (t->fmt == FMT_P8) && p) return;
     free(t->lev[l]); t->lev[l] = malloc((n << (t->fmt >= 8)) + 4);
-    if (!t->lev[l]) { if (!l) t->w = 0; return; }
+    if (!t->lev[l]) { static int said; if (!said++) note("OpenGL: not enough memory for all textures. Some things are drawn without theirs."); if (!l) t->w = 0; return; }
     rb = row_bytes(t, l);
     if (p) for (i = 0; i < h; i++) store((u8 *)t->lev[l] + i * rb, 0, w, t->fmt, (const u8 *)p + i * st, f);
     else memset(t->lev[l], 0, h * rb);
@@ -457,7 +459,7 @@ static void shapes_open(void) {
     if (sizeof(void *) == 4) G(grHints)(HINT_SHAPES, (u32)(size_t)&pi_shapes);
     if (!pi_shapes.draw) return;
     if (!slots) { known_shapes = malloc(GS_SHAPE_NUMBERS * sizeof *known_shapes); slots = malloc(SLOTS * 2); }
-    if (slots && known_shapes) shapes_forget(); else pi_shapes.draw = NULL;
+    if (slots && known_shapes) shapes_forget(); else { pi_shapes.draw = NULL; note("OpenGL: not enough memory to remember shapes, so SHAPES=ON does nothing."); }
 }
 static int whole(float f, u32 *o) { bits_t b; b.f = f + 12582912.0f; b.u -= 0x4B400000u; *o = b.u; return b.u <= 255 && (float)b.i == f; }
 static int teach(int fan) {                             /* -1 = not one the Pi can remember */

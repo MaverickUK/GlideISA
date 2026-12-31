@@ -10,7 +10,7 @@ void night_lost(void);                                   // a new GL context
 #define NIGHT_FLAT 9.0f
 float night_shape(const vert_t *v, int n, const uint16_t *tex, int size, uint32_t stamp, uint32_t addr);
 // The whole picture (w x h pixels, big of them for each of the game's) is in tex, its alpha as the shader below leaves it. Draws it as night into fbo.
-void night_frame(unsigned tex, unsigned fbo, int w, int h, int big);
+void night_frame(unsigned tex, unsigned fbo, int w, int h, float big);
 // Added to the game's own shaders. Alpha: the distance from the camera in steps of 3.2, times two, plus one for what shines by itself. 255 = text.
 #define NIGHT_GLSL \
     " { float nw = u_night < 0.0 ? -u_night : 1.0 / v_tex.z, nf = u_night > 1.5 ? 1.0 : 0.0;\n" \

@@ -22,7 +22,7 @@ void post_lost(void) {
 }
 bool post_wanted(uint32_t l) {
     unsigned aa = GS_LOOK_GET(l, GS_LOOK_AA);
-    return aa == 1 || aa == 3 || GS_LOOK_GET(l, GS_LOOK_DOUBLE) || GS_LOOK_GET(l, GS_LOOK_16BIT) || GS_LOOK_GET(l, GS_LOOK_BLUR) || GS_LOOK_GET(l, GS_LOOK_DOF)
+    return aa == 1 || aa == 3 || GS_LOOK_GET(l, GS_LOOK_DOUBLE) || GS_LOOK_GET(l, GS_LOOK_SIZE) || GS_LOOK_GET(l, GS_LOOK_16BIT) || GS_LOOK_GET(l, GS_LOOK_BLUR) || GS_LOOK_GET(l, GS_LOOK_DOF)
         || GS_LOOK_GET(l, GS_LOOK_STYLE) || GS_LOOK_GET(l, GS_LOOK_BLOOM) || GS_LOOK_GET(l, GS_LOOK_VIB);
 }
 unsigned post_fbo(void) { return done.fbo; }
@@ -205,7 +205,8 @@ int post_effects(uint32_t l, char out[][COLS + 1]) {
     unsigned a = GS_LOOK_GET(l, GS_LOOK_AA), f = GS_LOOK_GET(l, GS_LOOK_FILTER), o = GS_LOOK_GET(l, GS_LOOK_OUT), st = GS_LOOK_GET(l, GS_LOOK_STYLE), sharp = GS_LOOK_GET(l, GS_LOOK_SHARP); int n = 0;
     #define LINE(...) snprintf(out[n++], COLS + 1, __VA_ARGS__)
     if (a && a < 4) LINE("%s", aa[a]);
-    if (GS_LOOK_GET(l, GS_LOOK_DOUBLE) && a != 3) LINE("2X RESOLUTION");
+    static const char *size[] = { 0, "DRAWN AT 800 X 600", "DRAWN AT 1024 X 768", "2X RESOLUTION" };
+    if (a != 3 && GS_LOOK_GET(l, GS_LOOK_SIZE)) LINE("%s", size[GS_LOOK_GET(l, GS_LOOK_SIZE)]); else if (GS_LOOK_GET(l, GS_LOOK_DOUBLE) && a != 3) LINE("2X RESOLUTION");
     if (f) LINE("%s", filter[f]);
     if (sharp) LINE("SHARP TEXTURES %u", sharp);
     if (GS_LOOK_GET(l, GS_LOOK_16BIT)) { LINE(GS_LOOK_GET(l, GS_LOOK_DITHER) ? "16 BIT DITHERED" : "16 BIT"); if (o && o < 3) LINE("%s", from[o]); }

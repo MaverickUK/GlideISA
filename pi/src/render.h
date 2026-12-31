@@ -28,6 +28,9 @@ extern intro_fn render_intro;
 extern intro_fn render_speed;                                  // the same for GS_SPEED: -1 = the card was opened, else its dword
 void render_put(unsigned tex, int w, int h);                   // shows a picture that is not the game's, and puts the renderer's things back
 unsigned render_age(void);                                     // another number if the GL context, and all in it, was made again
+void render_out(int w, int h);                                 // the display has another size now
+bool render_wants(int *w, int *h);                             // give it the size the display started with. True: the game, or GS_LOOK_SIZE, needs this larger one
 unsigned render_out_fbo(void);                                 // changes if a setting needed another GL context
 void render_pause(void);                                       // the stream has gone quiet: show what was drawn to the front buffer
-bool render_read_front(uint8_t *rgba, int *w, int *h);         // last finished frame, top row first
+bool render_read_front(uint8_t *rgba, int *w, int *h);         // last finished frame, top row first: up to READ_MOST pixels
+#define READ_MOST (1024 * 1024)

@@ -22,7 +22,7 @@ Nothing has run on real hardware yet. 29 December 2026, driver 0.15, renderer 0.
 | Turok demo | | yes, unmodified | by eye: matches |
 | Need for Speed II SE demo | | yes, unmodified: a drive, about 101 KB a frame | by eye: matches |
 | POD demo, through `glide.dll` (Glide 2.1) | | yes, unmodified: menus and a race, 18 KB a frame (21) | no: the software Voodoo draws no menu. Looks right; how bright the car menu should be is a guess |
-| Carmageddon 2 demo | | yes, unmodified: a race, 56 KB a frame (90) | not compared; looks right |
+| Carmageddon 2 demo | | yes, unmodified: a race, 56 KB a frame (90). A busier one with crashes, 31 December: 80 KB, of which triangles 60, textures 9 (half of them sent before), the dashboard and map 7, settings 3 | not compared; looks right |
 | Quake II test release, with 3dfx's `3dfxgl.dll` | | yes: a recorded demo, 35 KB a frame (busiest tenth 70) | console screen matches by eye; the levels look right but were not compared at the same spot |
 | Half-Life: Uplink demo | | yes, unmodified: the first rooms, with 3dfx's own `3dfxgl.dll` (about 60 KB a frame) and with our `opengl32.dll` (about 53) | not with a software Voodoo. The two drivers give the same picture of the first room: 92 of 307,200 pixels are off by more than 6% |
 | Heretic II demo, with its own `3dfxGL_Ht2.dll` | | menus only, 45 KB a frame. Starting a level says "Unauthorized access not permitted!", and the untouched demo says the same without our driver or card. It has to be tried on a real Windows 95 or 98 PC | no |

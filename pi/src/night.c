@@ -187,9 +187,9 @@ static void spark(const car_t *c, float f, float s, float r) {
     for (int i = 0; i < 4; i++) { v[i].s = i & 1 ? 1 : -1; v[i].t = i & 2 ? 1 : -1; v[i].x = (x + v[i].s * r) * 2 / W - 1; v[i].y = (y + v[i].t * r) * 2 / H - 1; v[i].oow = 1; }
     post_strip(v, 4);
 }
-void night_frame(unsigned tex, unsigned fbo, int w, int h, int big) {
+void night_frame(unsigned tex, unsigned fbo, int w, int h, float big) {
     if (!beam_prog) { beam_prog = post_program(vs, fs_beam); tail_prog = post_program(vs, fs_tail); spark_prog = post_program(vs, fs_spark); shine_prog = post_program(vs, fs_shine); soft_prog = post_program(vs, fs_soft); last_prog = post_program(vs, fs_last); }
-    W = (float)w / (float)big; H = (float)h / (float)big; find_camera(); follow(); int lw = w / big / 2, lh = h / big / 2, sw = w / big / 8, sh = h / big / 8; GLuint p;
+    W = (float)w / big; H = (float)h / big; find_camera(); follow(); int lw = (int)W / 2, lh = (int)H / 2, sw = (int)W / 8, sh = (int)H / 8; GLuint p;
     glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glColorMask(1, 1, 1, 1); glDepthMask(0); glClearColor(0, 0, 0, 1);
     // The light, at half the size. The street and everything on it is dark until a lamp says otherwise.
     target(0, lw, lh); glClear(GL_COLOR_BUFFER_BIT); input(0, tex); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE);

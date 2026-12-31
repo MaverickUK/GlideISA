@@ -45,6 +45,12 @@ void Sys_Printf(char *fmt, ...) { va_list a; if (!logfile) logfile = fopen("QUAK
 #include <dos.h>
 #include <i86.h>
 /* The timer chip, read directly: the BIOS clock ticks only 18 times a second. */
+/* Can the extender give this much now? Asked in the way our driver gets its own memory, and given back. */
+static int room(unsigned mb) {
+	union REGS r; unsigned n = mb << 20, si, di;
+	memset(&r, 0, sizeof r); r.w.ax = 0x501; r.w.bx = n >> 16; r.w.cx = n & 0xffff; int386(0x31, &r, &r); if (r.w.cflag & INTR_CF) return 0;
+	si = r.w.si; di = r.w.di; memset(&r, 0, sizeof r); r.w.ax = 0x502; r.w.si = si; r.w.di = di; int386(0x31, &r, &r); return 1;
+}
 static double now(void) {
 	static double base; static unsigned long last, first; unsigned long t; unsigned c;
 	_disable(); t = *(volatile unsigned long *)0x46C; outp(0x43, 0); c = inp(0x40); c |= inp(0x40) << 8;
@@ -64,6 +70,7 @@ void Sys_SendKeyEvents(void) { while (ktail != khead) { unsigned char c = keyq[k
 static void hook(void) { outp(0x43, 0x34); outp(0x40, 0); outp(0x40, 0); old_kbd = _dos_getvect(9); _dos_setvect(9, kbd); }
 static void unhook(void) { if (old_kbd) { _dos_setvect(9, old_kbd); old_kbd = 0; } }
 #else
+static int room(unsigned mb) { return 1; }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 void Sys_SendKeyEvents(void) {}
 static void hook(void) {}
@@ -87,13 +94,15 @@ int port_demo_frame(void) {
 
 int main(int argc, char **argv) {
 	static quakeparms_t p; double t, old; int i, was = 0;
-	p.memsize = 24 * 1024 * 1024; p.basedir = ".";
+	p.memsize = 16 * 1024 * 1024; p.basedir = ".";
 	COM_InitArgv(argc, argv); p.argc = com_argc; p.argv = com_argv;
+	/* The textures and the shapes the Pi remembers are kept outside this memory, and so are the driver's pictures: 8 MB has to stay free for them. */
 	if ((i = COM_CheckParm("-mem")) != 0) p.memsize = Q_atoi(com_argv[i + 1]) * 1024 * 1024;
+	else for (i = 16; i >= 8; i--) if (p.memsize = i * 1024 * 1024, room(i + 8)) break;
 	if ((i = COM_CheckParm("-frames")) != 0) port_max_frames = Q_atoi(com_argv[i + 1]);
 	if ((i = COM_CheckParm("-shots")) != 0) while (++i < com_argc && com_argv[i][0] >= '0' && com_argv[i][0] <= '9' && port_nshots < 16) port_shots[port_nshots++] = Q_atoi(com_argv[i]);
 	play = COM_CheckParm("-play") != 0;
-	p.membase = malloc(p.memsize); if (!p.membase) { printf("Not enough memory: try -mem 16\n"); return 1; }
+	p.membase = malloc(p.memsize); Sys_Printf("Memory: %d MB\n", p.memsize >> 20); if (!p.membase) { printf("Not enough memory: Quake needs 8 MB, and 8 more for its textures\n"); return 1; }
 	hook(); Host_Init(&p); old = Sys_FloatTime() - 0.1;
 	for (;;) {
 		t = Sys_FloatTime(); Host_Frame(t - old); old = t;

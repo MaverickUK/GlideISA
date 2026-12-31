@@ -108,7 +108,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | Not yet | 28 |
 | Blood | Full game, with the 3dfx alpha program (see [games](docs/games.md#blood)) | DOS | ✅ Plays the first level, looks right with renderer 0.25 | Not yet | 97 to 158 |
 | Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | Not yet | 24 |
-| Carmageddon 2 | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 56 |
+| Carmageddon 2 | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 56-80 |
 | Carmageddon 2 | The same demo's Direct3D version | Windows | ✅ Plays, looks right | Not yet | 91 |
 | Die by the Sword | Demo | Windows | ✅ Tutorial plays, looks right | Not yet | 17 |
 | Extreme Assault | Demo | DOS | ✅ Plays, looks right | Not yet | 43 |
@@ -123,7 +123,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
 | Outlaws | Demo | Windows | ✅ Plays, looks right | Not yet | 30 |
 | POD | 3dfx demo, uses the older `glide.dll` | Windows | ✅ Menus and a race, look right | Not yet | 18 |
-| Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound or mouse | Not yet | 19-78 |
+| Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound | Not yet | 19-78 |
 | Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet | – |
 | Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | Not yet | 35 |
 | Redguard | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 52 |

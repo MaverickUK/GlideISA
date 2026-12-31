@@ -104,6 +104,7 @@ static drmModeCrtc *saved;
 static struct gbm_device *gbm; static struct gbm_surface *gs;
 static struct gbm_bo *shown, *next;
 static bool flip_pending, first = true;
+static struct gbm_surface *old_gs; static EGLSurface old_surf; static struct gbm_bo *old_shown;      // from before kms_size()
 
 static bool find_output(int want_w, int want_h) {
     drmModeRes *res = drmModeGetResources(fd);
@@ -162,6 +163,26 @@ bool kms_open(int want_w, int want_h, int *w, int *h) {
     return true;
 }
 
+static void wait_flip(void);
+bool kms_size(int want_w, int want_h, int *w, int *h) {
+    drmModeConnector *c = drmModeGetConnectorCurrent(fd, conn_id); if (!c) return false;
+    int best = -1;
+    for (int m = 0; m < c->count_modes; m++) {
+        const drmModeModeInfo *k = &c->modes[m], *b = best < 0 ? NULL : &c->modes[best];
+        if (k->hdisplay > want_w || k->vdisplay > want_h || k->hdisplay * 3 < k->vdisplay * 4 - 3 || k->flags & DRM_MODE_FLAG_INTERLACE) continue;      // 5:4 would leave the sides out
+        if (!b || k->vdisplay > b->vdisplay || (k->vdisplay == b->vdisplay && (k->hdisplay < b->hdisplay || (k->hdisplay == b->hdisplay && k->vrefresh == 60 && b->vrefresh != 60)))) best = m;
+    }
+    drmModeModeInfo to = best < 0 ? mode : c->modes[best]; drmModeFreeConnector(c);
+    if (best < 0 || (to.hdisplay == mode.hdisplay && to.vdisplay == mode.vdisplay)) return false;
+    struct gbm_surface *g = gbm_surface_create(gbm, to.hdisplay, to.vdisplay, GBM_FORMAT_XRGB8888, GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
+    EGLSurface s = g ? eglCreateWindowSurface(dpy, config, (EGLNativeWindowType)g, NULL) : EGL_NO_SURFACE;
+    wait_flip();
+    if (s == EGL_NO_SURFACE || !eglMakeCurrent(dpy, s, s, ctx)) { fprintf(stderr, "the display cannot change to %dx%d\n", to.hdisplay, to.vdisplay); if (s != EGL_NO_SURFACE) { eglMakeCurrent(dpy, surf, surf, ctx); eglDestroySurface(dpy, s); } if (g) gbm_surface_destroy(g); return false; }
+    old_gs = gs; old_surf = surf; old_shown = shown; shown = NULL;                      // the monitor shows the old picture until the first new one is there
+    gs = g; surf = s; mode = to; first = true; *w = mode.hdisplay; *h = mode.vdisplay;
+    fprintf(stderr, "display %dx%d at %u Hz\n", *w, *h, mode.vrefresh); return true;
+}
+
 static void fb_gone(struct gbm_bo *bo, void *data) { (void)bo; drmModeRmFB(fd, (uint32_t)(uintptr_t)data); }
 static uint32_t fb_for(struct gbm_bo *bo) {
     uint32_t id = (uint32_t)(uintptr_t)gbm_bo_get_user_data(bo);
@@ -208,6 +229,7 @@ void kms_present(int vsyncs) {
     if (first) {
         if (drmModeSetCrtc(fd, crtc_id, fb, 0, 0, &conn_id, 1, &mode)) perror("drmModeSetCrtc");
         shown = next; next = NULL; first = false;
+        if (old_gs) { if (old_shown) gbm_surface_release_buffer(old_gs, old_shown); eglDestroySurface(dpy, old_surf); gbm_surface_destroy(old_gs); old_gs = NULL; }
         return;
     }
     if (drmModePageFlip(fd, crtc_id, fb, DRM_MODE_PAGE_FLIP_EVENT, NULL)) {

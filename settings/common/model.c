@@ -3,7 +3,7 @@
 #include <string.h>
 
 static const choice_t onoff[] = { { "Off", "0" }, { "On", "1" } }, offon[] = { { "On", "1" }, { "Off", "0" } }, level[] = { { "Off", "0" }, { "Low", "1" }, { "Medium", "2" }, { "High", "3" } },
-    aa[] = { { "Off", "0" }, { "FXAA filter", "FXAA" }, { "4x multisampling", "MSAA" }, { "4x T-Buffer", "TBUFFER" } }, scale[] = { { "1x (640 x 480)", "1" }, { "2x (1280 x 960)", "2" } },
+    aa[] = { { "Off", "0" }, { "FXAA filter", "FXAA" }, { "4x multisampling", "MSAA" }, { "4x T-Buffer", "TBUFFER" } }, scale[] = { { "The game's own", "1" }, { "800 x 600", "800" }, { "1024 x 768", "1024" }, { "Double", "2" } },
     filter[] = { { "Game's choice", "GAME" }, { "Sharp pixels", "POINT" }, { "Bilinear", "BILINEAR" }, { "Trilinear", "TRILINEAR" } }, sharp[] = { { "Normal", "0" }, { "Sharper", "1" }, { "Sharp", "2" }, { "Sharpest", "3" } },
     color[] = { { "32-bit", "32" }, { "16-bit", "16" } }, outf[] = { { "None", "0" }, { "Voodoo 1 and 2", "1" }, { "Voodoo 3 (22-bit)", "2" } },
     style[] = { { "Normal", "NORMAL" }, { "Black and white", "MONO" }, { "Green monitor", "GREEN" }, { "Amber monitor", "AMBER" }, { "Cel shaded", "CEL" } },
@@ -45,7 +45,7 @@ const char *speed_risk(int k, int v, int *zone) {
 const char *const preset_names[PRESETS + 1] = { "Standard", "Authentic", "Enhanced", "Maximum", "Custom" };
 const char *const card_names[CARDS + 1] = { "This card", "Voodoo Graphics, 1996", "Matrox Mystique, 1996", "Voodoo 3, 1999", "RIVA TNT2 in 32-bit, 1999", "Voodoo 5 5500, 2000", "GeForce3, 2001", "Custom" };
 /*                                                        auth aa scale filter sharp color dither out, and the rest off */
-static const signed char presets[PRESETS][8] = { { 0 }, { 1, 0, 0, 0, 0, 1, 1, 1 }, { 0, 2, 0, 3 }, { 0, 2, 1, 3 } };
+static const signed char presets[PRESETS][8] = { { 0 }, { 1, 0, 0, 0, 0, 1, 1, 1 }, { 0, 2, 0, 3 }, { 0, 2, 2, 3 } };
 static const signed char cards[CARDS][8] = { { 0 }, { 1, 0, 0, 0, 0, 1, 1, 1 }, { 0, 0, 0, 1, 0, 1, 1, 0 }, { 0, 0, 0, 0, 0, 1, 1, 2 }, { 0, 0, 0, 3 }, { 0, 3 }, { 0, 2, 0, 3 } };
 
 static int enhancement(int k) { return (k >= K_AA && k <= K_SHARP) || (k >= K_BLUR && k <= K_STYLE); }
@@ -74,7 +74,7 @@ int  set_preset_of(const set_t *s) { int i = 0; while (i < PRESETS && !same(s, p
 int  set_card_of(const set_t *s) { int i = 0; while (i < CARDS && !same(s, cards[i])) i++; return i; }
 unsigned long set_look(const set_t *s0) {
     set_t s; set_seen(s0, &s);
-    return GS_LOOK_PUT(s.v[K_AA], GS_LOOK_AA) | GS_LOOK_PUT(s.v[K_SCALE], GS_LOOK_DOUBLE) | GS_LOOK_PUT(s.v[K_FILTER], GS_LOOK_FILTER) | GS_LOOK_PUT(s.v[K_SHARP], GS_LOOK_SHARP) | GS_LOOK_PUT(s.v[K_COLOR], GS_LOOK_16BIT)
+    return GS_LOOK_PUT(s.v[K_AA], GS_LOOK_AA) | GS_LOOK_PUT(s.v[K_SCALE], GS_LOOK_SIZE) | GS_LOOK_PUT(s.v[K_FILTER], GS_LOOK_FILTER) | GS_LOOK_PUT(s.v[K_SHARP], GS_LOOK_SHARP) | GS_LOOK_PUT(s.v[K_COLOR], GS_LOOK_16BIT)
         | GS_LOOK_PUT(s.v[K_DITHER], GS_LOOK_DITHER) | GS_LOOK_PUT(s.v[K_OUT], GS_LOOK_OUT) | GS_LOOK_PUT(s.v[K_BLUR], GS_LOOK_BLUR) | GS_LOOK_PUT(s.v[K_DOF], GS_LOOK_DOF) | GS_LOOK_PUT(s.v[K_BLOOM], GS_LOOK_BLOOM)
         | GS_LOOK_PUT(s.v[K_VIB], GS_LOOK_VIB) | GS_LOOK_PUT(s.v[K_STYLE], GS_LOOK_STYLE) | GS_LOOK_PUT(s.v[K_STATS], GS_LOOK_STATS);
 }

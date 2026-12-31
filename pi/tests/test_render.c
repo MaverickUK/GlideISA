@@ -252,6 +252,31 @@ static void t_lfb(unsigned fbo) {
     ok(O(100, 20)[0] == 255 && O(100, 20)[1] == 0, "top left is red"); ok(O(200, 20)[1] == 128, "gamma 2 takes 0x40 to 0x80"); ok(O(100, 100)[1] == 128, "bottom left is grey"); ok(O(40, 60)[1] == 0 && O(290, 60)[1] == 0, "black bars"); ok(O(82, 60)[1] || O(82, 30)[0], "picture starts at 80");
 }
 
+static void look(uint32_t v) { gs_cmd(&g, GS_LOOK, 0, 1); gs_w(&g, v); }
+// GS_LOOK_SIZE: a 640x480 game drawn 1.25, 1.6 and 2 times as large, and a larger one left as it is
+static void t_sizes(void) {
+    static const struct { int size, w, h, pw, ph; } s[] = { { 1, 640, 480, 800, 600 }, { 2, 640, 480, 1024, 768 }, { 2, 800, 600, 1024, 768 }, { 1, 800, 600, 800, 600 }, { 1, 1024, 768, 1024, 768 }, { 1, 512, 384, 800, 600 }, { 3, 512, 384, 1024, 768 }, { 3, 640, 480, 640, 480 } };      // the last is drawn at 1280x960, too large to read whole
+    for (unsigned i = 0; i < sizeof s / sizeof *s; i++) for (int after = 0; after < 3; after++) {          // nothing after it, bloom, and bloom with an output that has room for it
+        float k = (float)s[i].pw / (float)s[i].w; static char nm[80]; snprintf(nm, sizeof nm, "%dx%d drawn with SIZE=%d, way %d", s[i].w, s[i].h, s[i].size, after); what = nm;
+        #define P(v) (int)((v) * k)
+        if (after == 2) render_out(s[i].pw, s[i].ph);
+        g.n = 0; gs_hello(&g, s[i].w, s[i].h); look((uint32_t)(GS_LOOK_PUT(s[i].size, GS_LOOK_SIZE) | (after ? GS_LOOK_PUT(1, GS_LOOK_STYLE) : 0))); gs_clear(&g, 0xff000000, 0xffff);
+        rect(100, 50, 200, 150, ~0u, 1, 0, 0, 0);
+        gs_state(&g, GS_R_CLIPMIN, 300 | 200 << 16); gs_state(&g, GS_R_CLIPMAX, 400 | 300 << 16); rect(0, 0, (float)s[i].w, (float)s[i].h, ~0u, 1, 0, 0, 0);
+        gs_state(&g, GS_R_CLIPMIN, 0); gs_state(&g, GS_R_CLIPMAX, (uint32_t)s[i].w | (uint32_t)s[i].h << 16);
+        gs_cmd(&g, GS_COPY, 0, 3); gs_w(&g, 100 | 50 << 16); gs_w(&g, 100 | 100 << 16); gs_w(&g, 20 | 220 << 16); gs_cmd(&g, GS_COPY, 1, 3); gs_w(&g, 20 | 220 << 16); gs_w(&g, 100 | 100 << 16); gs_w(&g, 20 | 220 << 16);
+        gs_cmd(&g, GS_LFB, 0, 3 + 32 * 64); gs_w(&g, 420 | 100u << 16); gs_w(&g, 64 | 64u << 16); gs_w(&g, 0); for (int q = 0; q < 32 * 64; q++) gs_w(&g, ~0u);
+        grab(); int ww = after == 1 ? s[i].w : s[i].pw, hh = after == 1 ? s[i].h : s[i].ph; if (after == 1) k = 1;
+        ok(pw == ww && ph == hh, "the picture has the wrong size"); if (pw != ww) continue;
+        static const int in[][4] = { { 100, 50, 200, 150 }, { 300, 200, 400, 300 }, { 20, 220, 120, 320 }, { 420, 100, 484, 164 } };          // triangles, clipped triangles, a copy, a picture
+        for (int q = 0; q < 4; q++) { int x0 = P(in[q][0]), y0 = P(in[q][1]), x1 = P(in[q][2]), y1 = P(in[q][3]), xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+            want(x0 + 2, ym, 0xffffff, 3); want(x1 - 3, ym, 0xffffff, 3); want(xm, y0 + 2, 0xffffff, 3); want(xm, y1 - 3, 0xffffff, 3); want(xm, ym, 0xffffff, 3);
+            want(x0 - 3, ym, 0, 3); want(x1 + 2, ym, 0, 3); want(xm, y0 - 3, 0, 3); want(xm, y1 + 2, 0, 3); }
+        int w = 640, h = 480, ex = s[i].size == 3 && s[i].w == 640 ? 1280 : s[i].pw; bool asks = render_wants(&w, &h); ok(asks && w == ex && h == ex * 3 / 4, "asks the display for the wrong size");
+        look(0); render_feed(g.d, g.n); g.n = 0; w = 640; h = 480; asks = render_wants(&w, &h); ok(asks == (s[i].w > 640) && w == (s[i].w > 640 ? s[i].w : 640), "without SIZE the display should follow the game");
+        render_out(320, 120);
+    }
+}
 static void t_copy(void) {
     begin("copy inside the Pi"); gs_clear(&g, 0xff000000, 0xffff); rect(0, 0, 8, 8, 0xffff0000, 1, 0, 0, 0); rect(8, 8, 16, 16, 0xff00ff00, 1, 0, 0, 0);
     gs_cmd(&g, GS_COPY, 2, 3); gs_w(&g, 4 | 4 << 16); gs_w(&g, 12 | 12 << 16); gs_w(&g, 20 | 10 << 16);
@@ -274,7 +299,6 @@ static void t_stream(void) {
 
 // ---------------------------------------------------------------- the player's settings (GS_LOOK)
 static uint8_t was[1024 * 1024 * 4];
-static void look(uint32_t v) { gs_cmd(&g, GS_LOOK, 0, 1); gs_w(&g, v); }
 static void ramp(void) {                                 // every shade, and a hard edge
     gs_clear(&g, 0xff000000, 0xffff);
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { uint32_t c = 0xff000000u | (uint32_t)(x * 4) << 16 | (uint32_t)(y * 5) << 8 | (uint32_t)((x * 3 + y * 2) & 255); if (x > 40 && y > 30) c = x & 1 ? 0xffffffff : 0xff000000; rect((float)x, (float)y, (float)x + 1, (float)y + 1, c, 1, 0, 0, 0); }
@@ -533,7 +557,7 @@ int main(void) {
     unsigned fbo; setvbuf(stdout, NULL, _IONBF, 0);
     if (!offscreen_open(320, 120, &fbo) || !render_init(320, 120, fbo, NULL)) return 2;
     test_fbo = fbo;
-    t_strips(); everything(fbo); t_gamma(); t_colour(); t_16bit(); t_effects(); t_edges(1, false, "FXAA"); t_edges(0, true, "2x"); t_edges(3, false, "T-buffer");
+    t_strips(); t_sizes(); everything(fbo); t_gamma(); t_colour(); t_16bit(); t_effects(); t_edges(1, false, "FXAA"); t_edges(0, true, "2x"); t_edges(3, false, "T-buffer");
     what = "GL"; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
     t_stream(); rstats.bad = rstats.unknown = 0;
     // Everything again, with the picture drawn in each of the other ways. Shapes with whole-pixel edges must come out the same.

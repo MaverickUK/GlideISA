@@ -16,14 +16,13 @@ const topic_t topics[TOPICS] = {
      "February 2001. FXAA is much later: an NVIDIA engineer published it in 2009.",
      "FXAA is cheapest and a little soft. Multisampling should cost little, as the Pi draws in small tiles, and it "
      "smooths fences and leaves too. The T-Buffer is best, and four times the work." },
-  { "2x resolution",
-     "The game is drawn at twice the width and height, then shrunk. Each pixel you see is the average of four, so "
-     "textures, fences and edges all become smoother. This is called supersampling.",
-     "It is how the Voodoo 5 and GeForce2 smoothed the picture in 2000. 3dfx set its samples at an angle, a "
-     "\"rotated grid\", which was better on nearly level and nearly upright edges. Reviewers preferred its picture, "
-     "though it was slow.",
-     "Four times the work for the Pi, the same as the T-Buffer, so it suits lighter games. Our samples are in a "
-     "plain square, like the GeForce2. On a monitor with 960 lines or more, all of them are shown." },
+  { "Drawing resolution",
+     "The Pi can draw the 3D finer than the game asks: 800 x 600, 1024 x 768, or twice as wide and high. The monitor "
+     "is switched to match. The PC does no extra work. Text and menus are only enlarged.",
+     "It is how the Voodoo 5 and GeForce2 smoothed the picture in 2000: they drew more than they showed, called "
+     "supersampling. \"Double\" does the same on a monitor that cannot show it all.",
+     "More work for the Pi: about half as much again, twice, and three times. All are fast enough alone. With 4x "
+     "multisampling, 1024 x 768 may drop below 40 pictures a second. The T-Buffer ignores this setting." },
   { "Texture filtering",
      "A texture is a small picture stretched over a surface. Sharp pixels shows its nearest dot. Bilinear blends the "
      "nearest four. Trilinear also blends the copies kept for near and far, hiding the line where one takes over.",
@@ -35,7 +34,7 @@ const topic_t topics[TOPICS] = {
      "copies for longer. You see more detail, but it sparkles as you move.",
      "Tweaking programs called it \"LOD bias\". In 2000, reviewers blamed the Voodoo 5's default setting for its "
      "slightly washed-out look.",
-     "Goes well with 2x resolution, which calms the sparkle." },
+     "Goes well with a higher drawing resolution, which calms the sparkle." },
   { "Authentic Voodoo mode",
      "Copies what a Voodoo did to its colours: work in 24-bit, store in 16-bit with dithering, then smooth the dots "
      "on the way to the monitor. Every enhancement is turned off.",

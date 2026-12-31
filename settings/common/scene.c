@@ -42,7 +42,7 @@ static u8 bright[256];
 static float now = 4.25f;
 static int phase, row, frames, have_trail, shown;  /* phase: 0 = tracing, 1 = glow, 2 = finishing, 3 = done */
 #define LOOK(f) GS_LOOK_GET_(look, f)
-#define TRACED (GS_LOOK_PUT(7, GS_LOOK_AA) | GS_LOOK_PUT(1, GS_LOOK_DOUBLE) | GS_LOOK_PUT(3, GS_LOOK_FILTER) | GS_LOOK_PUT(3, GS_LOOK_SHARP))
+#define TRACED (GS_LOOK_PUT(7, GS_LOOK_AA) | GS_LOOK_PUT(3, GS_LOOK_SIZE) | GS_LOOK_PUT(3, GS_LOOK_FILTER) | GS_LOOK_PUT(3, GS_LOOK_SHARP))
 
 int scene_open(void) {
     int y;
@@ -132,8 +132,8 @@ static void shade(float *o, float px) {            /* px: a pixel's width, in sc
 static u8 clip8(float v) { return (u8)(v <= 0 ? 0 : v >= 255 ? 255 : (int)(v + 0.5f)); }
 static u8 distance(void) { float l = h_t > 60 ? 6 : log2_(h_t); return (u8)(l <= 0 ? 0 : (int)(l * 40)); }
 static void trace_row(int y) {
-    static const float in[4][2] = { { 0.375f, 0.125f }, { 0.875f, 0.375f }, { 0.125f, 0.625f }, { 0.625f, 0.875f } };
-    int aa = (int)LOOK(GS_LOOK_AA), big = aa != 3 && LOOK(GS_LOOK_DOUBLE) ? 2 : 1, n = aa == 3 ? 4 : big * big, x, i, k, c; u8 *d = raw[y];
+    static const float in[4][2] = { { 0.375f, 0.125f }, { 0.875f, 0.375f }, { 0.125f, 0.625f }, { 0.625f, 0.875f } }, pixel[4] = { 1, 0.8f, 0.625f, 0.5f };      /* how much finer the textures are */
+    int aa = (int)LOOK(GS_LOOK_AA), size = aa != 3 ? (int)LOOK(GS_LOOK_SIZE) : 0, big = size ? 2 : 1, n = aa == 3 ? 4 : big * big, x, i, k, c; u8 *d = raw[y]; const float px = pixel[size];
     for (x = 0; x < W; x++, d += 4) {
         float s[3], o[3], fx, fy; s[0] = s[1] = s[2] = 0;
         for (i = 0; i < n; i++) {
@@ -142,13 +142,13 @@ static void trace_row(int y) {
                 for (k = 0; k < 4; k++) {
                     trace(x + ((i % big) + in[k][0]) / big, y + ((i / big) + in[k][1]) / big);
                     for (j = 0; j < seen && id[j] != h_id; j++) {}
-                    if (j == seen) { id[seen++] = h_id; shade(col[j], 1.0f / big); }
+                    if (j == seen) { id[seen++] = h_id; shade(col[j], px); }
                     for (c = 0; c < 3; c++) s[c] += col[j][c] * 0.25f;
                 }
                 continue;
             }
             if (aa == 3) { fx = in[i][0]; fy = in[i][1]; } else { fx = ((i % big) + 0.5f) / big; fy = ((i / big) + 0.5f) / big; }
-            trace(x + fx, y + fy); shade(o, 1.0f / big);
+            trace(x + fx, y + fy); shade(o, px);
             for (c = 0; c < 3; c++) s[c] += o[c];
         }
         for (c = 0; c < 3; c++) d[c] = clip8(s[c] / n);

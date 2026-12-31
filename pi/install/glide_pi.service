@@ -8,6 +8,8 @@ Before=shutdown.target
 StartLimitIntervalSec=0
 
 [Service]
+# Full speed all the time, as the quick start does: with Linux changing it, the Pi's firmware has stopped answering (docs/status.md)
+ExecStartPre=-/bin/sh -c 'echo performance > /sys/devices/system/cpu/cpufreq/policy0/scaling_governor'
 ExecStart=/usr/local/bin/glide_pi --card
 Restart=always
 RestartSec=1

@@ -27,7 +27,14 @@ static int back;                               // fbo[back] is being drawn
 uint32_t render_default_look;
 static uint32_t look, made_look = ~0u; static int samples;     // samples: 0, or how: see output_samples()
 static GLuint ms_fbo[2], ms_col[2];            // samples == 2: drawn here, then copied to fbo[]
-static int views = 1, view, big = 1;           // big: drawn pixels for each of the game's, across and down
+static int views = 1, view;
+static float big = 1;                          // drawn pixels for each of the game's, across and down: 1, 2, or what GS_LOOK_SIZE makes it, such as 1.25
+static int pw, ph;                             // a view, in drawn pixels
+static int at(int v) { return (int)lrintf((float)v * big); }     // where the game's pixel v begins
+static int copy_span(int from, int n, int to, int all) { int s = at(to + n) - at(to); return at(from) + s > all ? all - at(from) : s; }     // as many as fill the place it goes to
+#define BUF_W (views > 1 ? scr_w * 2 : pw)     // all views together
+#define BUF_H (views > 1 ? scr_h * 2 : ph)
+#define ANY_SIZE (GS_LOOK_PUT(1, GS_LOOK_DOUBLE) | GS_LOOK_PUT(3, GS_LOOK_SIZE))
 #define LOOK(field) GS_LOOK_GET_(look, field)
 static bool to_front, front_drawn;             // GS_TARGET
 static present_fn present_cb;
@@ -476,7 +483,7 @@ static void trim_textures(void) {              // once a frame
 // ---------------------------------------------------------------- drawing
 static void set_view(int i) {
     view = i; known.all = false;
-    glViewport(i & 1 ? scr_w : 0, i & 2 ? scr_h : 0, scr_w * big, scr_h * big);
+    glViewport(i & 1 ? scr_w : 0, i & 2 ? scr_h : 0, pw, ph);
 }
 // Where the T-buffer's four samples are, in pixels: a square turned by about 27 degrees, as on the Voodoo 5.
 static const float turned[4][2] = { { -0.125f, -0.375f }, { 0.375f, -0.125f }, { -0.375f, 0.125f }, { 0.125f, 0.375f } };
@@ -486,7 +493,7 @@ static void resolve(int i) {                   // so that fb_tex[i] is what was 
     if (samples != 2) return;
     glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1);
     glBindFramebuffer(0x8CA8 /* GL_READ_FRAMEBUFFER */, ms_fbo[i]); glBindFramebuffer(0x8CA9 /* GL_DRAW_FRAMEBUFFER */, fbo[i]);
-    blit_fb(0, 0, scr_w * big, scr_h * big, 0, 0, scr_w * big, scr_h * big, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    blit_fb(0, 0, pw, ph, 0, 0, pw, ph, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 }
 static void apply_clip(void) {
     int x0 = s16(reg[GS_R_CLIPMIN]), y0 = s16(reg[GS_R_CLIPMIN] >> 16), x1 = s16(reg[GS_R_CLIPMAX]), y1 = s16(reg[GS_R_CLIPMAX] >> 16);
@@ -496,7 +503,7 @@ static void apply_clip(void) {
     if (x1 > scr_w) x1 = scr_w;
     if (y1 > scr_h) y1 = scr_h;
     glEnable(GL_SCISSOR_TEST);
-    glScissor(x0 * big + (view & 1 ? scr_w : 0), y0 * big + (view & 2 ? scr_h : 0), x1 > x0 ? (x1 - x0) * big : 0, y1 > y0 ? (y1 - y0) * big : 0);
+    glScissor(at(x0) + (view & 1 ? scr_w : 0), at(y0) + (view & 2 ? scr_h : 0), x1 > x0 ? at(x1) - at(x0) : 0, y1 > y0 ? at(y1) - at(y0) : 0);
 }
 static void apply_masks(void) {
     GLboolean rgb = R(GS_R_MISC, 4, 1), a = R(GS_R_MISC, 5, 1);
@@ -594,10 +601,10 @@ static const char fs_ao2[] = "precision highp float; varying highp vec2 v_uv; un
 static void ao(void) {
     static GLuint p1, p2; static uint32_t made; ao_done = true; if (!depth_tex || !depth_is_w) return;
     if (made != gl_age) { made = gl_age; p1 = link_prog(vs_blit, fs_ao); p2 = link_prog(vs_blit, fs_ao2); }
-    static const float amount[4] = { 0, 1.6f, 2.6f, 4.0f }; int w = (scr_w * big + 2) / 3, h = (scr_h * big + 2) / 3; GLuint t; GLuint f = small_buf(0, w, h, &t);
+    static const float amount[4] = { 0, 1.6f, 2.6f, 4.0f }; int w = (pw + 2) / 3, h = (ph + 2) / 3; GLuint t; GLuint f = small_buf(0, w, h, &t);
     glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1); glDepthMask(0); glActiveTexture(GL_TEXTURE0);
     glBindFramebuffer(GL_FRAMEBUFFER, f); glViewport(0, 0, w, h); glUseProgram(p1); glBindTexture(GL_TEXTURE_2D, depth_tex);
-    glUniform4f(glGetUniformLocation(p1, "u_v"), (float)(scr_w * big), (float)(scr_h * big), 2, 2.0f * scr_h / scr_w); glUniform1f(glGetUniformLocation(p1, "u_k"), amount[lab.ao]); post_quad(0, 0);
+    glUniform4f(glGetUniformLocation(p1, "u_v"), (float)pw, (float)ph, 2, 2.0f * scr_h / scr_w); glUniform1f(glGetUniformLocation(p1, "u_k"), amount[lab.ao]); post_quad(0, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]); set_view(0); glUseProgram(p2); glBindTexture(GL_TEXTURE_2D, t); glUniform4f(glGetUniformLocation(p2, "u_v"), 1.0f / w, 1.0f / h, w, h);
     glEnable(GL_BLEND); glBlendFunc(GL_ZERO, GL_SRC_COLOR); post_quad(0, 0); glDisable(GL_BLEND);
     bind_draw(back ^ to_front);
@@ -607,7 +614,7 @@ static void middle(const frame_t *a, const frame_t *b, GLuint last_picture) {
     static vert_t *v, *va; static int room, rooma; static uint32_t made; static GLuint depth; static int w, h; between_t r = { 0 };
     if (room < b->nv) v = realloc(v, (size_t)(room = b->nv * 2) * sizeof *v);
     if (rooma < a->nv) va = realloc(va, (size_t)(rooma = a->nv * 2) * sizeof *va);
-    if (made != gl_age || w != scr_w * big || h != scr_h * big) { made = gl_age; w = scr_w * big; h = scr_h * big; mid_tex = new_tex(w, h, GL_RGBA, NULL, GL_NEAREST); glGenFramebuffers(1, &lab_middle_fbo); glGenRenderbuffers(1, &depth); glBindRenderbuffer(GL_RENDERBUFFER, depth); glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24_OES, w, h);
+    if (made != gl_age || w != pw || h != ph) { made = gl_age; w = pw; h = ph; mid_tex = new_tex(w, h, GL_RGBA, NULL, GL_NEAREST); glGenFramebuffers(1, &lab_middle_fbo); glGenRenderbuffers(1, &depth); glBindRenderbuffer(GL_RENDERBUFFER, depth); glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24_OES, w, h);
         glBindFramebuffer(GL_FRAMEBUFFER, lab_middle_fbo); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mid_tex, 0); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth); }
     r = between_make(a, b, v, va); if (lab.between == 2) fprintf(stderr, "frame %u: %d triangles, %d found again, %d moving, fit %.2f%s\n", rstats.swaps, r.tris, r.matched, r.moving, r.error, r.good ? "" : ", NOT USED");
     // First the last frame's world: it fills the edges that are no longer in view. Then this frame's over it.
@@ -671,7 +678,7 @@ static void draw_batch(void) {
         if (views > 1 || !sh->set) glUniform2f(sh->u_shift, (views > 1 ? turned[i][0] * 2.0f / scr_w : 0) - 1.0f, (views > 1 ? turned[i][1] * 2.0f / scr_h : 0) - 1.0f);
         if (sh->u_torch >= 0 && (views > 1 || sh->torch_age != torch_now.age)) {       // its first line counts the game's pixels. A view may be a quarter of a larger picture, or have big x big pixels for each
             float v[6][4], k = torch_now.v[0][0]; memcpy(v, torch_now.v, sizeof v); int bx = views > 1 ? i % 2 * scr_w : 0, by = views > 1 ? i / 2 * scr_h : 0;
-            if (views > 1) { v[0][1] -= (float)bx * k; v[0][2] -= (float)by * k; } else v[0][0] = k / (float)big;
+            if (views > 1) { v[0][1] -= (float)bx * k; v[0][2] -= (float)by * k; } else v[0][0] = k / big;
             glUniform4fv(sh->u_torch, 6, v[0]); sh->torch_age = torch_now.age;
         }
         draw_view(mode);
@@ -726,7 +733,7 @@ static void depth_to_alpha(void) {
     glUseProgram(blit_prog); glUniform3f(blit_gamma, 1, -1, 0);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, white_tex);
     glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDepthMask(0); glColorMask(0, 0, 0, 1); glEnable(GL_DEPTH_TEST);
-    glViewport(0, 0, scr_w * (views > 1 ? 2 : big), scr_h * (views > 1 ? 2 : big));
+    glViewport(0, 0, BUF_W, BUF_H);
     for (int k = 0; k <= 24; k++) {
         float iw = exp2f(-(float)k / 2), z = depth_is_w ? 1 - iw : iw;       // 1/w falls as things get farther
         if (k) glDepthFunc(depth_is_w ? GL_LEQUAL : GL_GEQUAL); else glDepthFunc(GL_ALWAYS);
@@ -741,7 +748,7 @@ static const char fs_steps[] = "precision highp float; varying highp vec2 v_uv; 
     " gl_FragColor = vec4(texture2D(u_tex, v_uv).rgb, clamp(floor(-2.0 * log2(max(iw, 0.0001)) + 0.0001), 0.0, 24.0) / 24.0); }\n";
 static GLuint steps_tex;                       // 0 = the steps are in the picture's own alpha
 static void take_steps(int i) {
-    static GLuint p, t, f; static uint32_t made; static int w, h; int bw = scr_w * (views > 1 ? 2 : big), bh = scr_h * (views > 1 ? 2 : big);
+    static GLuint p, t, f; static uint32_t made; static int w, h; int bw = BUF_W, bh = BUF_H;
     if (made != gl_age) { made = gl_age; w = h = 0; p = link_prog(vs_blit, fs_steps); t = new_tex(0, 0, GL_RGBA, NULL, GL_NEAREST); glGenFramebuffers(1, &f); }
     glActiveTexture(GL_TEXTURE0);
     if (w != bw || h != bh) { glBindTexture(GL_TEXTURE_2D, t); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w = bw, h = bh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glBindFramebuffer(GL_FRAMEBUFFER, f); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0); }
@@ -755,6 +762,7 @@ static void take_steps(int i) {
 }
 static bool show_middle;                       // the made-up frame, not the real one
 static bool finished;                          // the last frame went through post_frame()
+static int fin_w, fin_h;                       // and came out this large
 intro_fn render_intro, render_speed;
 static void middle_4_3(int *x, int *y, int *w, int *h) {                 // whatever the display
     if (out_w * 3 > out_h * 4) { *w = out_h * 4 / 3; *h = out_h; } else { *w = out_w; *h = out_w * 3 / 4; }
@@ -771,17 +779,19 @@ static void show(int vsyncs, bool counted) {
     int x, y, w, h, f = back ^ 1; middle_4_3(&x, &y, &w, &h);
     if (render_intro) render_intro(0);
     resolve(f);
-    // Drawn at twice the size and nothing else to do: straight to the display, which gets every pixel it has room for.
-    bool whole = big > 1 && !post_wanted(look & ~GS_LOOK_PUT(1, GS_LOOK_DOUBLE));
+    // Drawn larger and nothing else to do: straight to the display, which gets every pixel it has room for.
+    bool whole = big > 1 && !post_wanted(look & ~(uint32_t)ANY_SIZE);
+    fin_w = scr_w; fin_h = scr_h;                       // with GS_LOOK_SIZE the effects are as fine as the picture, as far as the display can show it
+    if (LOOK(GS_LOOK_SIZE) && big > 1 && h > scr_h) { if (h < ph || pw * ph > READ_MOST) { fin_h = h < 768 ? h : 768; fin_w = (int)lrintf((float)pw * (float)fin_h / (float)ph); } else { fin_w = pw; fin_h = ph; } }
     finished = post_wanted(look) && !whole;
-    GLuint drawn = show_middle ? mid_tex : finished && steps_tex ? steps_tex : fb_tex[f], tex = finished ? post_frame(look, drawn, scr_w, scr_h, views > 1) : drawn;
+    GLuint drawn = show_middle ? mid_tex : finished && steps_tex ? steps_tex : fb_tex[f], tex = finished ? post_frame(look, drawn, fin_w, fin_h, views > 1) : drawn;
     glBindFramebuffer(GL_FRAMEBUFFER, out_fbo);
     glViewport(0, 0, out_w, out_h);
     glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1);
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
-    int own = whole ? big : 1;
+    int tw = whole ? pw : finished ? fin_w : scr_w, th = whole ? ph : finished ? fin_h : scr_h;
     glViewport(x, y, w, h);
-    quad(tex, -1, -1, 1, 1, 1, 0, w != scr_w * own || h != scr_h * own, gamma_, false, 0);
+    quad(tex, -1, -1, 1, 1, 1, 0, w != tw || h != th, gamma_, false, 0);
     if (counted && !post_show(look)) post_busy = false;
     if (counted && (post_show(look) || lab.badge)) {
         int sw, sh, k = h / 240 ? h / 240 : 1;
@@ -873,8 +883,8 @@ static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len, bool agai
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
     bind_draw(flags & 1 ? back ^ 1 : back);
-    float sx = 2.0f / scr_w, sy = 2.0f / scr_h;
-    for (int i = 0; i < views; i++) { set_view(i); quad(lfb_tex, x * sx - 1, y * sy - 1, (x + w) * sx - 1, (y + h) * sy - 1, 0, 1, false, 1.0f, flags & 4, flags); }
+    float sx = 2.0f / scr_w, sy = 2.0f / scr_h; bool uneven = big != floorf(big) && !(flags & (4 | GS_LFB_PIPE | GS_LFB_DEPTH));     // some of its pixels would come out wider than others: blend them
+    for (int i = 0; i < views; i++) { set_view(i); quad(lfb_tex, x * sx - 1, y * sy - 1, (x + w) * sx - 1, (y + h) * sy - 1, 0, 1, uneven, 1.0f, flags & 4, flags); }
     bind_draw(back ^ to_front);
     if (flags & 2) show(0, false);
 }
@@ -1105,7 +1115,7 @@ static void night_note(const vert_t *v, int n, uint32_t flags) {
 }
 // The night is drawn from fbo[i] into a picture of its own, and the two change places.
 static void night_picture(int i) {
-    static GLuint f, t; static uint32_t made, shape; static int w, h; int bw = scr_w * big, bh = scr_h * big;
+    static GLuint f, t; static uint32_t made, shape; static int w, h; int bw = pw, bh = ph;
     if (made != gl_age || w != bw || h != bh || shape != made_size) {
         if (made == gl_age && f) { glDeleteFramebuffers(1, &f); glDeleteTextures(1, &t); } else night_lost();
         made = gl_age; w = bw; h = bh; shape = made_size; t = new_tex(bw, bh, GL_RGBA, NULL, GL_NEAREST); glGenFramebuffers(1, &f); glBindFramebuffer(GL_FRAMEBUFFER, f);
@@ -1261,7 +1271,7 @@ static void attach_depth(void) {
     if (has_stencil) glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, fb_depth);
     if (depth_tex) { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth_tex, 0); if (has_stencil) glFramebufferTexture2D(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_TEXTURE_2D, depth_tex, 0); }
 }
-static uint32_t shape_now(void) { return (look & (GS_LOOK_PUT(7, GS_LOOK_AA) | GS_LOOK_PUT(1, GS_LOOK_DOUBLE))) | (uint32_t)(lab.ao > 0) << 31 | (uint32_t)(lab.bump || lab.detail || lab.torch) << 30 | (uint32_t)want_steps() << 29; }
+static uint32_t shape_now(void) { return (look & (GS_LOOK_PUT(7, GS_LOOK_AA) | ANY_SIZE)) | (uint32_t)(lab.ao > 0) << 31 | (uint32_t)(lab.bump || lab.detail || lab.torch) << 30 | (uint32_t)want_steps() << 29; }
 static uint32_t game_look; static bool forced;     // what the game's settings file asked for, and whether the web page has the last word
 static void new_context(unsigned f) {          // everything in the old one is gone
     out_fbo = f; for (int i = 0; i < TEXTURES; i++) texs[i].used = false;
@@ -1277,8 +1287,10 @@ static void set_size(int w, int h) {
         scr_w = w; scr_h = h; made_look = shape; made_size++; samples = 0; views = 1; big = 1;
         GLint most = 0; glGetIntegerv(GL_MAX_TEXTURE_SIZE, &most);
         bool fits = w * 2 <= most && h * 2 <= most;
-        if (LOOK(GS_LOOK_AA) == 3 && fits) views = 4; else if (LOOK(GS_LOOK_DOUBLE) && fits) big = 2;
-        if ((LOOK(GS_LOOK_AA) == 3 || LOOK(GS_LOOK_DOUBLE)) && !fits) fprintf(stderr, "%dx%d is too large to draw at twice the size\n", w, h);
+        unsigned size = LOOK(GS_LOOK_SIZE); bool twice = size == 3 || (!size && LOOK(GS_LOOK_DOUBLE)); int lines = size == 1 ? 600 : size == 2 ? 768 : 0;
+        if (LOOK(GS_LOOK_AA) == 3 && fits) views = 4; else if (twice && fits) big = 2; else if (lines > h && w * lines / h <= most) big = (float)lines / (float)h;
+        pw = at(w); ph = at(h);
+        if ((LOOK(GS_LOOK_AA) == 3 || twice) && !fits) fprintf(stderr, "%dx%d is too large to draw at twice the size\n", w, h);
         if (LOOK(GS_LOOK_AA) == 2) {
             bool fresh; unsigned f = out_fbo;
             samples = output_samples(&fresh, &f);
@@ -1289,7 +1301,7 @@ static void set_size(int w, int h) {
             unsigned f = out_fbo;
             if (output_go_desktop(&f)) new_context(f); else fprintf(stderr, "this GPU driver cannot do bump mapping, detail textures, the torch or ambient occlusion\n");
         }
-        int bw = w * (views > 1 ? 2 : big), bh = h * (views > 1 ? 2 : big);
+        int bw = BUF_W, bh = BUF_H;
         const char *ext = (const char *)glGetString(GL_EXTENSIONS);
         void (*rb)(GLenum, GLsizei, GLenum, GLsizei, GLsizei) = NULL; void (*attach)(GLenum, GLenum, GLenum, GLuint, GLint, GLsizei) = NULL;
         if (samples == 1) { *(void **)&rb = output_proc("glRenderbufferStorageMultisampleEXT"); *(void **)&attach = output_proc("glFramebufferTexture2DMultisampleEXT"); }
@@ -1418,7 +1430,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
             const frame_t *b = &kept[kept_now], *a = &kept[(kept_now + (lab.between == 2 ? 1 : 2)) % 3];
             GLuint last = fb_tex[back];
             if (lab.between == 2) {                       // the one before the last is no longer there: keep copies
-                static int o; static GLuint exact[2]; static int ew, eh; if (ew != scr_w * big || eh != scr_h * big || !exact[0]) { ew = scr_w * big; eh = scr_h * big; for (int i = 0; i < 2; i++) exact[i] = new_tex(ew, eh, GL_RGBA, NULL, GL_NEAREST); }
+                static int o; static GLuint exact[2]; static int ew, eh; if (ew != pw || eh != ph || !exact[0]) { ew = pw; eh = ph; for (int i = 0; i < 2; i++) exact[i] = new_tex(ew, eh, GL_RGBA, NULL, GL_NEAREST); }
                 o ^= 1; last = exact[o]; glBindFramebuffer(GL_FRAMEBUFFER, fbo[back]); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, exact[o ^ 1]); glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, ew, eh);
             }
             if (a->nb && b->nb) { middle(a, b, last); if (lab_middle) lab_middle(rstats.swaps); if (lab.between == 1) { show_middle = true; show(1, false); show_middle = false; } }
@@ -1487,7 +1499,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
         } else {
             glBindFramebuffer(GL_FRAMEBUFFER, fbo[from]);
             glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, fb_tex[from ^ 1]);
-            for (int i = 0; i < views; i++) { int ox = i & 1 ? scr_w : 0, oy = i & 2 ? scr_h : 0; glCopyTexSubImage2D(GL_TEXTURE_2D, 0, dx * big + ox, dy * big + oy, x * big + ox, y * big + oy, w * big, h * big); }     // rows are stored top first
+            for (int i = 0; i < views; i++) { int ox = i & 1 ? scr_w : 0, oy = i & 2 ? scr_h : 0; glCopyTexSubImage2D(GL_TEXTURE_2D, 0, at(dx) + ox, at(dy) + oy, at(x) + ox, at(y) + oy, copy_span(x, w, dx, pw), copy_span(y, h, dy, ph)); }     // rows are stored top first
         }
         bind_draw(back ^ to_front); set_view(0);
         if (!(flags & 1)) { front_drawn = true; if (flags & 2) show(0, false); }
@@ -1548,14 +1560,23 @@ void render_change(uint32_t l, bool force, bool lab_too) {
         for (int i = 0; i < 2; i++) { bind_draw(i); for (int k = 0; k < views; k++) { set_view(k); quad(lfb_tex, -1, -1, 1, 1, 0, 1, true, 1, false, 0); } } bind_draw(back); set_view(0); }
 }
 unsigned render_out_fbo(void) { return out_fbo; }
+void render_out(int w, int h) { out_w = w; out_h = h; }
+bool render_wants(int *w, int *h) {
+    if (!session) return false;
+    int x = scr_w, y = scr_h; if (LOOK(GS_LOOK_SIZE) && big > 1) { x = pw; y = ph; }
+    if (x <= *w && y <= *h) return false;                      // small ones are enlarged to the size it started with
+    *w = x; *h = y; return true;
+}
 void render_pause(void) { if (session && front_drawn && !in_cmd) { settle(); flush(); show(0, false); } }
 
 bool render_read_front(uint8_t *px, int *w, int *h) {
     *w = scr_w; *h = scr_h;
     if (!scr_w) return false;
-    if (finished) glBindFramebuffer(GL_FRAMEBUFFER, post_fbo()); else plain(back ^ 1);
+    if (finished) { glBindFramebuffer(GL_FRAMEBUFFER, post_fbo()); *w = fin_w; *h = fin_h; }
+    else if (LOOK(GS_LOOK_SIZE) && big > 1 && pw * ph <= READ_MOST) { resolve(back ^ 1); glBindFramebuffer(GL_FRAMEBUFFER, fbo[back ^ 1]); *w = pw; *h = ph; }
+    else plain(back ^ 1);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    glReadPixels(0, 0, scr_w, scr_h, GL_RGBA, GL_UNSIGNED_BYTE, px); // row 0 is the top line
+    glReadPixels(0, 0, *w, *h, GL_RGBA, GL_UNSIGNED_BYTE, px); // row 0 is the top line
     bind_draw(back ^ to_front); set_view(0);
     return true;
 }
