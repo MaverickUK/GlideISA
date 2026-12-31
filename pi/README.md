@@ -47,7 +47,7 @@ If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was 
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
-New in 0.25: strips one pixel wide with corners on the pixels' centres are drawn as a Voodoo does, and a texture is kept for each palette it is used with. Blood needs both.
+New in 0.25: strips one pixel wide with corners on the pixels' centres are drawn as a Voodoo does, and a texture is kept for each palette it is used with. Blood needs both. The web page has scales for the frame rate, the ISA bus and the Pi's temperature.
 New in 0.24: Lara's guns light the room when they fire. In 0.23: shadows from her torch.
 New in 0.22: [a torch for Lara](../docs/mods/README.md) in Tomb Raider, an experiment. Bump mapping works in its light.
 New in 0.21: the web page shows a test card while no game runs. Its pictures, and those in DOSBox's window, were too dark in games that ask for more brightness, such as Tomb Raider. The monitor was right.
