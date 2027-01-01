@@ -30,6 +30,7 @@ Change both sides together, and their tests.
 - A new driver call must keep the exported names exactly equal to `driver/dos/tests/exports.txt`.
 - When a game is tested, in simulation or on the card, update its row in the README's "Games tested" table.
 - **Before any board order, do every step in `hardware/checks/README.md`, and tell Peter directly about anything not done. A line in a status file is not enough.**
+- A change that makes something faster, or an idea that did not, gets a row in `docs/performance.md`, with how it was measured.
 - Say plainly what has only been simulated. Update `docs/status.md` when something runs on real hardware.
 - Board changes after rev A's order mean a new revision; keep the ordered files as they are.
 - Do not copy code from 3dfx's released Glide source or from Glidulator (GPL): read them for behaviour only.

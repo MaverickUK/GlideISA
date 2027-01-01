@@ -10,7 +10,7 @@ Last updated 1 January 2027.
 | Firmware | 0.3.1 | **On a real chip, the BB48R's: [the whole ISA side](#the-isa-side-on-a-real-chip)**, with the chip playing the PC as well. PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it. `bb48r_link` and `bb48r_self_test` have run on a real BB48R ([link](#the-link-on-real-wires), [ISA side](#the-isa-side-on-a-real-chip)) | A real Pico 2 |
 | Pi renderer | 0.39 | 105,683 pixel checks on a software GPU, 31 of the recordings and the frame log, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
-| DOS driver | 0.21 in `prebuilt`; the newest code needs renderer 0.36 | 259,772 checks against a pretend card; its own code, and [whole demos of Quake with a pretend card](#the-night-to-1-january-2027-what-the-pi-remembers), timed on a real Pentium; Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| DOS driver | 0.21 in `prebuilt`; the newest code needs renderer 0.36 | 278,654 checks against a pretend card; its own code, and [whole demos of Quake with a pretend card](#the-night-to-1-january-2027-what-the-pi-remembers), timed on a real Pentium; Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
 | Windows driver | 0.21 | The real DLLs under Wine (0.17 to 0.21 only compiled; the code after 0.21 in the same start, sharing, Direct3D and answer tests, 21 of them, with a [test build](../driver/windows/README.md) that calls the virtual card), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | **On real Windows 95, with a pretend card: [the eight test scenes](#windows-95-for-the-first-time)**. Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | A real game on real Windows, the card. DirectX 6 and later are not covered |
 | Settings programs | 0.1 | 150,080 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98. All of it was repeated on 30 December with the overclocking sliders: both programs' 12 checks pass, and again on 31 December with four drawing resolutions. Both programs run on a [real PC](#first-run-on-a-real-old-pc-a-packard-bell) | On a real PC: the mouse in DOS, `/16`, `/8` and `/4`, large fonts, `GLIDEISA.CPL` |
@@ -251,6 +251,8 @@ Two changes did it:
   six older Quake recordings again and unpacking them with a separate decoder: all 10.9 million triangles came back exactly the same.
 
 ## What it costs the processor
+Every speed-up in one table: [the performance record](performance.md).
+
 A Pentium waits while it writes to an ISA port, so bus time is processor time too. The driver's own work comes on top. Driver 0.15 was written to keep that small:
 corners that triangles share are worked out once, and slow instructions (float compares, float to integer, multiplications) are avoided.
 
@@ -487,6 +489,33 @@ Both drivers together at 200 MHz, by a simple model that leaves out waiting for 
 - `tools/speed/direct3d.py` has a shape like it, "meshes in pieces": 2,300 to 1,891 clocks. Shared corners 729 to 684, loose triangles 994 to 942, fans unchanged (processor only).
 - Textures narrower than 8 to 1 were read past the end of their rows. They are stretched now; three sizes checked pixel by pixel.
 
+### Triangles too small to see
+1 January 2027, driver code only, no change to the stream. **All of it from recordings and the emulated Pentium: no game has run with it on a real PC.**
+
+The Pi colours a pixel if its middle lies in the triangle. A triangle that lies between the middles shows nothing, and distant models have many: 11 to 18% of the triangles in Carmageddon 2's busy frames. The Glide driver now leaves out most of them, for every game, DOS or Windows.
+
+| Recording | Bytes |
+|---|---|
+| Need for Speed II SE, two recordings | -13.3%, -0.1% |
+| Quake: demo 1, a walk, demo 2 | -10.6%, -4.0%, -0.5% |
+| Half-Life: Uplink | -7.3% |
+| Carmageddon 2, Direct3D and 3dfx | -4.2%, -2.9% |
+| Blood | -1.0% |
+| Tomb Raider, Tomb Raider II, Forsaken | 0 |
+
+| Carmageddon 2, Direct3D, frame | Processor, before and now | Bus | Together |
+|---|---|---|---|
+| 400 | 17.7, 16.8 ms | 15.6, 14.1 | 33.3, 30.9 ms |
+| 600 | 14.9, 14.9 | 13.0, 12.7 | 27.9, 27.6 |
+| 1000 | 8.0, 7.8 | 6.1, 5.8 | 14.1, 13.6 |
+| 2400 | 17.3, 16.4 | 13.1, 11.6 | 30.4, 28.0 |
+| 3000 | 20.2, 19.4 | 15.4, 14.2 | 35.6, 33.6 |
+
+- **The look at a small triangle costs time too**, so a game that gains nothing (Tomb Raider's corners are on whole pixels) stops looking after 64 of them, until its next frame. Ordinary triangles take 3 to 4 clocks more, about 0.5%.
+- It is off with `AA=MSAA` or `TBUFFER` and with any `SCALE` but 1, where the Pi draws finer and such a triangle can show.
+- Tried and left out: the same look earlier, in `ddraw.dll`. It gained nothing in busy frames and cost up to 0.4 ms in the others.
+- Checks: 15,262 random triangles that touch no middle, 10,093 of them left out, and not one that does touch one, worked out a second way in the test. 20 frames of nine recordings drawn from the old and the new bytes: 18 identical, and in two of Need for Speed 176 of 921,600 values are off by 1 of 255. The eight Direct3D test scenes send the same bytes as before, so `d3dcompare.sh` was not needed again. The DOS, OVL, OpenGL and Windows tests pass.
+
 ### Recording a game, and a log of its frames
 1 January 2027, renderer 0.37: [what it does](../pi/README.md#finding-out-what-a-game-did). On the real Zero 2 W: Quake in DOSBox, through the BB48R and the wires, recorded from the page, downloaded (7 MB, 963 frames) and played again whole. 46 MB of Need for Speed recorded and downloaded at 2.7 MB a second, the same byte for byte. Tried: a full disk, an SD card that cannot keep up, a game that breaks off in the middle of a command, and names that lead out of the folder.
 Not yet: the PC's own figures, such as how long the driver waited for the bus, and a graph on the page.
@@ -553,6 +582,7 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 ![Cube and torus](dosbox-demo.png)
 
 ## Known limits
+- With `AA` or a larger drawing size chosen on the Pi's web page and not in `GLIDEISA.CFG`, the PC does not know that the Pi draws finer, and leaves out [triangles too small to see](#triangles-too-small-to-see) at the game's own size. Specks of distant models can then be missing.
 - The PC cannot read the depth buffer back. Reads give black.
 - `grAlphaControlsITRGBLighting`, detail textures, smoothed edges and split even/odd mipmaps are accepted but do nothing.
 - All 5 V comes through one ISA contact (B3). B29 and D16 are spare: add a wire if the Pi reports low voltage.

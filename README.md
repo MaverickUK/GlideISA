@@ -15,7 +15,7 @@ Glide games see our driver in place of 3dfx's. Many OpenGL and Direct3D games of
 
 > **Status: no card exists yet.** Rev A boards have been ordered and are being made (December 2026).
 > The parts have started to run on real hardware: the drawing on a bare Pi Zero 2 W, the card's firmware on a similar chip wired to that Pi, and the settings programs on a Pentium with Windows 95.
-> Games with our driver have only run on emulated PCs. [docs/status.md](docs/status.md) says exactly what has been tested and how.
+> Games with our driver have only run on emulated PCs. [docs/status.md](docs/status.md) says exactly what has been tested and how. [docs/performance.md](docs/performance.md) lists every speed-up.
 
 ## The box
 

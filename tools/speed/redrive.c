@@ -10,6 +10,7 @@
 #include "shape_api.h"
 typedef int s32;
 settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1, 0, 1 };
+__attribute__((weak)) void looks_again(void) { }          /* for drivers from before it */
 static FILE *to; static u32 total, token, swaps;
 u32 hw_in(int r) { switch (r) { case REG_ID: return CARD_ID; case REG_STATUS: return ST_PI_READY | ST_EMPTY | token << 8; case REG_CONSUMED: return total / 4 & 0xffff; case REG_SWAPS: return ++swaps & 0xffff; case REG_VERSION: return 2; } return 0xffff; }
 void hw_out(int r, u32 v) { if (r == REG_CONTROL) token = v >> 8 & 255; }
@@ -109,7 +110,7 @@ int main(int c, char **v) {
     if (c < 3) return 1;
     FILE *f = fopen(v[1], "rb"); fseek(f, 0, 2); long n = ftell(f) / 4; rewind(f); u32 *d = malloc((size_t)n * 4 + 64); n = (long)fread(d, 4, (size_t)n, f); to = fopen(v[2], "wb");
     { extern int line_off; if (getenv("WHOLE")) line_off = 2; }          /* every 1/z as it is, so that two versions must give exactly the same picture */
-    drv.open = 1; drv.w = 640; drv.h = 480; stream_start(); sent_all(); total = 0;
+    drv.open = 1; drv.w = 640; drv.h = 480; looks_again(); stream_start(); sent_all(); total = 0;
     for (long i = 0; i < n;) {
         u32 h = d[i], op = h >> 24, len = h & 0xffff; const u32 *p = d + i + 1; if (i + 1 + len > n) break;
         i += len + 1; if (!h) continue;
@@ -119,7 +120,7 @@ int main(int c, char **v) {
         if (op == GS_WALLS) { fprintf(stderr, "a recording with SHAPES=ON\n"); return 1; }
         if (op == GS_PACKED) { packed(h >> 16 & 255, p, len); continue; }
         if (op == GS_DEPTHLINE) { line[0] = fl(p[0]); line[1] = fl(p[1]); continue; }
-        if (op == GS_SWAP) drv.frames++;
+        if (op == GS_SWAP) { drv.frames++; looks_again(); }
         state_flush(); prim_close(); cmd_bulk((int)op, (int)(h >> 16 & 255), p, 0, len); out_data(p, len);
         if (op == GS_HELLO) { drv.w = (int)(p[2] & 0xffff); drv.h = (int)(p[2] >> 16); sent_all(); }       /* a game that starts again: the Pi has forgotten everything */
     }

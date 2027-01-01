@@ -424,6 +424,29 @@ static void any_shape(const GrVertex *const *v, int nv) {
 /* Culled by the bits of the area: 0 and -0, or the sign. */
 #define CULLED(area) (cull == 1 ? (int)(area).u <= 0 : cull == 2 ? (int)(area).u >= 0 || (area).u == 0x80000000u : !((area).u << 1))
 
+/* Nothing shows of a triangle that lies between the middles of the pixels, as many do in a model far away. They are left out, unless the Pi draws more than
+ * one sample for each of the game's pixels. SMALL: less than 8 pixels, by the bits of twice the area. Only those are looked at, as looking has its price too:
+ * about one in 25 has to be left out to pay for the others. So drv.looks counts them, and at 0 it is over until the next frame. Tomb Raider puts its
+ * corners on whole pixels and never gains. */
+#define SMALL(area) (((area).u & 0x7fffffffu) < 0x41800000u && drv.looks > 0)
+#define FINER(look) (GS_LOOK_GET(look, GS_LOOK_AA) > 1 || GS_LOOK_GET(look, GS_LOOK_SIZE) || GS_LOOK_GET(look, GS_LOOK_DOUBLE))
+/* In 16ths the middles are 8, 24, 40 and so on. Take 8 off, and there is none from one corner to the others if all are alike but for their last four
+ * bits, and none of them lies on one (then those bits are 0), which counts as in. */
+#define GAP(a, b, c) ((((a) ^ (b)) | ((a) ^ (c))) < 16u && (a) & 15 && (b) & 15 && (c) & 15)
+#define FITS_16(n) ((n) - (0x49400000u - 8 - 32768) < 65536u)              /* as in work_out(): what it makes of any other is something else */
+void looks_again(void) { drv.looks = FINER(settings.look) ? 0 : 64; }
+static int unseen(const GrVertex *a, const GrVertex *b, const GrVertex *c) {
+    bits_t i, j, k;
+    i.f = a->x + STEP_16TH; j.f = b->x + STEP_16TH; k.f = c->x + STEP_16TH; i.u -= 8; j.u -= 8; k.u -= 8;
+    if (!GAP(i.u, j.u, k.u)) {
+        i.f = a->y + STEP_16TH; j.f = b->y + STEP_16TH; k.f = c->y + STEP_16TH; i.u -= 8; j.u -= 8; k.u -= 8;
+        if (!GAP(i.u, j.u, k.u)) { drv.looks--; return 0; }
+    }
+    if (!FITS_16(i.u)) return 0;
+    if (drv.looks < 1024) drv.looks += 25;
+    return 1;
+}
+
 #define FLAT (GS_V_ST16 | GS_V_OOW)
 #define BITS(v, nr) (((const u32 *)(v))[nr])
 static int thin(const GrVertex *a, const GrVertex *b, const GrVertex *c);
@@ -433,6 +456,7 @@ static void triangle(const GrVertex *a, const GrVertex *b, const GrVertex *c) {
     drv.tris_in++;
     area.f = AREA2(a, b, c);
     if (CULLED(area) || !drv.open) return;
+    if (SMALL(area) && unseen(a, b, c)) return;
     if (drv.dirty) state_flush();
     f = drv.need & KEEP;
     /* A column or a row of pixels, with nothing but a texture: that is how Blood draws everything. */
@@ -464,6 +488,7 @@ static void polygon(const GrVertex *const *v, int nv) {
      * corners in 16ths of a pixel can give a sliver as long as the screen up to 128 pixels, either way, and a wall cut at the edge of the view often starts with one. */
     for (area.f = 0, i = 1; i + 1 < nv && (area.u & 0x7fffffffu) < 0x43800000u; i++) area.f += AREA2(v[0], v[i], v[i + 1]);
     if (CULLED(area)) return;
+    if (SMALL(area)) { for (i = 1; i + 1 < nv && unseen(v[0], v[i], v[i + 1]); i++) ; if (i + 1 == nv) return; }
     if (drv.dirty) state_flush();
     if (nv <= 8) { any_shape(v, nv); return; }
     for (part[0] = v[0], i = 1; i + 1 < nv; i += 6) { int n; for (n = 1; n < 8 && i + n - 1 < nv; n++) part[n] = v[i + n - 1]; any_shape(part, n); }
@@ -1136,20 +1161,33 @@ static void mesh_draw(mesh_corner_t *a, mesh_corner_t *b, mesh_corner_t *c) {
 }
 #define IAREA(a, b, c) (((b)->x - (a)->x) * ((c)->y - (a)->y) - ((b)->y - (a)->y) * ((c)->x - (a)->x))
 #define ICULLED(area) (cull == 1 ? (area) <= 0 : cull == 2 ? (area) >= 0 : !(area))
+/* As unseen(). area: 256ths of a pixel */
+#define TINY(area) ((area) < 4096 && (area) > -4096)
+static int mesh_unseen(const mesh_corner_t *a, const mesh_corner_t *b, const mesh_corner_t *c) {
+    u32 i = (u32)a->x - 8, j = (u32)b->x - 8, k = (u32)c->x - 8;
+    if (FINER(settings.look)) return 0;
+    if (GAP(i, j, k)) return 1;
+    i = (u32)a->y - 8; j = (u32)b->y - 8; k = (u32)c->y - 8;
+    return GAP(i, j, k);
+}
 static void SHAPE_CALL mesh_tri(mesh_corner_t *a, mesh_corner_t *b, mesh_corner_t *c) {
     int cull = (int)(drv.s.reg[GS_R_MISC] & 3), area = IAREA(a, b, c);
-    drv.tris_in++; if (!ICULLED(area)) mesh_draw(a, b, c);
+    drv.tris_in++; if (!ICULLED(area) && !(TINY(area) && mesh_unseen(a, b, c))) mesh_draw(a, b, c);
 }
 static void SHAPE_CALL mesh_strip(mesh_corner_t *c, int n) {
     int cull = (int)(drv.s.reg[GS_R_MISC] & 3), i, area;
     drv.tris_in += (u32)n - 2;
-    for (i = 0; i + 2 < n; i++, c++) { area = IAREA(c, c + 1, c + 2); if (i & 1) area = -area; if (!ICULLED(area)) mesh_draw(c, c + 1, c + 2); }
+    for (i = 0; i + 2 < n; i++, c++) { area = IAREA(c, c + 1, c + 2); if (i & 1) area = -area; if (!ICULLED(area) && !(TINY(area) && mesh_unseen(c, c + 1, c + 2))) mesh_draw(c, c + 1, c + 2); }
 }
 static void SHAPE_CALL mesh_fan(mesh_corner_t *c, int n, int flat) {
     int cull = (int)(drv.s.reg[GS_R_MISC] & 3), i, area = 0;
     drv.tris_in += (u32)n - 2;
     if (flat) { for (i = 1; i + 1 < n && area < 65536 && area > -65536; i++) area += IAREA(c, c + i, c + i + 1); if (ICULLED(area)) return; if (flat == 1) mesh_off |= 4; }       /* as polygon() */
-    for (i = 1; i + 1 < n; i++) { if (!flat) { area = IAREA(c, c + i, c + i + 1); if (ICULLED(area)) continue; } mesh_draw(c, c + i, c + i + 1); }
+    for (i = 1; i + 1 < n; i++) {
+        if (!flat) { area = IAREA(c, c + i, c + i + 1); if (ICULLED(area)) continue; }
+        if (TINY(area) && mesh_unseen(c, c + i, c + i + 1)) continue;
+        mesh_draw(c, c + i, c + i + 1);
+    }
     mesh_off &= 3;
 }
 static void walls_ask(wall_api_t *a) { if (settings.shapes) { a->flow = wall_flow; a->wave = wall_wave; a->keep = wall_keep; a->model = shape_model; a->draw = wall_draw; } }

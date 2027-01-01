@@ -580,13 +580,47 @@ static void t_texture_corners(void) {
         ok(rstats.bad + rstats.unknown == bad0, "understood"); if (!(n & 6)) ok(sent[1] * 100 < sent[0] * 90, "fewer bytes"); if (!n) printf("  a texture's corners: %d%% of the bytes\n", (int)(sent[1] * 100 / sent[0]));
     }
 }
+/* Triangles between the middles of the pixels are left out. The check works out for itself, in whole 16ths, which middles lie in or on each of them. */
+static int touches(const int *x, const int *y) {
+    for (int py = 8; py < 16 * 40; py += 16) for (int px_ = 8; px_ < 16 * 40; px_ += 16) {
+        int plus = 0, minus = 0;
+        for (int k = 0; k < 3; k++) { int n = (k + 1) % 3, e = (x[n] - x[k]) * (py - y[k]) - (y[n] - y[k]) * (px_ - x[k]); plus |= e > 0; minus |= e < 0; }
+        if (!(plus && minus)) return 1;
+    }
+    return 0;
+}
+#include "shape_api.h"
+static void t_small(void) {
+    static mesh_api_t m; int left = 0, none = 0, wrong = 0, mesh_left = 0, mesh_wrong = 0; open_("triangles between the pixels", 7, 0); srand(5);
+    GrTexInfo i = { 2, 2, 3, 10, tex }; grTexDownloadMipMap(0, 0, 3, &i); grTexSource(0, 0, 3, &i); grTexCombine(0, 1, 0, 1, 0, 0, 0); guColorCombineFunction(4);      // what a mesh can do
+    if ((size_t)&m == (u32)(size_t)&m) grHints(HINT_MESH, (u32)(size_t)&m); else printf("  not low in memory: the meshes' own test is left out\n");
+    for (int n = 0; n < 20000; n++) {
+        int x[3], y[3], x0 = 64 + rand() % 400, y0 = 64 + rand() % 400, size = 2 + rand() % 40; u32 was; GrVertex v[3]; mesh_corner_t c[3]; memset(c, 0, sizeof c);
+        for (int k = 0; k < 3; k++) { x[k] = x0 + rand() % size; y[k] = y0 + rand() % size; v[k] = V((float)x[k] / 16 + rnd(-.03f, .03f), (float)y[k] / 16 + rnd(-.03f, .03f), 255, 0, 0, 255); c[k].x = x[k]; c[k].y = y[k]; c[k].w = GS_STEP(0x3f800000u); c[k].c = 0xffff0000; }
+        if (!((x[1] - x[0]) * (y[2] - y[0]) - (y[1] - y[0]) * (x[2] - x[0]))) continue;
+        int in = touches(x, y); none += !in;
+        looks_again(); was = drv.tris_out; if (n & 1) grDrawTriangle(&v[0], &v[1], &v[2]); else grDrawPolygonVertexList(3, v);
+        if (drv.tris_out == was) { left++; wrong += in; }
+        if (m.start) { int sent; ok(m.start(), "meshes"); was = drv.tris_out; if (n % 3 == 0) m.tri(&c[0], &c[1], &c[2]); else if (n % 3 == 1) m.strip(c, 3); else m.fan(c, 3, n % 3 - 1); sent = drv.tris_out != was; mesh_left += !sent; mesh_wrong += !sent && in; }
+    }
+    ok(!wrong && !mesh_wrong, "one that shows was left out"); ok(left * 10 > none * 5 && left < none * 11 / 10, "about as many as can be"); ok(!m.start || mesh_left == left, "a mesh leaves out the same ones");
+    printf("  triangles between the pixels: %d of %d left out, %d in a mesh\n", left, none, mesh_left);
+    GrVertex a = V(100.6f, 100.1f, 0, 0, 0, 0), b = V(101.4f, 100.2f, 0, 0, 0, 0), c = V(101, 103, 0, 0, 0, 0), q[4] = { a, b, c, V(100.7f, 102.5f, 0, 0, 0, 0) }; u32 was;
+    what = "a polygon between them"; looks_again(); was = drv.tris_out; grDrawPolygonVertexList(4, q); ok(drv.tris_out == was, "left out"); q[3].x = 100.3f; grDrawPolygonVertexList(4, q); ok(drv.tris_out == was + 2, "sent whole if one part shows");
+    what = "a game that gains nothing"; looks_again(); for (int k = 0; k < 64; k++) { GrVertex d = V(101, 100, 0, 0, 0, 0), e = V(103, 100, 0, 0, 0, 0), f = V(101, 103, 0, 0, 0, 0); grDrawTriangle(&d, &e, &f); }
+    was = drv.tris_out; grDrawTriangle(&a, &b, &c); ok(drv.tris_out == was + 1, "stops looking"); grab(); was = drv.tris_out; grDrawTriangle(&a, &b, &c); ok(drv.tris_out == was, "until the next frame");
+    for (int k = 0; k < 4; k++) {
+        what = "when the Pi draws finer"; settings.look = k == 0 ? GS_LOOK_PUT(4, GS_LOOK_AA) : k == 1 ? GS_LOOK_PUT(1, GS_LOOK_SIZE) : k == 2 ? GS_LOOK_PUT(1, GS_LOOK_DOUBLE) : GS_LOOK_PUT(1, GS_LOOK_16BIT); ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens");
+        was = drv.tris_out; grDrawTriangle(&a, &b, &c); ok(drv.tris_out == was + (k < 3), "every triangle is sent, and only then"); grSstWinClose(); settings.look = 0;
+    }
+}
 int main(int argc, char **argv) {
     unsigned fbo; GrHwConfiguration c;
     if (argc > 1) host.record = fopen(argv[1], "wb");
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_name(); t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_from_w(); t_lines(); t_texture_corners(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_intro(); t_speed(); t_flow();
+    t_name(); t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_from_w(); t_lines(); t_texture_corners(); t_big_polygons(); t_two_units(); t_state(); t_small(); t_same(); t_copy(); t_look(); t_intro(); t_speed(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

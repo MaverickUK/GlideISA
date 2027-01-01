@@ -60,7 +60,7 @@ FxBool GAPI grSstWinOpen(u32 hwnd, u32 res, u32 refresh, int color_format, int o
     if (!hw_claim()) { hw_log("Another program is using the card."); return 0; }
     stream_start();
     if (stream_dead()) { hw_release(); return 0; }
-    drv.w = sizes[res][0]; drv.h = sizes[res][1]; drv.open = 1; drv.frames = 0; drv.to_front = 0;
+    drv.w = sizes[res][0]; drv.h = sizes[res][1]; drv.open = 1; drv.frames = 0; drv.to_front = 0; looks_again();
     p = cmd_begin(GS_HELLO, 0, 3);
     p[0] = GS_MAGIC; p[1] = GS_VERSION; p[2] = (u32)drv.w | (u32)drv.h << 16;
     if (settings.look) *cmd_begin(GS_LOOK, 0, 1) = settings.look;
@@ -120,7 +120,7 @@ void GAPI grBufferSwap(int interval) {
     prim_close();
     *cmd_begin(GS_SWAP, 0, 1) = interval < 0 ? 0 : interval > 8 ? 8 : (u32)interval;
     swap_sent();
-    drv.frames++; stat.frames++;
+    drv.frames++; stat.frames++; looks_again();
 }
 int  GAPI grBufferNumPending(void) { return drv.open ? (int)swaps_waiting() : 0; }
 /* Loading screens are often drawn straight to the front buffer. */

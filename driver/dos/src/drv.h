@@ -24,6 +24,7 @@ typedef struct {
     u32 need;                  /* GS_V_* attributes the current state uses, and the two below */
     u32 tris_in, tris_out;
     u32 frames;
+    int looks;                 /* see unseen() */
 } drv_t;
 #define NEED_UNIT1 0x100u         /* texture unit 1 is in use */
 #define NEED_ST1   0x200u         /* and has an s and t of its own */
@@ -54,6 +55,7 @@ void prim_close(void);
 void state_flush(void);
 void settings_use(u32 nr);                            /* GS_USE, or its short form */
 void set_reg(int r, u32 v);
+void looks_again(void);                               /* at the start of a frame */
 void state_changed(void);                             /* after replacing drv.s */
 u32  to_argb(u32 c);
 

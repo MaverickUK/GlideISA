@@ -17,7 +17,7 @@ build/%.obj: src/%.c $(HDR)
 	$(OW) wcc386 $(WFLAGS) -fo=$@ $<
 
 # The same code on a PC, with a pretend card, and the drawing checked with the Pi renderer.
-HOSTC = gcc -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined $(INC)
+HOSTC = gcc -std=gnu11 -O1 -g -fno-pie -no-pie -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined $(INC)
 PKG = $(shell pkg-config --cflags --libs egl glesv2 gbm libdrm)
 build/test_driver: tests/test_driver.c tests/hw_host.c $(SRC:%=src/%.c) ../windows/glide21.c ../../pi/src/render.c ../../pi/src/post.c ../../pi/src/night.c ../../pi/src/torch.c ../../pi/src/enlarge.c ../../pi/src/between.c ../../pi/src/output.c $(HDR)
 	@mkdir -p build
