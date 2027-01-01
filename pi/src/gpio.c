@@ -60,7 +60,7 @@ typedef struct {                                  // shared with the DMA: memory
 typedef struct { uint32_t w[8]; } eight_t;
 static volatile uint32_t *smi, *smi_clock, *dma;  // smi: set while it is in use
 static volatile shared_t *shared;
-static uint32_t shared_bus, shared_handle;
+static uint32_t shared_bus;
 static uint32_t block[BYTES / 4 + 8];             // the last one, as it came
 static bool late;                                // it began before it had the lines
 static int smi_byte;                              // ns, as in the list
@@ -78,8 +78,18 @@ static uint32_t firmware(uint32_t tag, int n, uint32_t a, uint32_t b, uint32_t c
 }
 #define MEM_GET    0x3000c
 #define MEM_LOCK   0x3000d
-#define MEM_UNLOCK 0x3000e
 #define MEM_FREE   0x3000f
+// The 4 KB from it, asked for once after the Pi starts and never given back. The file is in memory, so it goes with a restart, as the 4 KB do.
+// Asking again after some ten minutes without has stopped the firmware for good, about every other time: docs/status.md.
+static uint32_t firmware_page(uint32_t flags) {
+    static const char kept[] = "/run/glide-smi"; unsigned at = 0;
+    FILE *f = fopen(kept, "r"); if (f) { if (fscanf(f, "%x", &at) != 1 || at & 4095) at = 0; fclose(f); }
+    if (at) return at;
+    uint32_t h = firmware(MEM_GET, 3, 4096, 4096, flags); if (!h) return 0;
+    if (!(at = firmware(MEM_LOCK, 1, h, 0, 0))) { firmware(MEM_FREE, 1, h, 0, 0); return 0; }
+    if ((f = fopen(kept, "w"))) { fprintf(f, "%x\n", at); fclose(f); }
+    return at;
+}
 // A DMA channel that Linux may use, but does not.
 static int free_channel(void) {
     uint8_t m[4]; FILE *f = fopen("/proc/device-tree/soc/dma-controller@7e007000/brcm,dma-channel-mask", "rb"); if (!f) return -1;
@@ -108,12 +118,9 @@ bool smi_open(void) {
     if (c < 0) { close(fd); return false; }
     volatile uint32_t *s = map(fd, base + 0x600000), *k = map(fd, base + 0x1010b0), *d = map(fd, base + 0x7000 + (uint32_t)c * 0x100);
     shared = NULL;
-    if ((shared_handle = firmware(MEM_GET, 3, 4096, 4096, base == 0x20000000 ? 0xc : 4))) {
-        shared_bus = firmware(MEM_LOCK, 1, shared_handle, 0, 0);
-        if (shared_bus) shared = map(fd, shared_bus & 0x3fffffff);
-    }
+    if ((shared_bus = firmware_page(base == 0x20000000 ? 0xc : 4))) shared = map(fd, shared_bus & 0x3fffffff);
     close(fd);
-    if (!s || !k || !d || !shared || d[0] & 1) { if (shared_handle) firmware(MEM_FREE, 1, shared_handle, 0, 0); return false; }
+    if (!s || !k || !d || !shared || d[0] & 1) return false;
     k[0] = CLOCK | 1 << 5; usleep(100);           // stop it, then PLLD / 4
     k[1] = CLOCK | 4 << 12; usleep(10); k[0] = CLOCK | 6; usleep(10); k[0] = CLOCK | 6 | 1 << 4; usleep(100);
     s[S_CS] = 0; s[S_A] = 0; s[S_CS] = 1u << 25 | 1u << 13;                    // and forget old errors
@@ -142,7 +149,6 @@ void smi_close(void) {
     gpio_set(P_SOE); mode(P_SOE, 1); gpio_bus(false);
     smi_clock[0] = CLOCK | 1 << 5;
     munmap((void *)shared, 4096); shared = NULL;
-    firmware(MEM_UNLOCK, 1, shared_handle, 0, 0); firmware(MEM_FREE, 1, shared_handle, 0, 0);
 }
 // One block of 128 dwords. SOE# is low for half of a byte's time. SMI takes the byte at the end of that, so the card has the rest to change it.
 bool smi_read(uint32_t *b, int ns) {

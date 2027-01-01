@@ -9,7 +9,7 @@ Last updated 1 January 2027.
 | [Pi cover](../hardware/pi-cover/README.md) | 1 | Fit against models of the Pi and the rev B card | Never printed or fitted. How warm the Pi gets under it |
 | Firmware | 0.3.1 | **On a real chip, the BB48R's: [the whole ISA side](#the-isa-side-on-a-real-chip)**, with the chip playing the PC as well. PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it. `bb48r_link` and `bb48r_self_test` have run on a real BB48R ([link](#the-link-on-real-wires), [ISA side](#the-isa-side-on-a-real-chip)) | A real Pico 2 |
-| Pi renderer | 0.38 | 105,683 pixel checks on a software GPU, 31 of the recordings and the frame log, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
+| Pi renderer | 0.39 | 105,683 pixel checks on a software GPU, 31 of the recordings and the frame log, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
 | DOS driver | 0.21 in `prebuilt`; the newest code needs renderer 0.36 | 259,772 checks against a pretend card; its own code, and [whole demos of Quake with a pretend card](#the-night-to-1-january-2027-what-the-pi-remembers), timed on a real Pentium; Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
 | Windows driver | 0.21 | The real DLLs under Wine (0.17 to 0.21 only compiled; the code after 0.21 in the same start, sharing, Direct3D and answer tests, 21 of them, with a [test build](../driver/windows/README.md) that calls the virtual card), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | **On real Windows 95, with a pretend card: [the eight test scenes](#windows-95-for-the-first-time)**. Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | A real game on real Windows, the card. DirectX 6 and later are not covered |
@@ -508,11 +508,34 @@ Zero 2 W, a recording of Quake at 640x480, as fast as it can, nothing shown, fra
 
 On its HDMI, with a monitor that has these sizes, the output changed each way while the recording played, 60 frames a second at every size. A recording changed to say 800x600 got that size by itself. Not tried: a game that really runs at 800x600, or changes size as it plays. Text and menus are enlarged, not redrawn.
 
-**The Pi's own firmware stopped answering twice that evening**, once while nothing was being drawn. Each time Linux had just asked it for another processor speed, as it does all the time in the normal system. After that the HDMI output cannot start and the processor stays slow until a restart. The cause is not known. The quick start never asks, as it keeps the processor at full speed; `glide_pi.service` now does the same in the normal system. Not proven to be the cure: it needs days without a hang.
+### The Pi's firmware stops answering
+31 December 2026 and 1 January 2027, on the Zero 2 W. Now and then the Pi's own firmware answered nothing any more. HDMI output then cannot start, the card's data is read the slow way, and Mesa's drawing times out, until a restart. **One cause is found, and mended in renderer 0.39.**
 
-**It stopped once more at 22:15**, with the processor already kept at full speed, seconds into the second of two recordings played one after the other. This time the whole Pi went away and came back by itself about a minute later. So a fixed speed is not the cure, or this is another fault. The kernel's messages were lost with the restart. Thirty more plays of the same two recordings did not bring it back. Open.
+**The cause:** each time the renderer started for the card, it asked the firmware for 4 KB of memory that stays in one place, for the DMA. About ten minutes after the last such request, asking again stops the firmware about every other time. Why is not known: the firmware is closed, and its own log (`vclog`) says nothing about it.
 
-**And a fourth time on 1 January 2027**, between 09:47 and 09:51, after ten and a half hours in the normal system at full speed. The Pi was idle, or the renderer was being restarted to put 0.36 in; until then 0.35 had run. This time the kernel's messages were kept: the firmware no longer answered any request. A game still played, 963 frames at 33 a second, but the card's data was read the slow way, as the renderer could not get memory from the firmware for the fast one, and Mesa warned of a drawing call that timed out. The cause is still not known.
+**The cure:** the renderer asks once after the Pi starts, notes the address in `/run/glide-smi`, and uses the same 4 KB at every later start. They are never given back.
+
+How it was shown, with the kernel noting every request to the firmware:
+
+| Done | Times | Firmware stopped |
+|---|---|---|
+| Ten minutes of a renderer that plays a recording, then the old request by itself, no renderer starting | 1 | 1 |
+| The same ten minutes, then renderer 0.39 started | 6 | **0** |
+| Right after each of those six, the old request by hand | 6 | 3 |
+| Whole starts of 0.38, one after the other | 1,073 | 0 |
+| The old request without a pause, also while the graphics go off and on | 143,000 | 0 |
+| The old request once, 0 to 40 ms after the graphics went off | 1,400 | 0 |
+| Five minutes of a recording, then the old request | 2 | 0 |
+| Ten minutes with no renderer running, then the old request | 2 | 0 |
+
+The last two rows are too few to say anything.
+
+**What is left:**
+- The one request after the Pi starts. It normally comes within seconds, and no hang has been seen there. If the first start for the card came much later, the old risk would be there that once.
+- All three hangs seen on 1 January before the search (between 09:47 and 09:51, at 12:11 and at 12:38) had this request as the first without an answer. **Three on 31 December may be something else.** Two came just after Linux had asked for another processor speed, so `glide_pi.service` keeps the processor at full speed, as the quick start does. In the third, at 22:15, the whole Pi went away during the second of two recordings and came back by itself; thirty more plays did not repeat it.
+- Days of use without a hang.
+
+With the firmware stopped, an ordinary restart waits for ever. `sync`, then `echo b | sudo tee /proc/sysrq-trigger`, works.
 
 ## Windows: 3dfx's test programs and GLQuake
 Run under Wine set to Windows 98, with the real DLLs and a virtual card. No damaged commands in any of them.
@@ -642,6 +665,11 @@ Not tried:
 - GTA (23 frames a second, its own pace) and Tomb Raider (21 to 30): the pictures are right by eye.
 - Quake with LibreQuake's levels played its demo loop for 7,065 frames and closed cleanly. In a longer try, one demo and then 14 minutes of Quake's still console, about 50,000 frames came through.
 - Not tried: one game for hours.
+
+**1 January 2027, played live on a CRT**, 640x480 at 60 Hz, renderer 0.38, the Pi's HDMI through a VGA adapter. The adapter tells the Pi nothing about the monitor, and the picture came up all the same:
+- Quake through the wires, played with the keyboard: about 45 to 59 frames a second. The newest driver also ran its demos for 5,000 frames without a fault. The output was changed to 1024x768 and back from the web page while it ran.
+- Tomb Raider through the wires, played: 26 to 30 frames a second, 23 KB a frame in a level. It closed itself once, with nothing wrong in the driver's log. The cause is not known.
+- Carmageddon 2's demo, its 3dfx version in Wine on the Mac, sent over the network and not through the wires: 7 to 11 frames a second. The Mac imitating the PC is the limit there.
 
 DOSBox does not imitate ISA's speed, and USB brings about 1 MB/s, so this shows whether games work, not how fast they will be.
 
