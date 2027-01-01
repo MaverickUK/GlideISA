@@ -1,6 +1,6 @@
 # Status
 
-Last updated 31 December 2026.
+Last updated 1 January 2027.
 
 | Part | Version | Tested how | Not yet tested |
 |---|---|---|---|
@@ -9,9 +9,9 @@ Last updated 31 December 2026.
 | [Pi cover](../hardware/pi-cover/README.md) | 1 | Fit against models of the Pi and the rev B card | Never printed or fitted. How warm the Pi gets under it |
 | Firmware | 0.3.1 | **On a real chip, the BB48R's: [the whole ISA side](#the-isa-side-on-a-real-chip)**, with the chip playing the PC as well. PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it. `bb48r_link` and `bb48r_self_test` have run on a real BB48R ([link](#the-link-on-real-wires), [ISA side](#the-isa-side-on-a-real-chip)) | A real Pico 2 |
-| Pi renderer | 0.31 | 105,276 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
-| DOS driver | 0.21 | 259,373 checks against a pretend card; its own code [timed on a real Pentium](#what-it-costs-the-processor); Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
-| Windows driver | 0.21 | The real DLLs under Wine (0.17 to 0.21 only compiled, and the code after 0.21 in one Carmageddon 2 race, with a [test build](../driver/windows/README.md) that calls the virtual card), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
+| Pi renderer | 0.35 | 105,667 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
+| DOS driver | 0.21 in `prebuilt`; the newest code needs renderer 0.34 | 259,622 checks against a pretend card; its own code, and [whole demos of Quake with a pretend card](#the-night-to-1-january-2027-what-the-pi-remembers), timed on a real Pentium; Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Windows driver | 0.21 | The real DLLs under Wine (0.17 to 0.21 only compiled; the code after 0.21 in the same start, sharing, Direct3D and answer tests, 21 of them, with a [test build](../driver/windows/README.md) that calls the virtual card), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
 | Settings programs | 0.1 | 150,080 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98. All of it was repeated on 30 December with the overclocking sliders: both programs' 12 checks pass, and again on 31 December with four drawing resolutions. Both programs run on a [real PC](#first-run-on-a-real-old-pc-a-packard-bell) | On a real PC: the mouse in DOS, `/16`, `/8` and `/4`, large fonts, `GLIDEISA.CPL` |
 | Experiments (`--lab`, `--web`) | – | 758 frames unchanged with all off; 72,028 checks of the sums; frame generation against real frames ([results](experiments.md)); the web page in Chrome. All of it [on a Pi Zero W](#first-run-on-a-real-pi-a-zero-w), the page over Wi-Fi; the effects on a Zero 2 W too. The page's game name and screenshot button on the Zero 2 W, with Quake and GTA played through the wires, in Chrome. [Night in GTA](mods/README.md) on the Zero 2 W, from a recording and in play | Wi-Fi while reading a real card |
@@ -338,7 +338,7 @@ The model assumes that everything is in the cache, so a real PC is slower: 1.2 t
 - Finding out that a 640x480 picture has not changed takes 3 ms, and longer for reading it from memory. Sending it takes 200 ms.
 
 **Shapes the Pi remembers, 31 December 2026, an experiment: `SHAPES=ON` in `GLIDEISA.CFG`, off by default.** For Quake's monsters, weapons and items. The PC sends a strip of a model's corners once, and after that only its number,
-where the model stands and how light each corner is; the Pi (renderer 0.28) does the rest and makes ordinary triangles of it (`GS_SHAPE` in `glide_stream.h`). `opengl32.dll` knows a strip again by a checksum of its corners. Walls, water and particles go as before. Not in `prebuilt`.
+where the model stands and how light each corner is; the Pi (renderer 0.28) does the rest and makes ordinary triangles of it (`GS_SHAPE` in `glide_stream.h`). `opengl32.dll` knows a strip again by a checksum of its corners. Not in `prebuilt`. Walls, water, sky and particles [came later](#the-night-to-1-january-2027-what-the-pi-remembers).
 
 | Measured on the Packard Bell, `tools/speed/pc` GLSPEED, our OpenGL layer and driver together | Off | On |
 |---|---|---|
@@ -347,7 +347,7 @@ where the model stands and how light each corner is; the Pi (renderer 0.28) does
 
 - **Bytes a frame**, two levels of LibreQuake played by an automatic player: 33.2 to 24.4 KB and 36.1 to 24.9 KB (-26 and -31%), textures included.
 - **The list holds 65,535 shapes**, and then starts again. With half of that it filled up within a level: new corners fell from 6.9 to 4.7% and from 5.6 to 3.5% in those two levels. It takes 1.25 MB of the PC's memory, only with `SHAPES=ON`.
-- **Estimate**: with 4,000 such corners in view, about 15 ms a frame of the processor's time and 3 ms of the bus's. The test's models are made up, and no game has been timed on the PC.
+- **Estimate**: with 4,000 such corners in view, about 15 ms a frame of the processor's time and 3 ms of the bus's. The test's models are made up; real Quake is timed below.
 - **Pictures**: of 80 frames from both ways of playing, 76 are alike but for at most 130 pixels on edges; three more differ in when a message was shown, and in the last the two games had drifted apart. The renderer's test compares shapes in view with the PC's own triangles exactly.
 - **Peter's second game**, played by hand in DOSBox with LibreQuake: 21.1 to 12.8 KB a frame without textures, 33.5 to 18.7 in busy frames. Of 12 pairs of pictures none differs by more than 3 pixels.
 - **Real Quake on a real PC, with a card that is not there** (Pentium MMX 200, `timedemo`, no sound; the driver waits as long as a bus of 3.5 MB/s would, which is an estimate, and the Pi is taken to keep up): demo1 40.7 to **49.0** frames a second, demo2 45.0 to **52.1**, demo3 36.7 to **42.6**. Without the wait demo1 goes from 50.1 to 60.9.
@@ -358,7 +358,7 @@ where the model stands and how light each corner is; the Pi (renderer 0.28) does
 - Not yet: the card, Windows (Wine crashes where the tests ran), or any game other than Quake.
 
 **After 0.21, 31 December 2026: less to send for games with a z-buffer.** In any ordinary view 1/z follows from 1/w along a straight line. The driver finds that line by itself, sends it once (`GS_DEPTHLINE`), and then leaves out every 1/z that is on it, a second 1/w that is the same as the first, and the place of a corner that comes again with another texture position or shade (`GS_K_FROMW` in `glide_stream.h`). Not yet in `prebuilt`.
-**The Pi needs renderer 0.31 before such a driver is used; an earlier one draws none of these triangles.** All of this is simulated or counted, except where the Zero 2 W is named; the Packard Bell has not timed it.
+**The Pi needs renderer 0.31 before such a driver is used; an earlier one draws none of these triangles.** All of this is simulated or counted, except where the Zero 2 W is named. The Packard Bell timed it later: a triangle with depth from 1/w takes 505 to 1,008 clocks, with a z-buffer 544 to 938, with fog as well 862 to 1,424.
 
 - **Carmageddon 2**, 1,570 frames of a race drawn again: triangles 58.8 to 42.3 KB a frame, everything 78.7 to 62.3 KB (-21%).
 - **Clocks a triangle**, counted on an emulated Pentium with the bus at 57 clocks a byte (3.5 MB/s, an estimate). `tools/speed/dos.py`, and `direct3d.py` after a few frames of warming up:
@@ -375,6 +375,52 @@ where the model stands and how light each corner is; the Pi (renderer 0.28) does
 - Pictures: 48 made-up scenes the same with and without it; in six frames of the race at most 139 of 307,200 pixels differ, single ones along edges where two surfaces meet. The real DLL on an emulated 386 sends the same as the PC build in 60 more scenes.
 - On the Zero 2 W both recordings of 300 frames play in the same time, 15 times each, and the last picture differs in 15 pixels.
 - No Direct3D game has been recorded with it: the demos used before are no longer here. The Windows DLLs were built, not run in a game.
+
+### The night to 1 January 2027: what the Pi remembers
+All of this is in the source and not in `prebuilt`. It **needs renderer 0.34 or later**; an earlier one leaves things out of the picture. The card has still not been in a PC: "pretend card" means that the driver waits as long as a bus of 3.5 MB/s would, an estimate.
+
+**Real Quake on the Packard Bell** (Pentium MMX 200, `timedemo`, 640x480, no sound, pretend card, the Pi taken to keep up), frames a second. GLQuake on that PC's Voodoo 2 gave 42.3 for demo1.
+
+| | demo1 | demo2 | demo3 |
+|---|---|---|---|
+| `SHAPES=OFF`, now | 41.1 | 45.9 | 38.6 |
+| `SHAPES=ON`, the evening before | 49.0 | 52.0 | 42.5 |
+| **`SHAPES=ON`, now** | **116.6** | **131.2** | **110.1** |
+| Bytes a frame: off, on | 17,500, 6,988 | -, 6,420 | -, 6,920 |
+
+What is left in demo1 is mostly Quake itself: of 1.7 million clocks a frame, 0.7 go on reading the demo file, which play does not do. What the Pi now remembers or works out, only with `SHAPES=ON` (`glide_stream.h` has each command):
+- **Walls** (`GS_WALL`): a wall's corners go once, then 2 bytes a frame, whichever way the game looks at it. Water's wobble and the two moving skies are worked out on the Pi from one or four numbers a frame. Particles go as a place and a size.
+- **Monsters' light** (`GS_LIGHTS`): Quake lights a model from a table of 162 directions. The table goes once, and then one number for each strip.
+- **Letters and other still things**: 2 bytes each while they do not move, in all OpenGL games.
+
+And for every game, with or without that:
+- **Settings by number** (`GS_SET`): going back to a texture or a blending costs 2 bytes, and the triangles before and after stay in one command.
+- **Only the changed part of a texture** is sent again, such as the light of a flickering lamp.
+- **Blood's columns and rows**, one pixel wide, go as what changed since the last one: 3 to 5 bytes instead of 20. Its recording went from 99.8 to 29.7 MB, 27.6 KB a frame standing still instead of 97, with 40 pictures identical. On the Packard Bell a column takes 515 clocks instead of 1,008. Driver and bus together: about 20 ms a frame instead of about 50, worked out.
+  Blood itself, playing its own demo through the BB48R and the wires: 22 to 59 frames a second, where it was 7. The other games' recordings give the same bytes as without this.
+
+| KB a frame, simulated | Before | Now |
+|---|---|---|
+| LibreQuake demo1, demo2, demo3, `SHAPES=ON` | 15.6, 13.1, 9.1 | 8.3, 5.6, 5.3 |
+| Tomb Raider, two recordings drawn again, all of it | 25.2, 36.0 MB | 21.3, 30.6 MB |
+| GTA, the same | 3.37 MB | 2.94 MB |
+| Quake II demo, `SHAPES=ON` | 25.4 | 24.5 |
+
+**Mistakes found and mended.** The first three were there before tonight:
+- **A lost "frame done", which could stop the 3D** (renderer 0.35). When a block arrives damaged, the Pi drops its READY line for 12 ms to get it again. A frame finished in those 12 ms was never counted by the card, but the driver waits for every one: closing a game could take minutes and end in "The card did not finish", and after three the 3D would have stopped. The real card would have done the same. Seen once in Quake and once in Blood. With one block in 100 damaged on purpose, over the real wires: 2 of 8,379 lost before, 0 of 32,207 now, with 496 blocks sent again. The card's firmware needs no change.
+- **The driver could lose patience during the start-up animation**, when the Pi takes about 6 seconds over a game's first picture. It counted 6 million port reads, which on a quick bus may be only 2 or 3 seconds (worked out), and then the 3D stopped for good. Now it goes by the PC's clock: 15 seconds.
+- A wall that the edge of the view cut so that it began with a long sliver could vanish: the driver judged which way it faced from the sliver alone.
+- Two walls in the same place pushed each other out of the list for ever, so they were never remembered and could flicker against their light map (Half-Life, Quake II).
+- Forsaken refused our Direct3D: [it expects Windows' two software renderers in the list before the card](compatibility.md). Now they are there. Carmageddon 2's Direct3D version sends the same bytes as before, as far as it runs in the emulation; the other Direct3D games have not been tried again with this.
+- After 16,383 walls, two or three levels, every wall went to the wrong place.
+- A block lost on the way to the Pi took everything after it in the command along. Now it costs only what was in it.
+- Two checks were wrong themselves: a Windows test still expected an older `PISPEED=FAST`, and the DOSBox link gave up waiting much sooner than a real PC would.
+
+**The Zero 2 W** draws recordings at 80, 234 and 224 frames a second (LibreQuake demos 1 to 3), 79 (Carmageddon 2), 160 (Half-Life), 266 (GTA) and 44 (the busiest part of Blood, 41 before). The bus brings less than that in all of them.
+
+**How it was tested**: 259,622 driver checks; the real OVL on an emulated 386 sends the same bytes as the PC build in 171 scenes; 105,667 renderer checks; 2,358 checks of `opengl32.dll`'s code, driver and renderer together against the same scene sent the long way (`cd driver/opengl && make test`), and thousands more random scenes; Windows, 21 of 21 tests with the test build. Mistakes planted on purpose were caught. New: real recordings with damage put in at random, over 6,000 plays, never made the renderer take a wrong step (`pi/tests/damage.c`); and the link's test now counts the "frame done" signals.
+**On real wires**: LibreQuake's three demos with `SHAPES=ON`, 963 frames each at 30 to 46 a second, and Blood, all with the newest driver. With the renderer restarted in the middle of a game, the game waits 15 seconds, goes on without a picture and ends by itself; the next game is normal. The pictures are right by eye.
+**Not tested**: the card, Windows on a real PC, and `SHAPES=ON` in a game other than Quake, Quake II and Half-Life: Uplink (those two under Wine). It stays off until it has run with the card.
 
 ## Three more commercial demos
 Extreme Assault (DOS), Outlaws and Turok (Windows) run with the virtual card. [Details](games.md), and [what they showed up](compatibility.md).
@@ -459,7 +505,7 @@ Not checked: real Windows, sound, or a comparison with a real Voodoo.
 | Asked for by the BB48R over the real wires | The first picture came 3.3 s later: 3 for the animation, 0.3 to get ready. Then 6.7 MB/s, and 4 of 4 pictures right |
 
 - The game's pictures are the same with it as without, in six picture settings: 102 checks, on a software GPU and on the Pi's, with frames of the animation drawn between the pieces of the game's own data.
-- The driver gives up on a card that does nothing for about 4 seconds or more, so the animation must not get longer.
+- Driver 0.21 gives up on a card that does nothing for about 4 seconds or more, so the animation must not get longer. The newest source waits 15.
 - **The Windows driver 0.17 has only been compiled.** Its tests need Wine on a real x86 processor: on the Mac's emulated one the driver's port instructions stop it, 0.16 as well. The file it shares with the DOS driver, which sends the command, is tested there.
 - Not tried: a real card, a real game with the animation on.
 
@@ -520,7 +566,11 @@ Not tried:
 - Games one after the other started without touching the board or the Pi. A Quake recording sent without DOSBox arrived whole, 100 of 100 frames.
 - Once, before the last changes, Quake ran but DOSBox's window kept showing DOS. The cause is not known; it has not come back since.
 
-Not tried: a long session.
+**The night to 1 January 2027**, with the newest driver and renderer 0.35:
+- Blood played its own demos four times, 45,663 frames in about 20 minutes of play, at 35 to 36 frames a second, 21 KB each. Every time it closed the 3D cleanly. An earlier run that night ended in the lost "frame done" [described above](#the-night-to-1-january-2027-what-the-pi-remembers). The Pi was at 39 degrees.
+- GTA (23 frames a second, its own pace) and Tomb Raider (21 to 30): the pictures are right by eye.
+- Quake with LibreQuake's levels played its demo loop for 7,065 frames and closed cleanly. In a longer try, one demo and then 14 minutes of Quake's still console, about 50,000 frames came through.
+- Not tried: one game for hours.
 
 DOSBox does not imitate ISA's speed, and USB brings about 1 MB/s, so this shows whether games work, not how fast they will be.
 
@@ -528,6 +578,8 @@ DOSBox does not imitate ISA's speed, and USB brings about 1 MB/s, so this shows 
 - **[One lighting system for many games](mods/plan.md)**: torches, gunfire and glowing things that light the scene, with a short profile for each game. Quake first.
 - Detail textures (3dfx's test 21, and some games' close-up walls).
 - Glide 3 (`glide3x.dll`) for Windows, for later games such as Diablo II.
+- **DirectX 6** in `ddraw.dll`, after DirectX 5 games have run on real Windows with the card. Now such games are told "not available" and stop, for example Half-Life: Uplink in its Direct3D mode.
+  It is a new set of interfaces, two textures in one pass (the Pi can already draw those), more freely laid out corners and compressed textures. DirectX 7 only if a game makes it worth it; not 8 or later.
 - Custom Quake: the Pi holds the maps and textures, the PC sends only positions. A few KB a frame.
 - **Rev B must use all three 5 V contacts (B3, B29, D16), and share the load between them.** The design on the `rev-b` branch joins all three, but B29 and D16 reach the Pi through 70 and 118 mm of 0.6 mm track, against 47 mm of 1.5 mm for B3. So B3 would still carry more than half (an estimate from the copper, for a bare board with nothing measured).
   Before ordering: widen those two to 1.5 mm or more, or give 5 V an area of copper, and add a check to `verify.py` that fails if a 5 V contact is not joined.

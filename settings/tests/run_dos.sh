@@ -1,7 +1,7 @@
 #!/bin/bash
 # Works GLIDMIND.EXE from the keyboard in DOSBox and checks the files it leaves. Needs DOSBox, Xvfb and xdotool.
 cd "$(dirname "$0")/.." || exit 1
-T=$(mktemp -d); export DISPLAY=:$((RANDOM % 300 + 500)) SDL_AUDIODRIVER=dummy HOME=$T; Xvfb $DISPLAY -screen 0 800x600x24 >/dev/null 2>&1 & X=$!; trap 'kill $X 2>/dev/null; rm -rf "$T"' EXIT; sleep 1
+T=$(mktemp -d); export DISPLAY=:$((RANDOM % 300 + 500)) SDL_AUDIODRIVER=dummy HOME=$T; Xvfb $DISPLAY -screen 0 800x600x24 >/dev/null 2>&1 & X=$!; trap 'kill $X 2>/dev/null; rm -rf "$T"' EXIT; for i in 1 2 3 4 5 6 7 8 9; do sleep 1; xdotool getdisplaygeometry >/dev/null 2>&1 && break; done
 mkdir -p $T/c/GLIDE $T/c/QUAKE $T/c/RAIDER; cp "${1:-build/GLIDMIND.EXE}" $T/c/GLIDE/GLIDMIND.EXE; printf '; Mine\r\nAA=TBUFFER\r\nMYLINE=7\r\n' > $T/c/RAIDER/GLIDEISA.CFG
 n=0; fail=0
 use() { local a=$1 m=$2 k; shift 2; printf '[sdl]\noutput=surface\n[dosbox]\nmachine=%s\n[cpu]\ncore=auto\ncycles=max\n[autoexec]\nmount c %s\nc:\ncd \\GLIDE\nGLIDMIND %s\necho LEFT > \\DONE.TXT\n' $m $T/c "$a" > $T/conf; rm -f $T/c/DONE.TXT

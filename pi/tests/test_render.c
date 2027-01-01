@@ -533,7 +533,7 @@ static void shape_model(int stand) {        // x and y from the middle of 0-255,
     if (stand == 1) m[14] = 26.5f; gs_cmd(&g, GS_MODEL, GS_M_MATRIX, 16); for (int i = 0; i < 16; i++) gs_w(&g, gs_f(m[i])); }
 static void shape_view(void) { static const float v[5] = { W / 2, W / 2, H / 2, H / 2, 1 }; gs_cmd(&g, GS_MODEL, GS_M_VIEW, 5); for (int i = 0; i < 5; i++) gs_w(&g, gs_f(v[i])); }
 static void shape_send(int nr, bool fan) { int n = shape_n[nr]; gs_cmd(&g, GS_SHAPE, 0, 1 + 2 * n); gs_w(&g, (uint32_t)nr | (fan ? (uint32_t)GS_SHAPE_FAN : 0));
-    for (int i = 0; i < n; i++) { const uint8_t *p = shape_xyz[nr][i]; gs_w(&g, (uint32_t)(p[0] | p[1] << 8 | p[2] << 16)); gs_w(&g, (uint32_t)(uint16_t)shape_st[nr][i][0] | (uint32_t)(uint16_t)shape_st[nr][i][1] << 16); } }
+    for (int i = 0; i < n; i++) { const uint8_t *p = shape_xyz[nr][i]; gs_w(&g, (uint32_t)(p[0] | p[1] << 8 | p[2] << 16) | (uint32_t)((nr * 31 + i * 17) % GS_NORMALS) << 24); gs_w(&g, (uint32_t)(uint16_t)shape_st[nr][i][0] | (uint32_t)(uint16_t)shape_st[nr][i][1] << 16); } }
 static void shape_draw(int first, int count, int flags) {
     uint8_t b[400] = { 0 }; int n = 0; for (int i = first; i < first + count; i++) { memcpy(b + n, shape_l[i], (size_t)shape_n[i]); n += shape_n[i]; }
     int d = flags & GS_SHAPES_SAME ? 0 : (n + 3) / 4; gs_cmd(&g, GS_SHAPES, flags, 1 + d); gs_w(&g, (uint32_t)first | (uint32_t)count << 16); for (int i = 0; i < d; i++) { uint32_t v; memcpy(&v, b + 4 * i, 4); gs_w(&g, v); } }
@@ -565,6 +565,12 @@ static void t_shapes(void) {
         gs_clear(&g, 0xff203040, 0xffff); shape_draw(0, 30, cull | GS_SHAPES_SAME); static uint8_t first[W * H * 4]; memcpy(first, px, sizeof first); grab(); ok(!memcmp(first, px, sizeof first), "not the same when drawn again without the light");
         gs_clear(&g, 0xff203040, 0xffff); shape_l[4][1] ^= 255; shape_draw(0, 30, 3); grab(); ok(px[(24 * W + 32) * 4] == 0x20 && px[(24 * W + 32) * 4 + 2] == 0x40, "drawn, though it was not to be");
         gs_clear(&g, 0xff203040, 0xffff); shape_draw(0, 30, cull | GS_SHAPES_SAME); grab(); memcpy(first, px, sizeof first); gs_clear(&g, 0xff203040, 0xffff); shape_draw(0, 30, cull); grab(); ok(!memcmp(first, px, sizeof first), "light that was only kept is lost");
+        for (int k = 0; k < 2; k++) {                                         // light from a table, against the same as bytes
+            float by = k ? 190 : 120; uint32_t was = rstats.bad; gs_cmd(&g, GS_LIGHTS, 0, 1 + GS_NORMALS); gs_w(&g, (uint32_t)(k * 15)); for (int i = 0; i < GS_NORMALS; i++) gs_w(&g, gs_f(i * 0.0101f + k * .3f - .02f));
+            static uint8_t kept[30][12]; memcpy(kept, shape_l, sizeof kept); for (int nr = 0; nr < 30; nr++) for (int i = 0; i < shape_n[nr]; i++) { float l = ((nr * 31 + i * 17) % GS_NORMALS * 0.0101f + k * .3f - .02f) * by + .5f; shape_l[nr][i] = (uint8_t)(l < 0 ? 0 : l > 255 ? 255 : l); }
+            gs_clear(&g, 0xff203040, 0xffff); shape_draw(0, 30, cull); grab(); memcpy(first, px, sizeof first); memcpy(shape_l, kept, sizeof kept); shape_draw(0, 30, 3); gs_clear(&g, 0xff203040, 0xffff);
+            gs_cmd(&g, GS_SHAPES, (uint32_t)cull | GS_SHAPES_LIT, 3); gs_w(&g, 30u << 16); gs_w(&g, (uint32_t)(k * 15)); gs_w(&g, gs_f(by)); grab(); ok(!differ(first, px, 2) && rstats.bad == was, "another light from a table");
+            gs_clear(&g, 0xff203040, 0xffff); shape_draw(0, 30, cull | GS_SHAPES_SAME); grab(); ok(!differ(first, px, 2), "light from a table was not kept"); }
     }
     // A floor from before the viewer to behind: seen up to the horizon line that its far end reaches, and nothing above it
     static const uint8_t floor_[4][3] = { { 0, 126, 0 }, { 255, 126, 0 }, { 0, 126, 255 }, { 255, 126, 255 } }; shape_setup("a shape partly behind the viewer"); memcpy(shape_xyz[0], floor_, sizeof floor_); shape_n[0] = 4;
@@ -575,7 +581,177 @@ static void t_shapes(void) {
     rstats.bad = bad; begin("shapes that make no sense"); shape_send(0, false); shape_send(2, false); run(); ok(rstats.bad == ++bad, "a number was left out"); shape_draw(1, 1, 0); run(); ok(rstats.bad == ++bad, "an unknown one");
     gs_cmd(&g, GS_SHAPES, 0, 1); gs_w(&g, 1u << 16); run(); ok(rstats.bad == ++bad, "no light"); gs_cmd(&g, GS_SHAPES, 4, 1); gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "none at all"); gs_cmd(&g, GS_MODEL, 20, 2); gs_w(&g, 0); gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "too many values");
     gs_cmd(&g, GS_SHAPE, 0, 5); for (int i = 0; i < 5; i++) gs_w(&g, i ? 0 : 1); run(); ok(rstats.bad == ++bad, "two corners"); shape_view(); gs_cmd(&g, GS_MODEL, GS_M_MATRIX, 16); for (int i = 0; i < 16; i++) gs_w(&g, i & 1 ? 0x7fc00000u : 0x7f7fffffu); shape_draw(0, 1, 0); grab(); ok(rstats.bad == bad, "a wild matrix");
+    shape_setup("light that makes no sense"); shape_view(); shape_model(0); shape_send(0, false); run(); bad = rstats.bad;
+    #define LIT(table, f, n) gs_cmd(&g, GS_SHAPES, GS_SHAPES_LIT, n); gs_w(&g, 1u << 16); if (n > 1) gs_w(&g, table); if (n > 2) gs_w(&g, f); run(); ok(rstats.bad == ++bad, "a light from nowhere");
+    LIT(0, 0, 3) LIT(GS_LIGHT_TABLES, 0, 3) LIT(0, 0x7fc00000u, 3) LIT(0, 0, 2) LIT(0, 0, 1)
+    gs_cmd(&g, GS_LIGHTS, 0, GS_NORMALS); for (int i = 0; i < GS_NORMALS; i++) gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "a table that is too short"); gs_cmd(&g, GS_LIGHTS, 0, 1 + GS_NORMALS); for (int i = 0; i <= GS_NORMALS; i++) gs_w(&g, GS_LIGHT_TABLES); run(); ok(rstats.bad == ++bad, "a table too many");
     begin("a new game knows no shapes"); shape_draw(0, 1, 0); run(); ok(rstats.bad == ++bad, "still there"); rstats.bad = 0;
+}
+// Walls that the Pi remembers, against the same polygons worked out by the PC.
+static void wall_send(int nr, int n, bool two, const float (*c)[7]) { int k = two ? 7 : 5; gs_cmd(&g, GS_WALL, 0, 1 + n * k); gs_w(&g, (uint32_t)nr | (two ? (uint32_t)GS_WALL_TWO : 0)); for (int i = 0; i < n; i++) for (int j = 0; j < k; j++) gs_w(&g, gs_f(c[i][j])); }
+static void walls_draw(const int *nr, int n, int flags) { gs_cmd(&g, GS_WALLS, flags, (n + 1) / 2); for (int i = 0; i < n; i += 2) gs_w(&g, (uint32_t)nr[i] | (uint32_t)(i + 1 < n ? nr[i + 1] : (int)GS_WALL_NONE) << 16); }
+static void t_walls(void) {
+    enum { N = 21 }; static float c[N][GS_WALL_MOST][7]; static int n[N], all[N]; static uint8_t want_[W * H * 4]; uint32_t bad = rstats.bad;
+    for (int i = 0; i < N; i++) { n[i] = i == 20 ? GS_WALL_MOST : 3 + rand() % 7; all[i] = i; float mx = rand() % 160 + 48, my = rand() % 160 + 48, z = rand() % 256, r = 10 + rand() % 40;
+        for (int k = 0; k < n[i]; k++) { float a = k * 6.2831853f / n[i]; c[i][k][0] = mx + r * cosf(a); c[i][k][1] = my + (i & 1 ? -r : r) * sinf(a); c[i][k][2] = z + k % 2; for (int e = 3; e < 7; e++) c[i][k][e] = (float)(rand() % 256); } }
+    for (int two = 0; two < 2; two++) for (int cull = 0; cull < 3; cull++) for (int flow = 0; flow < 2 - two; flow++) {
+        static char nm[60]; snprintf(nm, sizeof nm, "walls, cull %d%s%s", cull, two ? ", two textures" : "", flow ? ", flowing" : ""); shape_setup(nm);
+        #define BOTH if (two) { gs_state(&g, GS_R_TEXADDR1, 0x10000); gs_state(&g, GS_R_TEXFORMAT1, gs_texfmt(3, 0, 0, 3)); gs_state(&g, GS_R_TEXMODE1, 0); gs_state(&g, GS_R_TEXCOMBINE, gs_combine(3, 1, 0, 1, 0)); }
+        BOTH
+        for (int i = 0; i < N; i++) for (int k = 1; k + 1 < n[i]; k++) {
+            int q[3] = { 0, k, k + 1 }; uint32_t d[3][6]; float x[3], y[3];
+            for (int j = 0; j < 3; j++) { const float *v = c[i][q[j]]; float w = 27 + v[2] / 64, oow = 1 / w; uint32_t b; x[j] = roundf((W / 2 + (v[0] - 128) * .2f / w * (W / 2)) * 16) / 16; y[j] = roundf((H / 2 - (v[1] - 128) * .2f / w * (H / 2)) * 16) / 16;
+                memcpy(&b, &oow, 4); d[j][1] = GS_STEP(b) << 10; d[j][0] = (uint32_t)((int)(x[j] * 16) & 0xffff) | (uint32_t)(int)(y[j] * 16) << 16; for (int e = 0; e < 4; e++) d[j][2 + e] = gs_f(v[3 + e] * oow); }
+            float area = (x[1] - x[0]) * (y[2] - y[0]) - (y[1] - y[0]) * (x[2] - x[0]); if ((cull == 1 && area < 0) || (cull == 2 && area > 0)) continue;
+            gs_cmd(&g, two ? GS_TRIS2 : GS_TRIS, GS_V_OOW | GS_V_STF, two ? 18 : 12); for (int j = 0; j < 3; j++) for (int e = 0; e < (two ? 6 : 4); e++) gs_w(&g, d[j][e]); }
+        grab(); memcpy(want_, px, sizeof want_); { int seen = 0; for (int i = 0; i < W * H; i++) seen += px[i * 4] != 0x20 || px[i * 4 + 2] != 0x40; ok(seen > W * H / 20, "a picture"); }
+        shape_setup(nm); BOTH shape_view(); shape_model(0);
+        for (int i = 0; i < N; i++) { static float o[GS_WALL_MOST][7]; memcpy(o, c[i], sizeof o); if (flow) for (int k = 0; k < n[i]; k++) o[k][3] = o[k][4] = 7; wall_send(i, n[i], two, o); }
+        if (!flow) { walls_draw(all, 1, cull); walls_draw(all + 1, N - 1, cull); }
+        else { int len = 0; for (int i = 0; i < N; i++) len += 1 + n[i]; gs_cmd(&g, GS_FLOWS, cull, len); for (int i = 0; i < N; i++) { gs_w(&g, (uint32_t)i); for (int k = 0; k < n[i]; k++) gs_w(&g, (uint32_t)(int)(c[i][k][3] * 16) | (uint32_t)(int)(c[i][k][4] * 16) << 16); } }
+        grab(); int m = differ(want_, px, 8); if (m > 6) printf("  %s: %d pixels\n", nm, m); ok(m <= 6, "not as the PC's polygons"); ok(rstats.bad == bad, "a good command was refused");
+        if (flow) { memcpy(want_, px, sizeof want_); gs_clear(&g, 0xff203040, 0xffff); walls_draw(all, N, cull); grab(); ok(!differ(want_, px, 0), "the new s, t were not kept"); }
+    }
+    for (int s = 0; s < 3; s++) for (int cull = 0; cull < 3; cull++) {      // wobbling: as its triangles, moved beforehand
+        static char nm[40]; snprintf(nm, sizeof nm, "walls under water, model %d, cull %d", s, cull); float p = .7f + cull; int nr = 0, zero = 0;
+        for (int wave = 0; wave < 2; wave++) { shape_setup(nm); shape_view(); shape_model(s);
+            for (int i = 0; i < N; i++) { static float o[GS_WALL_MOST][7]; memcpy(o, c[i], sizeof o); if (!wave) for (int k = 0; k < n[i]; k++) { const float *v = c[i][k]; o[k][0] += 8 * sinf(v[1] * .05f + p) * sinf(v[2] * .05f + p); o[k][1] += 8 * sinf(v[0] * .05f + p) * sinf(v[2] * .05f + p); }
+                if (wave) { wall_send(i, n[i], false, o); continue; }
+                for (int k = 1; k + 1 < n[i]; k++) { float t[3][7]; memcpy(t[0], o[0], 28); memcpy(t[1], o[k], 56); wall_send(nr, 3, false, (const float (*)[7])t); walls_draw(&zero, 1, cull); } }
+            if (wave) { gs_cmd(&g, GS_WALLS, cull | GS_WALLS_WAVE, 1 + (N + 1) / 2); gs_w(&g, gs_f(p)); for (int i = 0; i < N; i += 2) gs_w(&g, (uint32_t)i | (uint32_t)(i + 1 < N ? i + 1 : (int)GS_WALL_NONE) << 16); }
+            grab(); if (!wave) memcpy(want_, px, sizeof want_); }
+        int seen = 0, m = differ(want_, px, 8); for (int i = 0; i < W * H; i++) seen += px[i * 4] != 0x20 || px[i * 4 + 2] != 0x40; if (m) printf("  %s: %d pixels\n", nm, m); ok(m <= 3, "not as the PC's triangles"); if (getenv("TELL")) printf("  %s: %d seen\n", nm, seen); ok(seen > (s == 2 ? cull ? -1 : 20 : W * H / 30), "a picture"); ok(rstats.bad == bad, "a good command was refused"); }
+    for (int sky = 0; sky < 2; sky++) for (int s = 0; s < 3; s++) {          // water and sky: as walls whose s and t are what they should become
+        static char nm[40]; snprintf(nm, sizeof nm, "%s, model %d", sky ? "sky" : "water", s); float p = 1.3f + s, eye[3] = { 100, 90, 300 }, by = s == 1 ? 256 * 21 + 64 : 0; int nr[N];
+        for (int i = 0; i < N; i++) nr[i] = i;
+        for (int way = 0; way < 2; way++) { shape_setup(nm); shape_view(); shape_model(s);
+            for (int i = 0; i < N; i++) { static float o[GS_WALL_MOST][7]; memcpy(o, c[i], sizeof o);
+                for (int k = 0; k < n[i]; k++) { float a = c[i][k][3] + by, b = c[i][k][4] - by, d = o[k][0] - eye[0], e = o[k][1] - eye[1], h = (o[k][2] - eye[2]) * 3, l = 756 / sqrtf(d * d + e * e + h * h);
+                    if (way) { o[k][3] = a; o[k][4] = b; } else if (sky) { o[k][3] = p + d * l; o[k][4] = p + e * l; } else { o[k][3] = a + 32 * sinf(b / 32 + p); o[k][4] = b + 32 * sinf(a / 32 + p); } }
+                wall_send(i, n[i], false, o); }
+            if (!way) walls_draw(nr, N, 0);
+            else { gs_cmd(&g, GS_WALLS, sky ? GS_WALLS_SKY : GS_WALLS_WATER, (sky ? 4 : 1) + (N + 1) / 2); for (int e = 0; sky && e < 3; e++) gs_w(&g, gs_f(eye[e])); gs_w(&g, gs_f(p)); for (int i = 0; i < N; i += 2) gs_w(&g, (uint32_t)i | (uint32_t)(i + 1 < N ? i + 1 : (int)GS_WALL_NONE) << 16); }
+            grab(); if (!way) memcpy(want_, px, sizeof want_); }
+        int m = differ(want_, px, 12), seen = 0; for (int i = 0; i < W * H; i++) seen += px[i * 4] != 0x20 || px[i * 4 + 2] != 0x40; if (m) printf("  %s: %d pixels\n", nm, m); ok(m <= W * H / 200, "not the same texture"); ok(s == 2 || seen > W * H / 30, "a picture"); ok(rstats.bad == bad, "a good command was refused");
+    }
+    shape_setup("water and sky that make no sense"); shape_view(); shape_model(0); { static const float f[4][7] = { { 0 } }; wall_send(0, 4, false, f); wall_send(1, 4, true, f); } run(); bad = rstats.bad;
+    gs_cmd(&g, GS_WALLS, GS_WALLS_WATER, 1); gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "water, but no wall"); gs_cmd(&g, GS_WALLS, GS_WALLS_SKY, 4); for (int i = 0; i < 4; i++) gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "sky, but no wall");
+    gs_cmd(&g, GS_WALLS, GS_WALLS_SKY, 5); for (int i = 0; i < 4; i++) gs_w(&g, i == 1 ? 0x7fc00000u : 0); gs_w(&g, 0xffff0000u); run(); ok(rstats.bad == ++bad, "no number for the player's place"); gs_cmd(&g, GS_WALLS, GS_WALLS_WATER | GS_WALLS_SKY, 5); for (int i = 0; i < 4; i++) gs_w(&g, 0); gs_w(&g, 0xffff0000u); run(); ok(rstats.bad == ++bad, "both at once");
+    gs_cmd(&g, GS_WALLS, GS_WALLS_WATER, 2); gs_w(&g, 0); gs_w(&g, 0xffff0001u); run(); ok(rstats.bad == ++bad, "water with two textures");
+    gs_cmd(&g, GS_WALLS, GS_WALLS_WAVE, 1); gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "a wobble, but no wall"); gs_cmd(&g, GS_WALLS, GS_WALLS_WAVE, 2); gs_w(&g, 0x7fc00000u); gs_w(&g, 0xffff0000u); run(); ok(rstats.bad == ++bad, "no number for the wobble");
+    shape_setup("a floor under the viewer"); shape_view(); shape_model(2); { static const float f[4][7] = { { 0, 126, 0 }, { 255, 126, 0 }, { 255, 126, 255 }, { 0, 126, 255 } }; wall_send(0, 4, false, f); int z = 0; walls_draw(&z, 1, 0); grab(); int seen = 0, above = 0;
+      for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { bool d = px[(y * W + x) * 4] != 0x20; if (y > H - 3 && d) seen++; if (y < H / 2 + 7 && d) above++; } ok(!above && seen == 2 * W, "holes, or above the horizon"); }
+    { float far_[4][7]; for (int i = 0; i < 4; i++) { far_[i][0] = i == 1 || i == 2 ? 200 : 50; far_[i][1] = i > 1 ? 200 : 50; far_[i][2] = 0; far_[i][3] = far_[i][0]; far_[i][4] = far_[i][1]; }
+      int z = 0; shape_setup("a texture repeated far from 0"); shape_view(); shape_model(0); wall_send(0, 4, false, (const float (*)[7])far_); walls_draw(&z, 1, 0); grab(); memcpy(want_, px, sizeof want_);
+      for (int i = 0; i < 4; i++) { far_[i][3] += 256 * 300; far_[i][4] -= 256 * 300; } shape_setup(what); shape_view(); shape_model(0); wall_send(0, 4, false, (const float (*)[7])far_); walls_draw(&z, 1, 0); grab(); ok(differ(want_, px, 4) == 0, "not the same texture"); }
+    int one[3] = { 0, 1, 0 }; shape_setup("walls that make no sense"); shape_view(); shape_model(0); bad = rstats.bad; wall_send(1, 4, false, c[0]); run(); ok(rstats.bad == ++bad, "the first was left out"); walls_draw(one, 1, 0); run(); ok(rstats.bad == ++bad, "an unknown one");
+    wall_send(0, 2, false, c[0]); run(); ok(rstats.bad == ++bad, "two corners"); wall_send(0, 3, true, c[0]); wall_send(1, 3, false, c[1]); run(); ok(rstats.bad == bad, "good ones"); walls_draw(one, 3, 0); run(); ok(rstats.bad == bad, "odd"); one[2] = 2; walls_draw(one, 3, 0); run(); ok(rstats.bad == ++bad, "the third is unknown");
+    gs_cmd(&g, GS_WALL, 0, 1 + 16); gs_w(&g, 2); for (int i = 0; i < 16; i++) gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "a corner and a bit"); gs_cmd(&g, GS_WALLS, 0, 1); gs_w(&g, GS_WALL_NONE); run(); ok(rstats.bad == ++bad, "starts with none");
+    gs_cmd(&g, GS_FLOWS, 0, 4); gs_w(&g, 0); for (int i = 0; i < 3; i++) gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "flowing, with two textures"); gs_cmd(&g, GS_FLOWS, 0, 3); gs_w(&g, 1); gs_w(&g, 0); gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "s, t left out");
+    gs_cmd(&g, GS_WALL, 0, 1 + 15); gs_w(&g, 2); for (int i = 0; i < 15; i++) gs_w(&g, i & 1 ? 0x7fc00000u : 0xff800000u); one[2] = 2; walls_draw(one, 3, 0); gs_cmd(&g, GS_MODEL, GS_M_MATRIX, 16); for (int i = 0; i < 16; i++) gs_w(&g, i & 1 ? 0x7fc00000u : 0x7f7fffffu); walls_draw(one, 3, 0); grab(); ok(rstats.bad == bad, "wild numbers");
+    for (int k = 0; k < 400; k++) { int op = rand() % 3, len = 1 + rand() % 30; gs_cmd(&g, op == 0 ? GS_WALL : op == 1 ? GS_WALLS : GS_FLOWS, rand() % 256, len); for (int i = 0; i < len; i++) gs_w(&g, rand() % 3 ? (uint32_t)(rand() % 4) : (uint32_t)rand() * 2654435761u); } grab();      // only has to survive it
+    for (int lost = 0; lost < 3; lost++) for (int k = 0; k < 2; k++) {                       // a block that held wall number "lost" did not arrive
+        static const float sq[4][2] = { { 0, 0 }, { 40, 0 }, { 40, 40 }, { 0, 40 } }; shape_setup("a wall that was lost"); shape_view(); shape_model(0); bad = rstats.bad;
+        if (k) for (int i = 0; i < 6; i++) wall_send(i, 4, false, c[20]);          // from a level before, whose numbers start again
+        int list[4] = { 0, 1, 2, 3 }, m = 0; for (int i = 0; i < 4; i++) { float o[4][7] = { { 0 } }; for (int j = 0; j < 4; j++) { o[j][0] = 20 + i * 55 + sq[j][0]; o[j][1] = 100 + sq[j][1]; o[j][3] = sq[j][0]; } if (i != lost) wall_send(i, 4, false, (const float (*)[7])o); }
+        walls_draw(list, 4, 0); grab(); ok(rstats.bad == bad + 2, "the gap, and the wall that is not there");
+        for (int i = 0; i < 4; i++) { int x = (int)(W / 2 + (20 + i * 55 + 20 - 128) * .2f / 27 * (W / 2)), y = (int)(H / 2 - (120 - 128) * .2f / 27 * (H / 2)); bool d = px[(y * W + x) * 4] != 0x20 || px[(y * W + x) * 4 + 2] != 0x40; m += d != (i != lost); }
+        ok(!m, "another wall went with it"); }
+    begin("a new game knows no walls"); bad = rstats.bad; one[0] = 0; walls_draw(one, 1, 0); run(); ok(rstats.bad == ++bad, "still there"); rstats.bad = 0;
+}
+// Particles, against the same triangles sent whole.
+// Settings by number (GS_SET): the same picture as with STATE and PALAGAIN, whether they come alone, between triangles or between walls
+static uint8_t sb[4096]; static int nsb;
+static void sb_put(uint32_t v, int n) { while (n--) { sb[nsb++] = (uint8_t)v; v >>= 8; } }
+static void sb_send(int op, uint32_t flags) { while (nsb & 3) sb[nsb++] = op == GS_WALLS ? 0xff : 0; gs_cmd(&g, op, flags, (uint32_t)nsb / 4); memcpy(gs_room(&g, (size_t)nsb / 4), sb, (size_t)nsb); nsb = 0; }
+static void t_sets(void) {
+    enum { N = 40, KINDS = 9 }; static const uint8_t first[KINDS] = { 13, 13, 13, 13, 8, 8, 3, 3, 255 }, n_[KINDS] = { 3, 3, 3, 3, 1, 1, 3, 3, 0 }; uint32_t v[KINDS][3] = { { 0 } }; static uint8_t want_[W * H * 4]; static int pick[N]; static float at[N][2];
+    for (int i = 0; i < N; i++) { pick[i] = i < KINDS ? i : rand() % KINDS; at[i][0] = (float)(rand() % 40 + 2); at[i][1] = (float)(rand() % 30 + 2); }
+    for (int way = 0; way < 5; way++) {              // 0: STATE, 1: USE, 2: inside PACKED, 3: walls and STATE, 4: inside WALLS
+        static const char *const names[5] = { "the old way", "settings by number", "settings among triangles", "walls, the old way", "settings among walls" }; shape_setup(names[way]); const bool walls = way > 2; uint32_t bad = rstats.bad;
+        for (int k = 0; k < 2; k++) { uint32_t q[257] = { k ? 100 : 5 }; for (int i = 0; i < 256; i++) q[1 + i] = (uint32_t)(k ? i * 0x010200 : i * 0x000103); gs_cmd(&g, GS_PALETTE, GS_PAL_KEEP, 257); memcpy(gs_room(&g, 257), q, sizeof q); }
+        for (int k = 0; k < 4; k++) { static uint16_t tx[64 * 64]; int small = k & 1; for (int i = 0; i < 64 * 64; i++) tx[i] = (uint16_t)(k == 3 ? i * 0x0203 : (i % (small ? 32 : 64) * 31 / 63) << (k * 5) | 0x0841 * (i >> 9)); gs_mem(&g, GS_TEXMEM, 0x20000u + (uint32_t)k * 0x4000, tx, sizeof tx); v[k][0] = 0x20000u + (uint32_t)k * 0x4000; v[k][1] = k == 3 ? gs_texfmt(5, 2, 2, 3) : gs_texfmt(10, 2 + small, 2 + small, k == 2 ? 2 : 3); v[k][2] = (uint32_t)(k & 1) * 3; }
+        v[4][0] = 0xff8040c0; v[5][0] = 0xff20ff60; v[6][0] = 4 | 0 << 4 | 4 << 8; v[6][1] = 7; v[7][0] = 4 | 4 << 4 | 4 << 8; v[7][1] = 7;
+        gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 1, 1, 1, 0)); gs_state(&g, GS_R_DEPTH, 0); for (int i = 0; i < 3; i++) gs_state(&g, 13 + i, v[0][i]);
+        gs_cmd(&g, GS_USE + 3, GS_SET_PALETTE - 768 + 5, 0);
+        if (way == 1 || way == 2 || way == 4) { for (int k = 0; k < KINDS - 1; k++) { uint32_t nr = (uint32_t)(k * 109 % GS_SETS); gs_cmd(&g, GS_SET, first[k], 1 + n_[k]); gs_w(&g, nr); for (int i = 0; i < n_[k]; i++) gs_w(&g, v[k][i]); } for (int k = 0; k < 7; k += 2) { int q = k == 2 ? 3 : k == 4 ? 4 : k; uint32_t nr = (uint32_t)(q * 109); gs_cmd(&g, GS_USE + (int)(nr >> 8), nr & 255, 0); } gs_cmd(&g, GS_USE, 0, 0); }
+        else for (int k = 0; k < 7; k += 2) { int q = k == 2 ? 3 : k == 4 ? 4 : k; for (int i = 0; i < n_[q]; i++) gs_state(&g, first[q] + i, v[q][i]); if (k == 6) for (int i = 0; i < 3; i++) gs_state(&g, 13 + i, v[0][i]); }
+        if (walls) { shape_view(); shape_model(0); for (int i = 0; i < N; i++) { float c[4][7] = { { 0 } }; for (int j = 0; j < 4; j++) { c[j][0] = 128 + (at[i][0] + (j == 1 || j == 2) * 16 - 32) * 4.2f; c[j][1] = 128 + (at[i][1] + (j > 1) * 12 - 24) * 4.2f; c[j][3] = (j == 1 || j == 2) * 200; c[j][4] = (j > 1) * 200; } wall_send(i, 4, false, (const float (*)[7])c); } }
+        for (int i = 0; i < N; i++) {
+            int k = pick[i]; uint32_t nr = k == 8 ? (uint32_t)(GS_SET_PALETTE + (i & 1 ? 100 : 5)) : (uint32_t)(k * 109 % GS_SETS), bits; float w = 0.5f; memcpy(&bits, &w, 4);
+            if (way == 2) { sb_put(nr >> 8 << 2 | 3, 1); sb_put(nr, 1); } else if (way == 4) sb_put(GS_WALL_SET | nr, 2); else if (way == 1) gs_cmd(&g, GS_USE + (int)(nr >> 8), nr & 255, 0);
+            else if (k == 8) { gs_cmd(&g, GS_PALAGAIN, 0, 1); gs_w(&g, i & 1 ? 100 : 5); } else for (int j = 0; j < n_[k]; j++) gs_state(&g, first[k] + j, v[k][j]);
+            if (way == 4) { sb_put((uint32_t)i, 2); continue; } if (way == 3) { walls_draw(&i, 1, 0); continue; }
+            for (int j = 0; j < 4; j++) { float x = at[i][0] + (j == 1 || j == 2) * 16, y = at[i][1] + (j > 1) * 12; sb_put(j == 3 ? 3 << 6 | 0x3f : 0x3f, 1); sb_put((uint32_t)GS_XY(x, y), 4); sb_put(GS_STEP(bits), 3); sb_put((j == 1 || j == 2) * 3200u | (j > 1) * 3200u << 16, 4); }
+            if (way < 2) sb_send(GS_PACKED, GS_V_OOW | GS_V_ST16 | GS_K_STEPS);
+        }
+        if (way == 2) sb_send(GS_PACKED, GS_V_OOW | GS_V_ST16 | GS_K_STEPS); else if (way == 4) sb_send(GS_WALLS, 0);
+        grab(); ok(rstats.bad == bad, "a command was not understood");
+        if (!way || way == 3) { int seen = 0; memcpy(want_, px, sizeof want_); for (int i = 0; i < W * H; i++) seen += px[i * 4] != 0x20 || px[i * 4 + 2] != 0x40; ok(seen > W * H / 3, "a picture"); } else ok(!memcmp(want_, px, sizeof want_), "another picture");
+        if (getenv("SHOTS")) { char fn[200]; snprintf(fn, sizeof fn, "%s/sets%d.ppm", getenv("SHOTS"), way); FILE *f = fopen(fn, "wb"); fprintf(f, "P6 %d %d 255\n", W, H); for (int i = 0; i < W * H; i++) fwrite(px + i * 4, 1, 3, f); fclose(f); }
+    }
+    shape_setup("settings that make no sense"); uint32_t bad = rstats.bad; const uint32_t fl = GS_V_OOW | GS_V_ST16 | GS_K_STEPS;
+    #define BAD(m) run(); ok(rstats.bad == ++bad, m)
+    gs_cmd(&g, GS_USE, 9, 0); BAD("a number that was never given"); gs_cmd(&g, GS_SET, 8, 1); gs_w(&g, 1); BAD("no values"); gs_cmd(&g, GS_SET, 8, 2); gs_w(&g, GS_SETS); gs_w(&g, 1); BAD("too large a number"); gs_cmd(&g, GS_SET, GS_REGS - 1, 3); gs_w(&g, 1); gs_w(&g, 1); gs_w(&g, 1); BAD("registers that are not there");
+    gs_cmd(&g, GS_SET, 3, 5); for (int i = 0; i < 5; i++) gs_w(&g, 1); BAD("too many values"); gs_cmd(&g, GS_SET, 8, 2); gs_w(&g, 1); gs_w(&g, 0xff00ff00); run(); ok(rstats.bad == bad, "a good one"); gs_cmd(&g, GS_USE, 1, 1); gs_w(&g, 0); BAD("a number with something after it");
+    #define ONE(x) sb_put(0x3f, 1); sb_put((x) | (x) * (x) << 16, 4); sb_put(0xfc000, 3); sb_put(0, 4)
+    ONE(16); ONE(32); sb_put(0x103, 2); ONE(48); sb_send(GS_PACKED, fl); BAD("half a triangle before it"); ONE(16); ONE(32); ONE(48); sb_put(0x103, 2); for (int i = 1; i < 4; i++) sb_put((uint32_t)i << 8 | 1, 2); sb_send(GS_PACKED, fl); BAD("a vertex from before it"); ONE(16); ONE(32); ONE(48); sb_put(0x103, 2); sb_put(0x7f, 1); sb_put(0, 11); sb_send(GS_PACKED, fl); BAD("a triangle from before it");
+    sb_put(0x143, 2); sb_send(GS_PACKED, fl); BAD("settings that make a triangle"); sb_put(0x0903, 2); sb_send(GS_PACKED, fl); BAD("unknown, among triangles"); sb_put(GS_WALL_SET | 9, 2); sb_send(GS_WALLS, 0); BAD("unknown, among walls"); sb_put(GS_WALL_SET | 1, 2); sb_send(GS_WALLS, 0); run(); ok(rstats.bad == bad, "known, and no wall"); sb_put(GS_WALL_SET | 1, 2); sb_put(0x3fff, 2); sb_send(GS_WALLS, 0); BAD("a wall that is not there"); sb_put(GS_WALL_SET | 1100, 2); sb_send(GS_WALLS, 0); BAD("a palette that is not there");
+    begin("a new game forgets the settings"); gs_cmd(&g, GS_USE, 1, 0); BAD("still known");
+    for (int k = 0; k < 600; k++) { srand((unsigned)k); if (k % 20 == 0) { shape_setup("damaged settings"); for (int i = 0; i < 12; i++) { int r = rand() % GS_REGS, n = 1 + rand() % 3; if (r + n > GS_REGS) n = GS_REGS - r; gs_cmd(&g, GS_SET, r, 1 + n); gs_w(&g, (uint32_t)(rand() % 12)); for (int j = 0; j < n; j++) gs_w(&g, (uint32_t)rand() * 2654435761u); } }
+        int m = 8 + rand() % 200; for (int i = 0; i < m; i++) { if (rand() % 6 == 0) { sb_put((uint32_t)(rand() % 4 ? 3 : rand() & 15), 1); sb_put((uint32_t)(rand() % 12), 1); } else sb_put(rand() % 3 ? (uint32_t)rand() : 0x3f, 1); } sb_send(rand() % 4 ? GS_PACKED : GS_WALLS, (uint32_t)rand() & 255); } grab(); rstats.bad = 0;                // only has to survive it
+}
+// PACKED's lines, in every form, against the same triangles as TRIS
+static void t_lines(void) {
+    static uint8_t want_[W * H * 4]; const uint32_t fl = GS_V_OOW | GS_V_ST16 | GS_K_STEPS; float w = 0.5f; uint32_t bits; memcpy(&bits, &w, 4);
+    for (int n = 0; n < 60; n++) {
+        static char nm[40]; snprintf(nm, sizeof nm, "lines, %d", n); enum { M = 100 }; static uint32_t xy[M][3], st[M][2]; uint32_t bad = rstats.bad; int row = n & 1; srand((unsigned)n);
+        int p = (rand() % 30) * 16 + 8, q = p + (40 + rand() % 60) * 16, at = (rand() % 20) * 16 + 8, s[4] = { rand() % 4096 - 2048, rand() % 4096 - 2048, rand() % 4096 - 2048, rand() % 4096 - 2048 }, by[2] = { 0, 0 };
+        nsb = 0; for (int i = 0; i < M; i++) {
+            if (!i) { for (int k = 0; k < 3; k++) { int along = k == (row ? 0 : 2) ? row ? p : q : row ? q : p, over = at + (k == 1) * 16; xy[0][k] = row ? (uint32_t)(along | over << 16) : (uint32_t)(over | along << 16); }
+                for (int k = 0; k < 2; k++) st[0][k] = (uint32_t)(s[k * 2] & 0xffff) | (uint32_t)(s[k * 2 + 1] & 0xffff) << 16;
+                for (int k = 0; k < 3; k++) { sb_put(0x3f, 1); sb_put(xy[0][k], 4); sb_put(GS_STEP(bits), 3); sb_put(st[0][!!k], 4); } continue; }
+            int hp = rand() % 4, hq = rand() % 4, ha = rand() % 4, hb = rand() % 6, stay = !ha && rand() % 3 == 0, dp = hp == 3 ? rand() % 21 - 10 : hp == 2 ? -1 : hp, dq = hq == 3 ? rand() % 21 - 10 : hq == 2 ? -1 : hq;
+            sb_put((uint32_t)(row << 6 | ha << 2 | 2), 1); sb_put((uint32_t)(hp | hq << 2 | hb << 4 | stay << 7), 1); if (hp == 3) sb_put((uint32_t)dp, 1); if (hq == 3) sb_put((uint32_t)dq, 1);
+            at += 16; p += dp * 16; q += dq * 16; int mv[2] = { 0, 0 }, k = ha == 1 ? 127 : 1000;
+            #define PUT(h, d, v) if ((h) == 1) sb_put((uint32_t)((d)[0] & 255) | (uint32_t)((d)[1] & 255) << 8, 2); else if ((h) == 2) sb_put((uint32_t)((d)[0] & 4095) | (uint32_t)((d)[1] & 4095) << 12, 3); else if ((h) == 3) sb_put((uint32_t)(((v)[0] + (d)[0]) & 0xffff) | (uint32_t)((v)[1] + (d)[1]) << 16, 4);
+            if (ha) { by[0] = rand() % (2 * k) - k; by[1] = rand() % (2 * k) - k; PUT(ha, by, s) } else if (stay) by[0] = by[1] = 0;
+            mv[0] = by[0]; mv[1] = by[1]; if (hb == 1 || hb == 2) { mv[hb - 1] = rand() % 255 - 127; sb_put((uint32_t)mv[hb - 1], 1); } else if (hb > 2) { k = hb == 3 ? 127 : 1000; mv[0] = rand() % (2 * k) - k; mv[1] = rand() % (2 * k) - k; PUT(hb - 2, mv, s + 2) }
+            for (int e = 0; e < 2; e++) { s[e] += by[e]; s[2 + e] += mv[e]; }
+            for (int e = 0; e < 2; e++) st[i][e] = (uint32_t)(s[e * 2] & 0xffff) | (uint32_t)(s[e * 2 + 1] & 0xffff) << 16;
+            for (int e = 0; e < 3; e++) { uint32_t along = (uint32_t)((row ? e ? q : p : e == 2 ? q : p) & 0xffff), over = (uint32_t)(at + (e == 1) * 16) & 0xffff; xy[i][e] = row ? along | over << 16 : over | along << 16; }
+        }
+        for (int way = 0; way < 2; way++) {
+            shape_setup(nm); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 1, 1, 1, 0)); gs_state(&g, GS_R_DEPTH, 0);
+            if (way) sb_send(GS_PACKED, fl);
+            else for (int i = 0; i < M; i++) { gs_cmd(&g, GS_TRIS, GS_V_OOW | GS_V_ST16, 9); for (int e = 0; e < 3; e++) { gs_w(&g, xy[i][e]); gs_w(&g, bits); gs_w(&g, st[i][!!e]); } }
+            grab(); if (!way) memcpy(want_, px, sizeof want_); else { int off = 0, seen = 0; for (int i = 0; i < W * H * 4; i++) off += abs(px[i] - want_[i]) > 1; for (int i = 0; i < W * H; i++) seen += px[i * 4] != 0x20 || px[i * 4 + 2] != 0x40;
+                ok(!off, "the same picture"); ok(seen > 100, "a picture"); ok(rstats.bad == bad, "understood"); }
+        }
+    }
+    shape_setup("lines that make no sense"); uint32_t bad = rstats.bad;
+    #define THREE(x) sb_put(0x3f, 1); sb_put(0x100010, 4); sb_put(0xfc000, 3); sb_put(0, 4); sb_put(0x3f, 1); sb_put(0x100020, 4); sb_put(0xfc000, 3); sb_put(0, 4); sb_put(0x3f, 1); sb_put(0x900010, 4); sb_put(0xfc000, 3); sb_put(0, 4)
+    sb_put(0x0002, 2); sb_send(GS_PACKED, fl); BAD("a line first"); THREE(); sb_put(0x0082, 2); sb_send(GS_PACKED, fl); BAD("neither column nor row"); THREE(); sb_put(0x6002, 2); sb_send(GS_PACKED, fl); BAD("an unknown s, t");
+    THREE(); sb_put(0x0002, 2); sb_put(0x0141, 2); sb_send(GS_PACKED, fl); BAD("a triangle on a line's edge"); THREE(); sb_put(0x0002, 2); sb_put(0x0101, 2); sb_put(0x0201, 2); sb_put(0x0301, 2); sb_send(GS_PACKED, fl); run(); ok(rstats.bad == bad, "a new one after a line");
+    for (int k = 0; k < 500; k++) { srand((unsigned)k); if (k % 50 == 0) shape_setup("damaged lines"); THREE(); int m = 50 + rand() % 3500; for (int i = 0; i < m; i++) sb_put(rand() % 3 ? (uint32_t)(rand() & 0x7f) << 8 | 2 | (uint32_t)(rand() & 0x4c) : (uint32_t)rand(), 2 * (nsb < 4000)); sb_send(GS_PACKED, fl); if (k % 20 == 0) run(); }
+    run(); rstats.bad = 0;
+}
+static void t_sparks(void) {
+    enum { N = 60 }; static uint32_t at[N], size[N], colour[N], oow[N]; static uint8_t want_[W * H * 4]; uint32_t bad = rstats.bad; static const uint32_t st[3] = { 100 | 50 << 16, 1000 | 60 << 16, 120 | 900u << 16 };
+    for (int i = 0; i < N; i++) { int x = rand() % (W * 16 + 600) - 300, y = rand() % (H * 16 + 600) - 300; at[i] = ((uint32_t)x & 0xffff) | (uint32_t)y << 16; size[i] = i % 7 ? 1 + rand() % 90 : 255; colour[i] = (uint32_t)rand() * 2654435761u | 0xff000000u; oow[i] = i == 3 ? 0 : i == 4 ? 65535 : 40000 + (uint32_t)rand() % 20000; }
+    for (int flags = 0; flags < 4; flags++) {
+        static char nm[40]; snprintf(nm, sizeof nm, "particles, flags %d", flags); shape_setup(nm);
+        for (int i = 0; i < N; i++) { int x = (int16_t)at[i], y = (int16_t)(at[i] >> 16), by = (int)size[i] * 2; gs_cmd(&g, GS_TRIS, GS_V_COLOR | GS_V_OOW | GS_V_ST16, 12);
+            for (int j = 0; j < 3; j++) { int cx = x + (j == 2 ? flags & 2 ? -by : by : 0), cy = y + (j == 1 ? flags & 1 ? by : -by : 0); gs_w(&g, ((uint32_t)cx & 0xffff) | (uint32_t)cy << 16); gs_w(&g, colour[i]); gs_w(&g, GS_SPARK_OOW + (oow[i] << 11)); gs_w(&g, st[j]); } }
+        grab(); memcpy(want_, px, sizeof want_); { int seen = 0; for (int i = 0; i < W * H; i++) seen += px[i * 4] != 0x20 || px[i * 4 + 2] != 0x40; ok(seen > W * H / 30, "a picture"); }
+        shape_setup(nm); gs_cmd(&g, GS_SPARKS, flags, 3 + 4 * (N / 2)); for (int j = 0; j < 3; j++) gs_w(&g, st[j]);
+        for (int i = 0; i < N; i++) { if (i == N / 2) { gs_cmd(&g, GS_SPARKS, flags, 3 + 4 * (N - N / 2)); for (int j = 0; j < 3; j++) gs_w(&g, st[j]); }
+            gs_w(&g, colour[i]); gs_w(&g, (uint32_t)(i * 5 & 255) << 8); gs_w(&g, at[i]); gs_w(&g, size[i] | (uint32_t)(i * 5 & 255) << 8 | oow[i] << 16); }
+        grab(); ok(!differ(want_, px, 0), "not as the same triangles"); ok(rstats.bad == bad, "a good command was refused"); }
+    shape_setup("a new game forgets the colours"); gs_cmd(&g, GS_SPARKS, 0, 5); for (int j = 0; j < 3; j++) gs_w(&g, st[j]); gs_w(&g, 160 | 640u << 16); gs_w(&g, 255 | 5 << 8 | 50000u << 16); grab(); { int dark = 0, other = 0; for (int i = 0; i < W * H * 4; i += 4) { if (!px[i] && !px[i + 1] && !px[i + 2]) dark++; else if (px[i] != 0x20 || px[i + 2] != 0x40) other++; } ok(dark > 400 && !other, "the old colour"); if (getenv("TELL")) printf("  %d dark, %d other\n", dark, other); }
+    what = "particles that make no sense"; bad = rstats.bad; gs_cmd(&g, GS_SPARKS, 0, 2); gs_w(&g, 0); gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "no texture corners"); gs_cmd(&g, GS_SPARKS, 0, 4); for (int i = 0; i < 4; i++) gs_w(&g, 0); run(); ok(rstats.bad == ++bad, "half a particle");
+    gs_cmd(&g, GS_SPARKS, 0, 3); for (int i = 0; i < 3; i++) gs_w(&g, 0); run(); ok(rstats.bad == bad, "none is allowed");
+    for (int k = 0; k < 300; k++) { int len = rand() % 40; gs_cmd(&g, GS_SPARKS, rand() % 256, len); for (int i = 0; i < len; i++) gs_w(&g, (uint32_t)rand() * 2654435761u); } grab(); rstats.bad = 0;      // only has to survive it
 }
 static unsigned test_fbo;
 static void everything(unsigned fbo) {
@@ -601,7 +777,7 @@ int main(void) {
         what = ways[i].name; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
         printf("  %s: %d checks, %d failed\n", ways[i].name, checks - c0, fails - f0);
     }
-    render_default_look = 0; output_force_samples = 0; t_shapes(); t_lab(); t_night(); t_torch();
+    render_default_look = 0; output_force_samples = 0; t_shapes(); t_walls(); t_sets(); t_lines(); t_sparks(); t_lab(); t_night(); t_torch();
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);
     return fails != 0;
 }

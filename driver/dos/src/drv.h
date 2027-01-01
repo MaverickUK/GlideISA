@@ -52,6 +52,7 @@ int  back_take(u16 *d, u32 n);                        /* the next n pixels of it
 /* draw.c */
 void prim_close(void);
 void state_flush(void);
+void settings_use(u32 nr);                            /* GS_USE, or its short form */
 void set_reg(int r, u32 v);
 void state_changed(void);                             /* after replacing drv.s */
 u32  to_argb(u32 c);

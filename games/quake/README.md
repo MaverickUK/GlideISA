@@ -9,7 +9,7 @@ Builds two DOS programs from id's released source, so the same scene can be comp
 
 ![Software on the left, Glide on the right](../../docs/quake-comparison.jpg)
 
-**Tested only in DOSBox with the virtual card.** Results and frame-rate estimates are in [docs/status.md](../../docs/status.md).
+**Tested in DOSBox, and on a Pentium MMX 200 with a pretend card, which only waits as long as the bus would.** The card itself has not run it. Results and frame-rate estimates are in [docs/status.md](../../docs/status.md).
 
 ## Build
 ```
@@ -24,7 +24,7 @@ WATCOM=/path/to/watcom ./build.sh        # fetches id's source, writes to build/
 | Option | Does |
 |---|---|
 | `-mem N` | Megabytes of memory to use |
-| `-frames N` | Quit after N level frames |
+| `-frames N` | Quit after N level frames: of a timed demo, or in all of a game, or of the demos Quake plays when it starts with no commands |
 | `-shots A B C` | Record these frames: `QSOFT` writes `S<frame>.PPM`, `QGLIDE` logs which picture on the card it was |
 | `-nomtex` | Draw walls twice, as with one texture unit |
 | `-play` | Count frames in a level, not in a demo |
@@ -32,7 +32,8 @@ WATCOM=/path/to/watcom ./build.sh        # fetches id's source, writes to build/
 `test/walk.cfg` and `test/go.cfg` play a fixed walk, for comparing: `-play +exec walk.cfg +map lq_e0m6 +exec go.cfg -frames 60 -shots 58`
 
 ## Limits
-- No sound, mouse or network play.
+- No sound or network play.
+- `SHAPES=ON` in `GLIDEISA.CFG` makes `QGLIDE.EXE` nearly three times as fast on that PC. It needs renderer 0.34 on the Pi.
 - id's assembly is switched off, so **both programs are slower than the originals**. Do not use `QSOFT.EXE` to judge the original's speed.
 - The two versions can differ slightly in the same frame: monsters move with some randomness.
 - LibreQuake sets blocky textures; `gl_texturemode GL_LINEAR_MIPMAP_NEAREST` smooths them.

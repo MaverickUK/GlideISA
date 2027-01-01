@@ -12,8 +12,8 @@ src/web_page.h: web/page.html web/icon.png web/icon-big.png
 glide_pi: $(SRC) src/web_page.h $(wildcard src/*.h tools/*.h)
 	$(CC) $(CFLAGS) -DBUILD='"$(BUILD)"' -o $@ $(SRC) $(LDFLAGS) $(LIBS)
 test: tests/test_page.ok tests/test_render tests/test_link tests/test_lab tests/test_intro tests/test_speed
-	./tests/test_speed
-	./tests/test_lab
+	LSAN_OPTIONS=suppressions=tests/mesa.supp:print_suppressions=0 ./tests/test_speed
+	LSAN_OPTIONS=suppressions=tests/mesa.supp:print_suppressions=0 ./tests/test_lab
 	./tests/test_link
 	LSAN_OPTIONS=suppressions=tests/mesa.supp:print_suppressions=0 ./tests/test_render
 	LSAN_OPTIONS=suppressions=tests/mesa.supp:print_suppressions=0 ./tests/test_intro
@@ -24,6 +24,9 @@ tests/test_render: tests/test_render.c src/render.c src/post.c src/night.c src/t
 tests/test_intro: tests/test_intro.c src/intro.c src/render.c src/post.c src/night.c src/torch.c src/enlarge.c src/between.c src/output.c tools/demo.c $(wildcard src/*.h tools/*.h)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ $(filter %.c,$^) $(LIBS)
 tests/test_speed: tests/test_speed.c src/speed.c src/speed_work.c src/render.c src/post.c src/night.c src/torch.c src/enlarge.c src/between.c src/output.c tools/demo.c $(wildcard src/*.h tools/*.h)
+	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ $(filter %.c,$^) $(LIBS)
+# make tests/damage && ASAN_OPTIONS=detect_leaks=0 tests/damage RECORDING SECONDS SEED: after a change to the commands
+tests/damage: tests/damage.c src/render.c src/post.c src/night.c src/torch.c src/enlarge.c src/between.c src/output.c tools/demo.c $(wildcard src/*.h tools/*.h)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ $(filter %.c,$^) $(LIBS)
 tests/test_lab: tests/test_lab.c src/between.c src/enlarge.c src/lab.h
 	$(CC) $(CFLAGS) -Isrc -fsanitize=address,undefined -fno-sanitize-recover=undefined -o $@ $(filter %.c,$^) -lm
@@ -40,5 +43,5 @@ install: glide_pi
 tests/test_page.ok: tests/test_page.py web/page.html src/web.c src/post.c
 	python3 tests/test_page.py && touch $@
 clean:
-	rm -f tests/test_page.ok glide_pi cut src/web_page.h tests/test_render tests/test_link tests/test_lab tests/test_intro tests/test_speed
+	rm -f tests/test_page.ok glide_pi cut src/web_page.h tests/test_render tests/test_link tests/test_lab tests/test_intro tests/test_speed tests/damage
 .PHONY: test install clean

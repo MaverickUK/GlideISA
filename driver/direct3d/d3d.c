@@ -7,6 +7,7 @@
 #define G4(n, a, b, c, d0, d1, d2, d3, d4, d5, d6, d7) static const GUID n = { a, b, c, { d0, d1, d2, d3, d4, d5, d6, d7 } }
 G4(iu, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46);
 G4(hal, 0x84E63DE0, 0x46AA, 0x11CF, 0x81, 0x6F, 0, 0, 0xC0, 0x20, 0x15, 0x6E);
+G4(ramp, 0xF2086B20, 0x259F, 0x11CF, 0xA3, 0x1A, 0, 0xAA, 0, 0xB9, 0x33, 0x56);
 G4(rgbdev, 0xA4665C60, 0x2673, 0x11CF, 0xA3, 0x1A, 0, 0xAA, 0, 0xB9, 0x33, 0x56);
 G4(idev1, 0x64108800, 0x957D, 0x11D0, 0x89, 0xAB, 0, 0xA0, 0xC9, 0x05, 0x41, 0x29);
 G4(idev2, 0x93281501, 0x8CF8, 0x11D0, 0x89, 0xAB, 0, 0xA0, 0xC9, 0x05, 0x41, 0x29);
@@ -502,7 +503,7 @@ int dev_create(surf_t *t, int version, void **out) {
     if (t->caps & DDSCAPS_PRIMARYSURFACE && t->next && !(t->caps & DDSCAPS_BACKBUFFER)) dlog("device on the front buffer");
     *out = version == 1 ? &d->f1 : &d->f2; return 1;
 }
-int dev_query(surf_t *t, const GUID *g, void **out) { if (same_guid(g, &hal) || same_guid(g, &rgbdev) || same_guid(g, &idev1)) return dev_create(t, 1, out); return 0; }
+int dev_query(surf_t *t, const GUID *g, void **out) { if (same_guid(g, &hal) || same_guid(g, &rgbdev) || same_guid(g, &ramp) || same_guid(g, &idev1)) return dev_create(t, 1, out); return 0; }
 REFS(dev_t, x)
 M(ULONG) x_rel(void *me) { SELF(dev_t, o); int n = --o->refs; if (n <= 0) { dlog("device %p goes", o); if (D == o) D = 0; free(o->vb); free(o->ib); free(o); } return n; }
 M(HRESULT) x_qi(void *me, const GUID *g, void **o) { SELF(dev_t, d); if (same_guid(g, &iu) || same_guid(g, &idev1)) *o = &d->f1; else if (same_guid(g, &idev2)) *o = &d->f2; else { dlog("device: unknown interface %08lx", g->Data1); *o = 0; return E_NOINTERFACE; } d->refs++; return D3D_OK; }
@@ -597,9 +598,15 @@ void *dev2_vt[] = { x_qi, x_add, x_rel, x_caps, x_swap, ok2, x_addv, x_delv, x_n
     x_getrs, x_setrs, x_getls, x_setls, x_sett, x_gett, x_mult, x_draw, x_drawi, x_setclip, x_getclip };
 
 /* ------------------------------------------------------------------ IDirect3D */
+/* Windows lists its two software renderers first, and some games count on that: Forsaken takes only the third or a later one. Whichever a game takes, the card draws. */
 M(HRESULT) i_enum(void *me, HRESULT (__stdcall *cb)(GUID *, char *, char *, D3DDEVICEDESC *, D3DDEVICEDESC *, void *), void *ctx) {
-    D3DDEVICEDESC a, b; GUID g = hal; (void)me; dlog("list of 3D devices"); a.dwSize = b.dwSize = sizeof a; give_desc(&a, 1); give_desc(&b, 0);
-    cb(&g, "Glide ISA Direct3D", "Direct3D HAL", &a, &b, ctx); return D3D_OK;
+    static const GUID *all[3] = { &ramp, &rgbdev, &hal }; static char *about[3] = { "Microsoft Direct3D Mono(Ramp) Software Emulation", "Microsoft Direct3D RGB Software Emulation", "Glide ISA Direct3D" }, *name[3] = { "Ramp Emulation", "RGB Emulation", "Direct3D HAL" };
+    int i; (void)me; dlog("list of 3D devices");
+    for (i = 0; i < 3; i++) {
+        D3DDEVICEDESC card, soft; GUID g = *all[i]; card.dwSize = soft.dwSize = sizeof card; give_desc(&card, i == 2); give_desc(&soft, i < 2); if (!i) soft.dcmColorModel = D3DCOLOR_MONO;
+        if (cb(&g, about[i], name[i], &card, &soft, ctx) != D3DENUMRET_OK) break;
+    }
+    return D3D_OK;
 }
 M(HRESULT) i_light(void *me, void **o, void *x) { light_t *l = calloc(1, sizeof *l); (void)me; (void)x; l->f.vt = light_vt; l->f.obj = l; l->refs = 1; *o = &l->f; return D3D_OK; }
 static mat_t *new_mat(void) { mat_t *m = calloc(1, sizeof *m); m->f1.vt = mat1_vt; m->f2.vt = mat2_vt; m->f1.obj = m->f2.obj = m; m->refs = 1; return m; }

@@ -127,13 +127,21 @@ static void scene(int n) {
         RS(D3DRENDERSTATE_TEXTUREHANDLE, 0); RS(D3DRENDERSTATE_SHADEMODE, 1); quad(400, 380, 200, 80, 0, 0xffff0000, 0xff0000ff, 0, 0, 1); break; }
     }
 }
+/* Windows has two software renderers before the card, and some games count on it. Wine's own list has other names, so it passes. */
+static int listed, good = 1;
+static HRESULT CALLBACK in_list(GUID *g, char *about, char *name, D3DDEVICEDESC *card, D3DDEVICEDESC *soft, void *x) {
+    (void)g; (void)name; (void)x;
+    if (!strcmp(about, "Glide ISA Direct3D")) good = listed == 2 && card->dwFlags && card->dcmColorModel == D3DCOLOR_RGB; else if (!listed) good = !card->dwFlags && soft->dwFlags;
+    listed++; return D3DENUMRET_OK;
+}
 int main(int argc, char **argv) {
     WNDCLASS wc; HWND w; DDSURFACEDESC d; DDSCAPS c; D3DVIEWPORT2 v; MSG m; D3DRECT r; int i;
     memset(&wc, 0, sizeof wc); wc.lpfnWndProc = DefWindowProc; wc.lpszClassName = "d3dtest"; wc.hInstance = GetModuleHandle(0); RegisterClass(&wc); w = CreateWindow("d3dtest", "d3dtest", WS_POPUP | WS_VISIBLE, 0, 0, 640, 480, 0, 0, wc.hInstance, 0);
     C(DirectDrawCreate(0, &dd, 0)); C(dd->lpVtbl->SetCooperativeLevel(dd, w, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)); C(dd->lpVtbl->SetDisplayMode(dd, 640, 480, 16));
     memset(&d, 0, sizeof d); d.dwSize = sizeof d; d.dwFlags = DDSD_CAPS | DDSD_BACKBUFFERCOUNT; d.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX | DDSCAPS_3DDEVICE; d.dwBackBufferCount = 1; C(dd->lpVtbl->CreateSurface(dd, &d, &front, 0)); c.dwCaps = DDSCAPS_BACKBUFFER; C(front->lpVtbl->GetAttachedSurface(front, &c, &back));
     memset(&d, 0, sizeof d); d.dwSize = sizeof d; d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_ZBUFFERBITDEPTH; d.dwWidth = 640; d.dwHeight = 480; d.dwZBufferBitDepth = 16; d.ddsCaps.dwCaps = DDSCAPS_ZBUFFER | DDSCAPS_VIDEOMEMORY; C(dd->lpVtbl->CreateSurface(dd, &d, &zbuf, 0)); C(back->lpVtbl->AddAttachedSurface(back, zbuf));
-    C(dd->lpVtbl->QueryInterface(dd, (REFIID)&iid_d3d2, (void **)&d3)); C(d3->lpVtbl->CreateDevice(d3, (REFCLSID)&clsid_hal, back, &dev)); C(d3->lpVtbl->CreateViewport(d3, &view, 0)); C(dev->lpVtbl->AddViewport(dev, view));
+    C(dd->lpVtbl->QueryInterface(dd, (REFIID)&iid_d3d2, (void **)&d3)); C(d3->lpVtbl->EnumDevices(d3, in_list, 0)); if (getenv("GLIDEISA_STREAM") && (!good || listed != 3)) { printf("the list of 3D devices is wrong: %d\n", listed); exit(1); }
+    C(d3->lpVtbl->CreateDevice(d3, (REFCLSID)&clsid_hal, back, &dev)); C(d3->lpVtbl->CreateViewport(d3, &view, 0)); C(dev->lpVtbl->AddViewport(dev, view));
     memset(&v, 0, sizeof v); v.dwSize = sizeof v; v.dwWidth = 640; v.dwHeight = 480; v.dvClipX = -1; v.dvClipY = 1; v.dvClipWidth = v.dvClipHeight = 2; v.dvMaxZ = 1; C(view->lpVtbl->SetViewport2(view, &v)); C(dev->lpVtbl->SetCurrentViewport(dev, view));
     r.x1 = r.y1 = 0; r.x2 = 640; r.y2 = 480; C(view->lpVtbl->Clear(view, 1, &r, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER));
     C(dev->lpVtbl->BeginScene(dev)); scene(atoi(argv[1])); C(dev->lpVtbl->EndScene(dev));

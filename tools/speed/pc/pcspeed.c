@@ -180,6 +180,14 @@ static void make_mesh(void) { int m, i; for (m = 0; m < MESH; m++) { float ox = 
 static void mesh(int n) { int m, i, j; for (m = 0; m < n; m++) { take(&src[m * 36], 36); if (draw) for (j = 0; j < 5; j++) for (i = 0; i < 5; i++) { int a = j * 6 + i; TRI(a, a + 1, a + 6); TRI(a + 1, a + 7, a + 6); } } if (draw) grBufferSwap(0); }
 static void make_loose(void) { int i; for (i = 0; i < 480; i += 3) { float x = rnd(50, 500), y = rnd(50, 400); int k; for (k = 0; k < 3; k++) corner(&src[i + k], x + rnd(-40, 40), y + rnd(-40, 40), rnd(5, 40), rnd(0, 255), rnd(0, 255), rnd(40, 250)); } }
 static void loose(int n) { int i; for (i = 0; i < n; i++) { take(&src[i * 3], 3); if (draw) TRI(0, 1, 2); } if (draw) grBufferSwap(0); }
+/* Grey corners with an alpha, as fog makes them in Carmageddon 2, 1/z as in its races, and the same in pieces whose edges have another place in the texture */
+static void fogged(GrVertex *v) { v->r = v->g = v->b = (float)(int)rnd(90, 200); v->a = (float)(int)rnd(180, 250); v->ooz = 65646.54f - 3938.8f * v->oow; }
+static void make_fogged(void) { int i; make_mesh(); for (i = 0; i < MESH * 36; i++) fogged(&src[i]); }
+static void make_pieces(void) { int i, k; for (i = 0; i < 360; i += 4) { static GrVertex g[9]; float x = rnd(50, 500), y = rnd(50, 380), w = rnd(20, 40);
+    for (k = 0; k < 9; k++) { corner(&g[k], x + k % 3 * 16 + rnd(-3, 3), y + k / 3 * 16 + rnd(-3, 3), w + k % 3 * 0.7f + k / 3, k % 3 * 40.f, k / 3 * 40.f, 0); fogged(&g[k]); }
+    for (k = 0; k < 4; k++) { GrVertex *q = &src[(i + k) * 4]; int a = (k >> 1) * 3 + (k & 1); q[0] = g[a]; q[1] = g[a + 1]; q[2] = g[a + 4]; q[3] = g[a + 3];
+        if (k & 1) { q[0].tmuvtx[0].sow += 90 * q[0].oow; q[3].tmuvtx[0].sow += 90 * q[3].oow; } } } }
+static void pieces(int n) { int i; for (i = 0; i < n; i++) { take(&src[i * 4], 4); if (draw) { TRI(0, 1, 2); TRI(0, 2, 3); } } if (draw) grBufferSwap(0); }
 /* Flat walls of five corners, each with its own texture, as in Quake */
 static float far_off;                           /* a level's walls count their texture from the middle of the world */
 static void make_walls(void) { static const float px[5] = { 0, 50, 70, 40, -10 }, py[5] = { 0, -5, 30, 60, 40 }; int i, k; for (i = 0; i < 160; i++) { float x = rnd(50, 500), y = rnd(50, 380), s = rnd(-900, 900) + far_off, t = rnd(-900, 900) + far_off;
@@ -189,6 +197,10 @@ static void walls(int n) { int i; for (i = 0; i < n; i++) { take(&src[i * 5], 5)
 static void make_strips(void) { int i; for (i = 0; i < 256; i++) { float x = i * 2 + 20.5f, y = (float)(int)rnd(20, 200) + 0.5f, h = (float)(int)rnd(20, 200), s = rnd(0, 255); int k;
     for (k = 0; k < 4; k++) corner(&src[i * 4 + k], x + (k == 1 || k == 2), y + (k > 1 ? h : 0), 1, s, k > 1 ? h : 0, 255); } }
 static void strips(int n) { int i; for (i = 0; i < n; i++) { take(&src[i * 4], 4); if (draw) { if (!(i & 31)) grTexDownloadTable(0, 2, pal[i >> 5 & 3]); TRI(0, 1, 2); TRI(0, 2, 3); } } if (draw) grBufferSwap(0); }
+/* Blood itself draws only one triangle for a column, or for a row of a floor */
+static void make_lines(int rows) { int i, k; for (i = 0; i < 320; i++) { float at = i + 40.5f, p = 30.5f + i / 9, q = 300.5f - i / 5, x = (float)(i * 2);
+    for (k = 0; k < 3; k++) { float over = at + (k == 1), along = (rows ? k : k == 2) ? q : p; corner(&src[i * 3 + k], rows ? along : over, rows ? over : along, 1, k ? 200.f : 10.f, x, 255); } } }
+static void columns(int n) { int i; for (i = 0; i < n; i++) { take(&src[i * 3], 3); if (draw) { if (!(i & 31)) grTexDownloadTable(0, 2, pal[i >> 5 & 3]); TRI(0, 1, 2); } } if (draw) grBufferSwap(0); }
 static void away(int n) { int i; for (i = 0; i < n; i++) { take(&src[i * 3], 3); if (draw) { TRI(0, 1, 2); TRI(0, 2, 1); } } }                /* one of the two faces away */
 static void same_state(int n) { while (n--) { grTexSource(0, 0, 3, &tex[0]); grTexClampMode(0, 0, 0); grTexFilterMode(0, 1, 1); grAlphaBlendFunction(4, 0, 4, 0); grDepthMask(1); grConstantColorValue(0xffffffff); grCullMode(1); TRI(0, 1, 2); } }
 static void one_tri(int n) { while (n--) TRI(0, 1, 2); }
@@ -288,6 +300,7 @@ int main(int argc, char **argv) {
     grHints(0, 0); grTexCombine(0, 1, 0, 1, 0, 0, 0); grDepthBufferMode(0);
     make_strips(); result("one-pixel columns, 8 palettes", strips, 256, 256, "column");
     busy = 4;  result("and 4 KB of the game's data between", strips, 256, 256, "column"); busy = 0;
+    make_lines(0); result("Blood's columns", columns, 320, 320, "column"); make_lines(1); result("Blood's rows of a floor", columns, 320, 320, "row");
     make_loose(); take(src, 3); grCullMode(0); one = timed(one_tri, 200) / 200;
     say("  %-34s %7.0f clocks  %7.2f us\n", "the same triangle again", one * mhz, one);
     result0("seven settings, none changed", same_state, 100, one, "set");
@@ -298,6 +311,15 @@ int main(int argc, char **argv) {
     grTexCombine(0, 3, 1, 3, 1, 0, 0); grHints(0, 16); grDepthBufferMode(1); grCullMode(0); grTexClampMode(0, 0, 0); grTexClampMode(1, 0, 0);    /* 0 = repeat */
     far_off = 0; make_walls();     result("walls with a light map, repeated", walls, 160, 160, "wall");
     far_off = 20000; make_walls(); result("the same, with s and t far from 0", walls, 160, 160, "wall");
+    /* the kinds of depth that games use */
+    grHints(0, 0); grTexCombine(0, 1, 0, 1, 0, 0, 0); grTexSource(0, 0, 3, &tex[0]);
+    for (k = 0; k < 3; k++) {
+        static const char *const kind[3] = { "depth from 1/w", "z-buffer", "z-buffer and fog" }; char t[40];
+        grDepthBufferMode(k ? 1 : 2); grHints(0, k == 2 ? HINT_W_DIFF_TMU0 : 0); grFogMode(k == 2 ? 2 : 0);
+        guColorCombineFunction(4); guAlphaSource(0); make_fogged(); sprintf(t, "%s: mesh", kind[k]); result(t, mesh, 20, 1000, "triangle");
+        guColorCombineFunction(6); guAlphaSource(1); sprintf(t, "%s: shaded", kind[k]); result(t, mesh, 20, 1000, "triangle");
+        make_pieces(); sprintf(t, "%s: pieces", kind[k]); result(t, pieces, 360, 720, "triangle");
+    }
     grGlideShutdown();
     say("Done\n");
     return 0;

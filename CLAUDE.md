@@ -16,8 +16,8 @@ Change both sides together, and their tests.
 | Part | From its folder |
 |---|---|
 | DOS driver | `make test`, `make WATCOM=... test-ovl` |
-| Windows driver (shares `driver/dos/src`: run both) | `make WATCOM=... test` |
-| `driver/opengl` | Build and run `games/quake`, and `driver/windows` |
+| Windows driver (shares `driver/dos/src`: run both) | `make WATCOM=... test`, or `test-direct` where Wine cannot reach ports (an emulated x86) |
+| `driver/opengl` | `make test`; build and run `games/quake`, and `driver/windows` |
 | `driver/direct3d` | `driver/windows`, then `driver/windows/tests/d3dcompare.sh` |
 | Pi | `make test` |
 | `settings` (shares `driver/dos/src/setup.c`'s names and `glide_stream.h`) | `make WATCOM=... test` |

@@ -30,6 +30,7 @@ It has every OpenGL 1.1 function so that games start, but the ones Quake-family 
 To watch any Windows Glide program: `GLIDEISA_STREAM='Z:\tmp\x.gs' wine build/run.exe GAME.EXE`, then `glide_pi --play /tmp/x.gs`.
 
 Where Wine cannot catch port instructions, as in a PC emulated on a Mac, `make direct` builds the same DLLs in `build/direct` so that they call the virtual card as a function. Put them and `card.dll` with the game and start it without `run.exe`. Never for a real card.
+`make test-direct` runs the tests that way: all but the one without a card, which needs real ports.
 `run.exe` loads `card.dll` into the game, which catches the port instructions and answers as the card would. The DLLs under test are the real ones.
 For OpenGL games also set `WINEDLLOVERRIDES=opengl32=n`, for Direct3D games `WINEDLLOVERRIDES=ddraw=n,b`.
 

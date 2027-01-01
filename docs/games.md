@@ -52,7 +52,7 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 | Formula 1 (1997) | The 3dfx demo's menu draws. No race tried yet |
 | Need for Speed III, Unreal, FreeSpace | Not tried. Expected to be heavy for ISA, Unreal most of all |
 | POD | Works with our `glide.dll` ([tested](compatibility.md)). Patched to POD Gold it uses `glide2x.dll` ([source](https://www.vogons.org/viewtopic.php?p=275198)) |
-| Quake II | Uses OpenGL. The test release runs with 3dfx's own `3dfxgl.dll` on top of our `glide2x.dll`. Our `opengl32.dll` has every call its source makes, but has not been run with it |
+| Quake II | Uses OpenGL. The test release runs with 3dfx's own `3dfxgl.dll` on top of our `glide2x.dll`. The 3.14 demo runs under Wine with our own `opengl32.dll` too: `+set vid_ref gl +set gl_driver opengl32`, about 25 KB a frame |
 
 | Direct3D, up to DirectX 5 | With our `ddraw.dll` in the game's folder |
 |---|---|
@@ -69,7 +69,7 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 | Will not work | |
 |---|---|
 | Glide 3 games | Diablo II |
-| DirectX 6 and later | Games that ask for it and have no Glide or OpenGL |
+| DirectX 6 and later | Games that ask for it and have no Glide or OpenGL. DirectX 6 is [on the list for later](status.md#ideas-for-next) |
 
 Quake also has [our own DOS build](../games/quake/README.md).
 
@@ -82,8 +82,8 @@ For [DOSBox on the Mac](../tools/dosbox/README.md), in `build/games/BLOOD`:
 2. `GO.BAT`: `set BUILD_640x480=1`, then `3dfx.exe -quick`. The patch's own batch file lists the other settings.
 3. `data.cue`, for the CD: GOG's `game.ins` with only its first track. DOSBox could not open the whole one, so there is no CD music.
 
-`./play.sh blood --direct` starts it: about 19 frames a second in the first room, against 7 through the BB48R's USB.
+`./play.sh blood --direct` starts it: about 19 frames a second in the first room. Through the BB48R's USB it was 7, and with the newest driver it is 22 to 59.
 
 **How it draws.** Not as 3D shapes: walls, floors and sprites are cut into strips one pixel wide, about 5,000 a frame, already flattened by the PC. Each brightness is a palette of its own.
-That costs 97 KB a frame standing still and up to 158 on the move: 20 to 40 frames a second at the most over ISA at 3 to 4 MB/s, worked out, not measured.
+That cost 97 KB a frame standing still and up to 158 on the move. Since 1 January 2027 a strip goes as what changed since the last one: 28 KB standing still, and up to about 60 when new textures come into view.
 Every corner has the same 1/w, so there is no distance in what it sends. Bump mapping and ambient occlusion do nothing.

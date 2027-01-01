@@ -105,8 +105,8 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
 /* SHAPE, MODEL, SHAPES: shapes the Pi remembers, for models that are drawn again and again: the PC sends their corners once, and after that only which
  * shapes, how they stand and how light each corner is. The Pi works out where the corners are on the screen. Only if the player asked for it (renderer 0.28
  * and later; earlier ones skip all three and draw nothing of it).
- * SHAPE: number | GS_SHAPE_FAN if it is a fan and not a strip, then two dwords for each corner, 3 to GS_SHAPE_MOST: x | y << 8 | z << 16, whole numbers
- *   from 0 to 255; and s, t as in GS_V_ST16. Each number is one more than the last one, and 0 starts again: the Pi forgets all the others. */
+ * SHAPE: number | GS_SHAPE_FAN if it is a fan and not a strip, then two dwords for each corner, 3 to GS_SHAPE_MOST: x | y << 8 | z << 16 | normal << 24, whole
+ *   numbers from 0 to 255 (the normal only counts for GS_SHAPES_LIT); and s, t as in GS_V_ST16. Each number is one more than the last one, and 0 starts again: the Pi forgets all the others. */
 #define GS_SHAPE     0x17
 #define GS_SHAPE_FAN 0x80000000ul
 #define GS_SHAPE_MOST 120
@@ -123,6 +123,46 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
  *   as light as last time. Drawn like PACKED with GS_V_COLOR, GS_V_OOW, GS_V_ST16 and GS_K_STEPS, alpha 255. */
 #define GS_SHAPES    0x19
 #define GS_SHAPES_SAME 4
+/*   GS_SHAPES_LIT: two dwords and no bytes: the number of a table, and a float: each corner is as light as the value of its normal in that table, times the float, 0 to 255.
+ * LIGHTS: a table: its number, below GS_LIGHT_TABLES, and GS_NORMALS floats. HELLO makes them all 0 (both in renderer 0.34 and later). */
+#define GS_SHAPES_LIT 8
+#define GS_LIGHTS    0x24
+#define GS_LIGHT_TABLES 16
+#define GS_NORMALS   162
+/* Walls the Pi remembers, in the same way and with the same MODEL (renderer 0.32 and later; earlier ones draw nothing of it).
+ * WALL: number | GS_WALL_TWO if it has two textures, then the corners of a flat, convex polygon, 3 to GS_WALL_MOST. Each is floats: x, y, z, s, t, and with
+ *   GS_WALL_TWO the s and t of unit 1. s and t in Glide's units: 256 is the longest side of the texture. Numbers as for SHAPE, but counted apart.
+ * WALLS: numbers, two in a dword, the first in the low half. GS_WALL_SET + a number is not a wall, but settings for what follows (SET). GS_WALL_NONE at the end if they are odd. Flags, bits 1-0: as for SHAPES.
+ *   Drawn like PACKED with GS_V_OOW, GS_K_STEPS and exact s, t. */
+#define GS_WALL      0x1B
+#define GS_WALL_TWO  0x80000000ul
+#define GS_WALL_MOST 64
+#define GS_WALL_NUMBERS 16383ul
+#define GS_WALL_FLOATS  1048576ul               /* of all of them together */
+#define GS_WALLS     0x1C
+#define GS_WALL_NONE 0xffffu
+#define GS_WALL_SET  0x4000u
+/*   With flag GS_WALLS_WAVE the first dword is a float, p, and they wobble as Quake's do when the player is under water: x + 8 sin(y / 20 + p) sin(z / 20 + p), and
+ *   y + 8 sin(x / 20 + p) sin(z / 20 + p). They are fans of triangles then, as they are no longer flat (renderer 0.32 and later). */
+#define GS_WALLS_WAVE 4
+/*   For walls with one texture, and its s and t in the 256 units of a repeat. With flag GS_WALLS_WATER the first dword is a float, p, and the texture ripples as on Quake's water:
+ *   s + 32 sin(t / 32 + p), t + 32 sin(s / 32 + p). With GS_WALLS_SKY there are 4 floats first: where the player is, x, y, z, and p. The texture lies on a flattened dome:
+ *   d = corner - player, d.z * 3, and then s = p + 756 d.x / |d|, t = p + 756 d.y / |d|. One of the three flags at most (renderer 0.34 and later). */
+#define GS_WALLS_WATER 8
+#define GS_WALLS_SKY 16
+/* FLOWS: walls with one texture that stay where they are, but the texture does not, as water and sky: a number, then s, t of each corner as in GS_V_ST16,
+ *   then the next one's number and so on. Flags as for WALLS. They are kept with the wall. */
+#define GS_FLOWS     0x1D
+/* SPARKS: small triangles that face the player, as Quake's particles: all with the same texture and its same three corners (renderer 0.32 and later; earlier
+ *   ones draw nothing of it). Payload: s, t of corners 0, 1 and 2 as in GS_V_ST16, then two dwords for each. Corner 0 is at x, y, corner 1 at x, y - size and
+ *   corner 2 at x + size, y. Flags: GS_SPARK_DOWN = y + size, GS_SPARK_LEFT = x - size.
+ *   First dword: x, y as in TRIS. Second: size in eighths | colour << 8 | 1/w << 16: the low 4 bits of a float's exponent, from GS_SPARK_OOW, and 12 after it.
+ *   Size 0 draws nothing: then the first dword is colour number "colour" from here on, as ARGB. HELLO makes all of them 0.
+ *   Drawn like PACKED with GS_V_COLOR, GS_V_OOW and GS_V_ST16. The PC leaves out what Glide's cull mode does. */
+#define GS_SPARKS    0x1E
+#define GS_SPARK_DOWN 1
+#define GS_SPARK_LEFT 2
+#define GS_SPARK_OOW 0x38000000ul               /* 2 to the power of -15, as a float's bits */
 /* GAMMA: float. */
 #define GS_GAMMA    0x0B
 /* TARGET: 1 = draw to the front buffer from here on, 0 = to the back one. The front buffer is shown when the
@@ -132,6 +172,14 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
  * With plain TRIS both units use the same s and t (renderer 0.4 and later). */
 #define GS_TRIS2    0x0D
 
+/* Settings the Pi remembers, so that the next texture or blending costs 2 bytes and not a STATE and another PACKED (renderer 0.33 and later).
+ * SET: flags = first register, then its number, below GS_SETS, and the values of 1 to 3 registers, which are set as well. HELLO forgets them all.
+ * PACKED and WALLS can go back to one, see there, and so does USE, alone: the number's bits 9-8 are added to the command, 7-0 are the flags, and there is nothing else.
+ * The number may also be GS_SET_PALETTE + unit * GS_PALETTES + place: that is PALAGAIN. */
+#define GS_SET      0x1F
+#define GS_USE      0x20   /* to 0x23 */
+#define GS_SETS     768
+#define GS_SET_PALETTE 768
 /* PACKED: triangles in as few bytes as possible. Flags = GS_V_* attributes | GS_K_TWO | GS_K_FOGW | GS_K_STEPS. Payload = bytes, lowest first, zeros at the end.
  * Every command starts afresh, with no triangle and no vertices. For each vertex:
  *   byte 1, bits 7-6: 0 = one of the three that start a triangle. 1 to 3 = makes a triangle with edge 0-1, 1-2 or 2-0 of the last one,
@@ -141,6 +189,9 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
  *           bits 3-2: 1/w, a "long". bits 1-0: s, t as a pair (0 when there is none or it is GS_V_STF).
  *   byte 2, only with GS_V_COLOR, GS_V_OOZ, GS_K_TWO or GS_K_FOGW. bits 1-0: colour: 0 = as before, 1 = grey, one byte, 2 = B, G, R, 3 = all four.
  *           bits 3-2: 1/z, a long. bits 5-4: the second s, t, a pair. bits 7-6: the second 1/w, a long.
+ *   Or byte 1 has only bits 3-2 and both of 1-0: no vertex, but the settings with number bits 3-2 * 256 + byte 2 (SET). The vertices before it are not seen again
+ *                     after it, except that the next one is still the difference from the last, and the next triangle starts with three of its own.
+ *   Or byte 1 has bits 5-4 = 0 and 1-0 = 2: a "line", below. (With GS_K_FROMW that means something else.)
  *   then x y, colour, 1/w, 1/z, second 1/w, s t, second s t. Each is sent as the difference from the last new vertex (all zeros at first).
  *   pair: 1 = two signed bytes, 2 = two signed 12-bit numbers, 3 = the whole dword itself.
  *   long: 0 = no change, 1 = signed 16 bits, 2 = signed 24 bits, 3 = the whole dword itself. The bits of a float count as an integer.
@@ -148,6 +199,18 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
  *   step: 0 = no change, 1 = signed 8 bits, 2 = signed 16 bits, 3 = the step itself in 24 bits.
  *   With GS_V_STF s, t are always whole. At most 250 new vertices. Decoded vertices are exactly those of TRIS. */
 #define GS_PACKED   0x0E
+/* A line in PACKED: a triangle one pixel wide, as Blood draws its walls (columns) and floors (rows), sent as what changed since the last one
+ * (renderer 0.34 and later). Only with GS_V_ST16, and after a triangle a, b, c or another line in the same command, with no settings in between:
+ *   a column: a = (x, p), b = (x + 1, p), c = (x, q). Then the next line's x is x + 1.
+ *   a row:    a = (p, y), b = (q, y + 1), c = (q, y). Then the next line's y is y + 1.
+ * c has b's s, t, and everything else of b and c is as in a, which has it from the last a.
+ *   byte 1: bits 7-6: 0 = a column, 1 = a row. Bits 3-2: how a's s, t come: 0 = they move as far as they did in the last line (not at all in the first),
+ *           or a pair, the difference from the last a.
+ *   byte 2: bits 1-0: p: 0 = as before, 1 = a pixel more, 2 = a pixel less, 3 = a signed byte, in pixels. Bits 3-2: the same for q.
+ *           bits 6-4: b's s, t: 0 = they move as far as a's. 1 = s by a signed byte, t as a's. 2 = t by a signed byte, s as a's. 3 to 5 = pair 1 to 3.
+ *           bit 7, only with 0 in byte 1's bits 3-2: a's s, t stay where they are.
+ *   then p, q, a's s t, b's s t.
+ * It makes no new vertices: the next one is the difference from the last one before the lines, and the next triangle starts with three of its own. */
 /* PACKED with both GS_V_ST16 and GS_V_STF ("GS_K_FROMW"): s, t as with GS_V_ST16, and 1/z and the second 1/w follow from 1/w, as they do in any ordinary view
  * (renderer 0.31 and later; earlier ones draw nothing of it). Only with GS_K_STEPS and GS_V_OOW. Byte 2 is always there, and these differ:
  *   byte 2, bits 7-6: 0 = the second 1/w is the same as this vertex's 1/w. 1 to 3 = a step, from the last vertex's second 1/w.

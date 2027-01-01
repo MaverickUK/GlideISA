@@ -92,6 +92,10 @@ The test let each thread finish first. Whether real Windows 95 minds is not know
 
 ### How Half-Life was run
 Its launcher's choice of driver is `EngineType` 2 (OpenGL) and `EngineGLDriver` in the registry under `HKCU\Software\Valve\HLDemo\Settings`. The mode is `EngineMode`: 3 is 640x480. Mode 0, 400x300, comes out in a corner of a 640x480 picture.
+Since 1 January 2027 also with `test-direct`'s DLLs on a PC emulated on a Mac. Wine then needs `renderer` = `gdi` under `HKCU\Software\Wine\Direct3D`, and our `opengl32.dll` has to be in the game's folder and in its `gldrv` folder.
+
+### How Quake II was run
+The 3.14 demo with our own `opengl32.dll` in its folder: `+set vid_ref gl +set gl_driver opengl32 +set timedemo 1 +demomap q2demo1.dm2`.
 
 Not run: NHL 98 (will not start without its installer), Ultimate Race Pro (its 3D was not reached) and the Esoteria prequel (black screen, cause not looked into).
 
@@ -123,7 +127,7 @@ Programs that drive the Voodoo's registers themselves, such as the Blob Dylan in
 | Shadows of the Empire demo | Set-up screen, opening text, briefing, pause menu and flying over Hoth. Looks as it does on Wine's own Direct3D, by eye. Started directly, not from its launcher: the virtual card only reaches the first program | 8 (13) |
 | Moto Racer demo | The menus, with a 3D rider on the bike screen. Its races use the game's own software drawing, at 320x240, on Wine's own Direct3D as well. Forced with `-D3D`, a race has no road or bikes, again on both | 150 |
 | Ultim@te Race Pro demo | The film and the menus. The menu did not react to our test clicks, so no race | – |
-| Forsaken, self-playing demo of October 1997 | "No D3D hardware driver found": it takes only the third 3D device or a later one, as Windows lists two software ones first and we list the card alone. With those two added in a test copy it starts and loads, then stopped without drawing a triangle in emulation | – |
+| Forsaken, self-playing demo of October 1997 | Starts, takes the card and loads its textures, then stops before its first triangle at an instruction that the emulated processor here does not know. Needs a real PC. Until 1 January 2027 it said "No D3D hardware driver found": it takes only the third 3D device or a later one. We now list two software renderers first, as Windows does; the card draws whichever a game takes | – |
 | Half-Life: Uplink, Direct3D mode | Stops: it asks for DirectX 6. Use OpenGL | – |
 
 `driver/windows/tests/d3dcompare.sh` draws eight pictures on Wine's Direct3D and on ours: texture blending, blend factors, depth, fog, filters, colour keys and 2D copies, matrices with a light and clipping, and execute buffers.

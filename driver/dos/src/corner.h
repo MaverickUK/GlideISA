@@ -7,7 +7,7 @@
 #define P_ONE 1        /* GS_V_COLOR */
 #define P_Z 4          /* GS_V_OOZ */
 #define P_TWO 0x200    /* NEED_ST1 */
-#define P_FROMW 0x800  /* NEED_FROMW, tested as 8 in the second byte */
+#define P_FROMW 0x800  /* NEED_FROMW, tested as 8 in the second byte where the rest is still needed */
 #pragma disable_message (303)      /* the arguments are used, but only by the assembler */
 static const float a_16th = STEP_16TH, a_one = STEP_ONE, a_sixteen = 16.0f;
 
@@ -363,7 +363,7 @@ static int __declspec(naked) corner(const GrVertex *v, int nr) { _asm {
         mov  ecx, quick
         mov  eax, -1
         mov  fresh, ebp
-        test ch, 8                      /* P_FROMW */
+        and  ecx, P_FROMW
         jne  line
     lined:
         add  esp, 28

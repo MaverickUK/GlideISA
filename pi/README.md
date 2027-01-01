@@ -47,7 +47,9 @@ If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was 
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
-New in 0.26: understands the shorter 1/w of driver 0.21. Update it before the PC driver; older drivers still work with it.
+New in 0.35: a frame finished while a damaged block is being fetched again is still reported to the card. Before, the game could wait minutes for it when it closed.
+New in 0.34: understands everything the newest driver source sends: remembered walls, water, sky, particles and light, settings by number, and Blood's strips as what changed since the last one. Palette textures with alpha are made quicker: Blood went from 41 to 44 frames a second on a Zero 2 W. A damaged block costs only what was in it. Update it before the PC driver; older drivers still work with it.
+New in 0.26: understands the shorter 1/w of driver 0.21.
 New in 0.25: strips one pixel wide with corners on the pixels' centres are drawn as a Voodoo does, and a texture is kept for each palette it is used with. Blood needs both. The web page has scales for the frame rate, the ISA bus, and the Pi's processor, graphics and temperature. Processor means our busiest thread, not counting the one that reads the card. Graphics needs the kernel's debugfs.
 New in 0.24: Lara's guns light the room when they fire. In 0.23: shadows from her torch.
 New in 0.22: [a torch for Lara](../docs/mods/README.md) in Tomb Raider, an experiment. Bump mapping works in its light.
@@ -96,4 +98,5 @@ alpha blending and test, table fog, chroma key, clipping, culling, gamma, frame-
 ## Tests (on a PC)
     make test
 `tests/test_render.c` compares pixels with values worked out separately. `tests/test_link.c` runs the link code against the card's real buffer code,
-including lost clock pulses, misread bytes and resets.
+including lost clock pulses, misread bytes and resets. `make tests/damage` builds one that is not part of it: it plays a recording with random damage
+for as long as you like, to run after a change to the commands.

@@ -398,6 +398,11 @@ static void tex_upload(tex_t *t, uint32_t small, uint32_t large, bool mips) {
     uint32_t addr = t->addr, total = 0, lut[256];
     if (f < 8) for (int i = 0; i < 256; i++) lut[i] = texel8(f, i);
     const uint32_t (*half)[256] = f < 8 ? NULL : halves(f);
+    tex_dims(t->fmt, large, &w, &h);
+    if ((f == 9 || f == 14) && w * h >= 256) {     // and those with a palette or an NCC table, as Blood's: made for this one texture
+        static uint32_t own[2][256]; for (int i = 0; i < 256; i++) { own[0][i] = texel16(f, i); own[1][i] = texel16(f, i << 8) ^ own[0][0]; }
+        half = (const uint32_t (*)[256])own;
+    }
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     for (uint32_t l = large; ; l++, level++) {
         tex_dims(t->fmt, l, &w, &h);
@@ -449,14 +454,18 @@ static void bind_texture(int unit) {
         if (pid) { uint8_t *n = &shades_of[((addr >> 3) * 2654435761u ^ fmt * 40503u) % TEXTURES]; t->uploads = *n; if (*n < 3) ++*n; }
         glGenTextures(1, &t->id);
     }
-    glBindTexture(GL_TEXTURE_2D, t->id);
+    glBindTexture(GL_TEXTURE_2D, t->id); const uint32_t last = t->last;
     t->last = frame_no;
     uint32_t seen = mem_stamp + table_stamp;
     if (fresh || t->checked != seen || (mips && !t->mips)) {
         uint64_t st = 0;
         for (uint32_t p = addr / PAGE; p <= (end - 1) / PAGE; p++) if (page_stamp[p] > st) st = page_stamp[p];
         if (f == 1 || f == 9) st |= (uint64_t)ncc_id[unit] << 32;
-        if (fresh || st != t->stamp || (mips && !t->mips)) tex_upload(t, small, large, mips);
+        if (fresh || st != t->stamp || (mips && !t->mips)) {
+            // The Pi's GPU may still be using what is there. Writing over it would wait for that, and make it draw the frame so far first: in parts, each with the whole picture to fetch and put back.
+            if (!fresh && frame_no - last < 3) { glDeleteTextures(1, &t->id); glGenTextures(1, &t->id); glBindTexture(GL_TEXTURE_2D, t->id); t->mode = ~0u; known.tex[0][1] = known.tex[1][1] = ~0u; }
+            tex_upload(t, small, large, mips);
+        }
         t->stamp = st; t->checked = seen;
     }
     if (t->mode != ((mode & 0x3f) | (uint32_t)(t->times > 0) << 8) || fresh) {
@@ -859,6 +868,25 @@ static void depth_write(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t
     glDepthRangef(0, 1);
 }
 
+// Each picture has a texture of its own: writing over one that the GPU may still be using makes it draw the frame so far first. Those the PC may ask for again (GS_LFB_KEEP) stay, until
+// their rows are overwritten or there are too many.
+static struct { GLuint id; uint32_t at, n, w, h, how, last; } lfb_kept[64]; static uint32_t lfb_bytes, lfb_age, lfb_turn;
+static void lfb_forget(uint32_t at, uint32_t n) {
+    if (lfb_age != gl_age) { memset(lfb_kept, 0, sizeof lfb_kept); lfb_bytes = 0; lfb_age = gl_age; }
+    for (int i = 0; i < 64; i++) if (lfb_kept[i].id && lfb_kept[i].at < at + n && at < lfb_kept[i].at + lfb_kept[i].n) { glDeleteTextures(1, &lfb_kept[i].id); lfb_kept[i].id = 0; lfb_bytes -= lfb_kept[i].w * lfb_kept[i].h * 4; }
+}
+static int lfb_find(uint32_t at, uint32_t w, uint32_t h, uint32_t how) {
+    lfb_forget(0, 0); for (int i = 0; i < 64; i++) if (lfb_kept[i].id && lfb_kept[i].at == at && lfb_kept[i].w == w && lfb_kept[i].h == h && lfb_kept[i].how == how) { lfb_kept[i].last = ++lfb_turn; return i; }
+    return -1;
+}
+static void lfb_store(GLuint id, uint32_t at, uint32_t n, uint32_t w, uint32_t h, uint32_t how) {
+    for (;;) {
+        int free_ = -1, old = -1;
+        for (int i = 0; i < 64; i++) { if (!lfb_kept[i].id) free_ = i; else if (old < 0 || lfb_kept[i].last < lfb_kept[old].last) old = i; }
+        if (free_ >= 0 && (lfb_bytes < 8u << 20 || old < 0)) { lfb_kept[free_].id = id; lfb_kept[free_].at = at; lfb_kept[free_].n = n; lfb_kept[free_].w = w; lfb_kept[free_].h = h; lfb_kept[free_].how = how; lfb_kept[free_].last = ++lfb_turn; lfb_bytes += w * h * 4; return; }
+        glDeleteTextures(1, &lfb_kept[old].id); lfb_kept[old].id = 0; lfb_bytes -= lfb_kept[old].w * lfb_kept[old].h * 4;
+    }
+}
 static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len, bool again) {
     static uint32_t keep[GS_KEEP];
     static uint32_t img[MAX_SIZE * MAX_SIZE];
@@ -868,23 +896,26 @@ static void lfb_write(uint32_t flags, const uint32_t *p, uint32_t len, bool agai
     if (again || flags & GS_LFB_KEEP) {
         if (len != (again ? 4 : 4 + row * h) || p[3] > GS_KEEP || row * h > GS_KEEP - p[3]) { rstats.bad++; return; }
         px = keep + p[3];
-        if (!again) memcpy(keep + p[3], p + 4, row * h * 4);
+        if (!again) { memcpy(keep + p[3], p + 4, row * h * 4); lfb_forget(p[3], row * h); }
     } else if (len != 3 + row * h) { rstats.bad++; return; }
     flush();
     if (flags & GS_LFB_DEPTH) { depth_write(x, y, w, h, row, px, flags & 4, key); return; }
-    for (uint32_t j = 0; j < h; j++) {
-        const uint8_t *s = (const uint8_t *)(px + j * row);
-        for (uint32_t i = 0; i < w; i++) {
-            uint32_t v = s[2 * i] | (uint32_t)s[2 * i + 1] << 8;
-            img[j * w + i] = flags & 4 && v == key ? 0 : with_a(texel16(fmt ? 0xb : 0xa, (int)v), 255);
+    const bool kept_ = again || flags & GS_LFB_KEEP; const uint32_t how = (flags & 4 ? key | 1u << 16 : 0) | fmt << 17; int have = kept_ ? lfb_find(p[3], w, h, how) : -1; GLuint tex = have < 0 ? 0 : lfb_kept[have].id;
+    glActiveTexture(GL_TEXTURE0);
+    if (!tex) {
+        const uint32_t (*half)[256] = halves(fmt ? 0xb : 0xa), opaque = rgba(0, 0, 0, 255);
+        for (uint32_t j = 0; j < h; j++) {
+            const uint8_t *s = (const uint8_t *)(px + j * row); uint32_t *o = img + j * w;
+            if (flags & 4) for (uint32_t i = 0; i < w; i++) o[i] = (s[2 * i] | (uint32_t)s[2 * i + 1] << 8) == key ? 0 : (half[0][s[2 * i]] ^ half[1][s[2 * i + 1]]) | opaque;
+            else for (uint32_t i = 0; i < w; i++) o[i] = (half[0][s[2 * i]] ^ half[1][s[2 * i + 1]]) | opaque;
         }
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4); tex = new_tex((int)w, (int)h, GL_RGBA, img, GL_NEAREST);
+        if (kept_) lfb_store(tex, p[3], row * h, w, h, how);
     }
-    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, lfb_tex);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
     bind_draw(flags & 1 ? back ^ 1 : back);
     float sx = 2.0f / scr_w, sy = 2.0f / scr_h; bool uneven = big != floorf(big) && !(flags & (4 | GS_LFB_PIPE | GS_LFB_DEPTH));     // some of its pixels would come out wider than others: blend them
-    for (int i = 0; i < views; i++) { set_view(i); quad(lfb_tex, x * sx - 1, y * sy - 1, (x + w) * sx - 1, (y + h) * sy - 1, 0, 1, uneven, 1.0f, flags & 4, flags); }
+    for (int i = 0; i < views; i++) { set_view(i); quad(tex, x * sx - 1, y * sy - 1, (x + w) * sx - 1, (y + h) * sy - 1, 0, 1, uneven, 1.0f, flags & 4, flags); }
+    if (!kept_) glDeleteTextures(1, &tex);
     bind_draw(back ^ to_front);
     if (flags & 2) show(0, false);
 }
@@ -1139,24 +1170,71 @@ static uint32_t get_colour(bytes_t *b, uint32_t c, uint32_t old) {
     return old;
 }
 static uint32_t on_line(uint32_t w) { union { float f; uint32_t u; } z = { .f = depth_line[0] + depth_line[1] * clampf(f32(w), 0, 1e6f) }; return isfinite(z.f) ? z.u : 0; }
+// Settings the PC sent once (GS_SET), and going back to them in the middle of a command
+static struct { uint8_t first, n; uint32_t v[3]; } sets[GS_SETS];
+static void set_regs(uint32_t first, const uint32_t *v, uint32_t n) { if (memcmp(&reg[first], v, n * 4)) { flush(); memcpy(&reg[first], v, n * 4); } }
+static bool use_set(uint32_t nr) {
+    if (nr >= GS_SET_PALETTE) { nr -= GS_SET_PALETTE; if (nr >= 2 * GS_PALETTES) return false; set_palette(nr >= GS_PALETTES, kept_pals[nr % GS_PALETTES]); return true; }
+    if (!sets[nr].n) return false;
+    set_regs(sets[nr].first, sets[nr].v, sets[nr].n); return true;
+}
+static uint32_t moved(uint32_t st, uint32_t by) { return ((st + by) & 0xffff) | ((st >> 16) + (by >> 16)) << 16; }
+static uint32_t gone(uint32_t to, uint32_t from) { return ((to - from) & 0xffff) | ((to >> 16) - (from >> 16)) << 16; }
+static int pixels(bytes_t *b, uint32_t how) { return how == 3 ? (int8_t)take(b, 1) * 16 : how == 2 ? -16 : (int)how * 16; }
 static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
-    enum { MOST = 10, OUT = 3 * 1024 };
-    static uint32_t seen[GS_K_MAX + 1][MOST]; static vert_t done[GS_K_MAX + 1]; static uint16_t out[OUT];
+    enum { MOST = 10, OUT = 3 * 1024, LINES = 400 };
+    static uint32_t seen[GS_K_MAX + 1][MOST], line[3][MOST]; static vert_t done[GS_K_MAX + 1 + 3 * LINES]; static uint16_t out[OUT];
     uint16_t tri[3] = { 0 }; uint32_t f = flags & 31; bool two = flags & GS_K_TWO, own = flags & GS_K_FOGW, steps = flags & GS_K_STEPS; int nseen = 0, corners = 0, nout = 0;
     bool from_w = (f & GS_K_FROMW) == GS_K_FROMW;
     if (from_w) { if (!steps || !(f & GS_V_OOW)) return false; f &= ~(uint32_t)GS_V_STF; }
     if (steps && f & GS_V_STF) return false;
     const int at_w = 1 + !!(f & GS_V_COLOR), at_z = at_w + 1, at_own = at_z + !!(f & GS_V_OOZ), at_st = at_own + own;      // with from_w
     int st = f & GS_V_STF ? two ? 4 : 2 : f & GS_V_ST16 ? two ? 2 : 1 : 0, size = 1 + !!(f & GS_V_COLOR) + !!(f & GS_V_OOW) + !!(f & GS_V_OOZ) + own + st;
-    const corner_t k = corner_now(f, two, own); centred = false;
+    corner_t k = corner_now(f, two, own); centred = false; int noted = 0, first = 0;      // first: new vertices before it are not seen again
     bytes_t b = { (const uint8_t *)d, (const uint8_t *)(d + len) };
+    bool lined = false; int nline = 0; uint32_t move = 0;      // line[] holds the last line, and its corners are done[] after GS_K_MAX
     memset(seen[0], 0, sizeof seen[0]);              // seen[n] is new vertex n - 1; seen[0] is what the first one is compared with
     while (b.p < b.end && *b.p) {
         uint32_t one = take(&b, 1), join = one >> 6; int now;
-        if (join && corners != 3) return false;
+        if ((one & 0x33) == 3) {                     // other settings
+            if (join || corners % 3) return false;
+            uint32_t nr = (one >> 2 & 3) << 8 | take(&b, 1); if (b.p > b.end) return false;
+            if (nseen > noted) night_note(done + 1 + noted, nseen - noted, f);
+            if (nline) night_note(done + GS_K_MAX + 1, nline, f);
+            if (nout) add_tris(done, out, nout);
+            nline = 0; lined = false;
+            if (!use_set(nr)) rstats.bad++;          // the command that gave it was lost: the triangles are still worth drawing
+            nout = corners = 0; first = noted = nseen; k = corner_now(f, two, own); centred = false; continue;
+        }
+        if ((one & 0x33) == 2 && !from_w) {          // a line one pixel wide
+            if (corners != 3 || join > 1 || !(f & GS_V_ST16)) return false;
+            if (!lined) { for (int i = 0; i < 3; i++) memcpy(line[i], seen[tri[i]], sizeof line[i]); lined = true; move = 0; }
+            if (nline == 3 * LINES) { night_note(done + GS_K_MAX + 1, nline, f); add_tris(done, out, nout); nline = nout = 0; }
+            const int at = size - 1 - two; uint32_t c = take(&b, 1), *v = line[0], st = line[1][at]; int along = join ? 0 : 16, across = 16 - along;
+            int p = (v[0] >> along) + pixels(&b, c & 3), q = (line[2][0] >> along) + pixels(&b, c >> 2 & 3), x = (v[0] >> across) + 16;
+            if (one >> 2 & 3) { uint32_t now = get_pair(&b, one >> 2 & 3, v[at]); move = gone(now, v[at]); v[at] = now; }
+            else { if (c >> 7) move = 0; v[at] = moved(v[at], move); }
+            switch (c >> 4 & 7) {
+            case 0: st = moved(st, move); break;
+            case 1: st = moved(st, (move & 0xffff0000) | (((take(&b, 1) ^ 128) - 128) & 0xffff)); break;
+            case 2: st = moved(st, (move & 0xffff) | ((take(&b, 1) ^ 128) - 128) << 16); break;
+            case 3: case 4: case 5: st = get_pair(&b, (c >> 4 & 7) - 2, st); break;
+            default: return false;
+            }
+            if (b.p > b.end) return false;
+            memcpy(line[1], v, sizeof line[1]); memcpy(line[2], v, sizeof line[2]); line[1][at] = line[2][at] = st;
+            v[0] = (uint32_t)(x & 0xffff) << across | (uint32_t)(p & 0xffff) << along;
+            line[1][0] = (uint32_t)((x + 16) & 0xffff) << across | (uint32_t)((join ? q : p) & 0xffff) << along;
+            line[2][0] = (uint32_t)(x & 0xffff) << across | (uint32_t)(q & 0xffff) << along;
+            for (int i = 0; i < 3; i++) { corner(&k, line[i], &done[GS_K_MAX + 1 + nline]); out[nout++] = (uint16_t)(GS_K_MAX + 1 + nline++); }
+            if (nout == OUT) { night_note(done + GS_K_MAX + 1, nline, f); add_tris(done, out, nout); nline = nout = 0; }
+            continue;
+        }
+        if (join && (corners != 3 || lined)) return false;
+        lined = false;
         if (!(one >> 4 & 3)) {
             int back = (int)take(&b, 1);
-            if (!back || back > nseen) return false;
+            if (!back || back > nseen - first) return false;
             now = nseen + 1 - back;
             if (from_w && (one & 3) == 2) {
                 if (nseen == GS_K_MAX) return false;
@@ -1200,38 +1278,53 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
         } else { if (corners == 3) corners = 0; tri[corners++] = (uint16_t)now; }
         if (corners < 3) continue;
         memcpy(out + nout, tri, sizeof tri);
-        if ((nout += 3) == OUT) { add_tris(done, out, nout); nout = 0; }
+        if ((nout += 3) == OUT) { if (nline) night_note(done + GS_K_MAX + 1, nline, f); add_tris(done, out, nout); nout = nline = 0; }
     }
-    if (nseen) night_note(done + 1, nseen, f);
+    if (nseen > noted) night_note(done + 1 + noted, nseen - noted, f);
+    if (nline) night_note(done + GS_K_MAX + 1, nline, f);
     if (nout) add_tris(done, out, nout);
     return corners == 0 || corners == 3;
 }
 
 // Shapes the PC sent once (GS_SHAPE). They become ordinary triangles here, worked out as the PC's OpenGL layer does it, so everything after this treats them alike.
 static struct { uint32_t first; uint8_t n, fan; } shapes[GS_SHAPE_NUMBERS]; static uint32_t nshapes, ncorners; static float model[GS_M_VALUES];
-static struct { uint8_t at[4]; int16_t s, t; } shape_corner[GS_SHAPE_CORNERS]; static uint8_t shape_light[GS_SHAPE_CORNERS];
+static struct { uint8_t at[4]; int16_t s, t; } shape_corner[GS_SHAPE_CORNERS]; static uint8_t shape_light[GS_SHAPE_CORNERS]; static float light_table[GS_LIGHT_TABLES][256]; static bool light_known[GS_LIGHT_TABLES];
 typedef struct { float x, y, z, w, s, t, c; } clip_t;
-static void forget_shapes(void) { nshapes = ncorners = 0; memset(model, 0, sizeof model); }
+static uint32_t nwalls;
+static uint32_t spark_colour[256];                      // see GS_SPARKS
+static void forget_shapes(void) { memset(sets, 0, sizeof sets); nshapes = ncorners = nwalls = 0; memset(model, 0, sizeof model); memset(spark_colour, 0, sizeof spark_colour); memset(light_table, 0, sizeof light_table); memset(light_known, 0, sizeof light_known); }
+static bool keep_lights(const uint32_t *p, uint32_t len) {
+    if (len != 1 + GS_NORMALS || p[0] >= GS_LIGHT_TABLES) return false;
+    for (int i = 0; i < GS_NORMALS; i++) { float v = f32(p[1 + i]); light_table[p[0]][i] = isfinite(v) ? clampf(v, -1e6f, 1e6f) : 0; }
+    return light_known[p[0]] = true;
+}
+// Shapes and walls are numbered from 0, one after another. If a block was lost on its way, only what was in it is left out, not all that comes after it.
+#define GAP(nr, table, count, size, empty) if ((nr) != count && (nr) < (size)) { rstats.bad++; if ((nr) < count) { count = 0; empty; } while (count < (nr)) { table[count].n = 0; table[count++].first = 0; } }
 static bool keep_shape(const uint32_t *p, uint32_t len) {
     uint32_t nr = p[0] & ~(uint32_t)GS_SHAPE_FAN, n = len / 2;
     if (!nr) nshapes = ncorners = 0;
-    if (!(len & 1) || n < 3 || n > GS_SHAPE_MOST || nr != nshapes || nr >= GS_SHAPE_NUMBERS || ncorners + n > GS_SHAPE_CORNERS) return false;
+    if (!(len & 1) || n < 3 || n > GS_SHAPE_MOST || nr >= GS_SHAPE_NUMBERS) return false;
+    GAP(nr, shapes, nshapes, GS_SHAPE_NUMBERS, ncorners = 0)
+    if (ncorners + n > GS_SHAPE_CORNERS) return false;
     shapes[nr].first = ncorners; shapes[nr].n = (uint8_t)n; shapes[nr].fan = p[0] >> 31; nshapes++; p++;
     for (uint32_t i = 0; i < n; i++, p += 2, ncorners++) {
-        for (int k = 0; k < 3; k++) shape_corner[ncorners].at[k] = (uint8_t)(p[0] >> 8 * k);
+        for (int k = 0; k < 4; k++) shape_corner[ncorners].at[k] = (uint8_t)(p[0] >> 8 * k);
         shape_corner[ncorners].s = s16(p[1]); shape_corner[ncorners].t = s16(p[1] >> 16); shape_light[ncorners] = 255;
     }
     return true;
 }
-static float beyond(const clip_t *p, int k) { return k == 0 ? p->z + p->w : k == 1 ? p->w + p->x : k == 2 ? p->w - p->x : k == 3 ? p->w + p->y : p->w - p->y; }
-static inline int nearest(float v) { return (int)floorf(v + 0.5f); }                  // one instruction on the Pi, where lrintf is a call into the library
+static inline float beyond(const clip_t *p, int k) { return k == 0 ? p->z + p->w : k == 1 ? p->w + p->x : k == 2 ? p->w - p->x : k == 3 ? p->w + p->y : p->w - p->y; }
+static inline int nearest(float v) { v += 0.5f; int i = (int)v; return i - ((float)i > v); }    // floorf, lrintf and fmaxf are calls into the library on the Pi
+static inline float above_0(float w) { return w > 1e-6f ? w : 1e-6f; }
+// On which sides of the view: bit k is set unless beyond(k) >= 0
+#define SIDES(x, y, z, w) (uint8_t)((!((z) + (w) >= 0)) | (!((w) + (x) >= 0)) << 1 | (!((w) - (x) >= 0)) << 2 | (!((w) + (y) >= 0)) << 3 | (!((w) - (y) >= 0)) << 4)
 typedef struct { int x, y; } spot_t;                                                  // on the screen, in sixteenths of a pixel, as the PC sends it
 static inline spot_t spot(const clip_t *p) {
-    const float *m = model; float w = 1 / fmaxf(p->w, 1e-6f);
+    const float *m = model; float w = 1 / above_0(p->w);
     return (spot_t){ nearest(clampf(m[0] + p->x * w * m[1], -2000, 2000) * 16), nearest(clampf(m[2] - p->y * w * m[3], -2000, 2000) * 16) };
 }
 static void finish(const corner_t *k, const clip_t *p, spot_t at, vert_t *o) {        // the rest, for corners of triangles that can be seen
-    union { float f; uint32_t u; } d = { .f = model[4] / fmaxf(p->w, 1e-6f) }; uint32_t v[4];
+    union { float f; uint32_t u; } d = { .f = model[4] / above_0(p->w) }; uint32_t v[4];
     v[0] = (uint32_t)(at.x & 0xffff) | (uint32_t)at.y << 16; v[1] = 0xff000000u | (uint32_t)nearest(clampf(p->c, 0, 255)) * 0x010101u;
     v[2] = GS_STEP(d.u) << 10; v[3] = ((uint32_t)nearest(clampf(p->s, -32768, 32767)) & 0xffff) | (uint32_t)nearest(clampf(p->t, -32768, 32767)) << 16;
     corner(k, v, o);
@@ -1261,8 +1354,13 @@ static bool draw_shapes(uint32_t flags, const uint32_t *p, uint32_t len) {
     uint32_t nr = p[0] & 0xffff, end = nr + (p[0] >> 16), cull = flags & 3, n = 0; const uint8_t *light = (const uint8_t *)(p + 1);
     if (end > nshapes || end == nr) return false;
     for (uint32_t i = nr; i < end; i++) n += shapes[i].n;
-    if (flags & GS_SHAPES_SAME ? len != 1 : len != 1 + (n + 3) / 4) return false;
-    if (len > 1) memcpy(shape_light + shapes[nr].first, light, n);
+    if (flags & GS_SHAPES_LIT ? len != 3 : flags & GS_SHAPES_SAME ? len != 1 : len != 1 + (n + 3) / 4) return false;
+    if (flags & GS_SHAPES_LIT) {
+        const float by = f32(p[2]); if (p[1] >= GS_LIGHT_TABLES || !isfinite(by)) return false;
+        const float *t = light_table[p[1]]; uint32_t at = shapes[nr].first;
+        if (!light_known[p[1]]) rstats.bad++;                                       // lost on its way: as light as last time
+        else for (uint32_t i = 0; i < n; i++, at++) { float l = t[shape_corner[at].at[3]] * by; shape_light[at] = (uint8_t)nearest(l > 0 ? l < 255 ? l : 255 : 0); }
+    } else if (len > 1) memcpy(shape_light + shapes[nr].first, light, n);
     if (cull == 3) return true;
     const corner_t k = corner_now(GS_V_COLOR | GS_V_OOW | GS_V_ST16, false, false); const float *m = model + GS_M_MATRIX; centred = false;
     if (batch_mode != GL_TRIANGLES) { flush(); batch_mode = GL_TRIANGLES; }
@@ -1272,7 +1370,7 @@ static bool draw_shapes(uint32_t flags, const uint32_t *p, uint32_t len) {
             float x = shape_corner[at].at[0], y = shape_corner[at].at[1], z = shape_corner[at].at[2];
             c[i] = (clip_t){ m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14],
                 m[3] * x + m[7] * y + m[11] * z + m[15], shape_corner[at].s, shape_corner[at].t, shape_light[at] };
-            out[i] = 0; for (int e = 0; e < 5; e++) out[i] |= (uint8_t)(!(beyond(&c[i], e) >= 0) << e);
+            out[i] = SIDES(c[i].x, c[i].y, c[i].z, c[i].w);
             if (!out[i]) { on[i] = spot(&c[i]); out[i] = 0x80; }
         }
         for (int i = 0; i + 2 < count; i++) {
@@ -1284,6 +1382,108 @@ static bool draw_shapes(uint32_t flags, const uint32_t *p, uint32_t len) {
             for (int j = 0, q[3] = { a, b, d }; j < 3; j++) if (out[q[j]] & 0x80) { finish(&k, &c[q[j]], on[q[j]], &v[q[j]]); out[q[j]] = 0; }
             add_tri(&v[a], &v[b], &v[d], false);
         }
+    }
+    return true;
+}
+
+// Walls the PC sent once (GS_WALL): flat polygons with exact corners and up to two textures.
+static struct { uint32_t first; uint8_t n, two; float by[2]; } walls[GS_WALL_NUMBERS]; static uint32_t nwall_floats; static float wall_floats[GS_WALL_FLOATS];
+typedef struct { float x, y, z, w, st[4]; } wclip_t;
+static bool keep_wall(const uint32_t *p, uint32_t len) {
+    bool two = p[0] >> 31; uint32_t nr = p[0] & 0x7fffffffu, size = two ? 7 : 5, n = --len / size;
+    if (!nr) nwalls = nwall_floats = 0;
+    if (len % size || n < 3 || n > GS_WALL_MOST || nr >= GS_WALL_NUMBERS) return false;
+    GAP(nr, walls, nwalls, GS_WALL_NUMBERS, nwall_floats = 0)
+    if (nwall_floats + len > GS_WALL_FLOATS) return false;
+    float *o = wall_floats + nwall_floats;
+    for (uint32_t i = 0; i < len; i++) { float v = f32(p[i + 1]); o[i] = isfinite(v) ? clampf(v, -1e6f, 1e6f) : 0; }
+    // Far from 0, s and t lose digits on the GPU. A texture looks the same a whole number of times 256 further on.
+    walls[nr].by[0] = walls[nr].by[1] = 0;
+    for (uint32_t k = 3; k < size; k++) if (fabsf(o[k]) > 2048) { float by = floorf(o[k] / 256) * 256; if (k < 5) walls[nr].by[k - 3] = by; for (uint32_t i = 0; i < n; i++) o[i * size + k] -= by; }
+    walls[nr].first = nwall_floats; walls[nr].n = (uint8_t)n; walls[nr].two = two; nwalls++; nwall_floats += len; return true;
+}
+static inline float past(const wclip_t *p, int k) { return k == 0 ? p->z + p->w : k == 1 ? p->w + p->x : k == 2 ? p->w - p->x : k == 3 ? p->w + p->y : p->w - p->y; }
+static bool draw_walls(uint32_t flags, const uint32_t *p, uint32_t len, bool flows) {
+    const float *m = model + GS_M_MATRIX; uint32_t cull = flags & 3;
+    corner_t one = corner_now(GS_V_OOW | GS_V_STF, false, false), both = corner_now(GS_V_OOW | GS_V_STF, true, false); centred = false;
+    if (batch_mode != GL_TRIANGLES) { flush(); batch_mode = GL_TRIANGLES; }
+    float phase = 0, eye[3] = { 0 }; const uint32_t how = flows ? 0 : flags & (GS_WALLS_WAVE | GS_WALLS_WATER | GS_WALLS_SKY); const bool wave = how == GS_WALLS_WAVE, water = how == GS_WALLS_WATER, sky = how == GS_WALLS_SKY;
+    if (how) {
+        if (!wave && !water && !sky) return false;
+        if (len < (sky ? 5u : 2u)) return false;
+        for (int i = 0; sky && i < 3; i++) { eye[i] = f32(*p++); len--; if (!isfinite(eye[i])) return false; }
+        phase = f32(*p++); len--; if (!isfinite(phase)) return false;
+    }
+    for (uint32_t i = 0; i < 2 * len; i++) {             // for flows, i counts halves as well
+        static wclip_t room[2][GS_WALL_MOST + 5]; static vert_t v[GS_WALL_MOST + 5]; static spot_t at[GS_WALL_MOST + 5];
+        uint32_t nr = p[i / 2] >> (i & 1 ? 16 : 0) & 0xffff; if (nr == GS_WALL_NONE && i == 2 * len - 1) break;
+        if (!flows && nr >> 14 == GS_WALL_SET >> 14) {
+            if (!use_set(nr & 0x3fff)) rstats.bad++;
+            one = corner_now(GS_V_OOW | GS_V_STF, false, false); both = corner_now(GS_V_OOW | GS_V_STF, true, false); continue;
+        }
+        if (nr >= nwalls || !walls[nr].n) { if (flows) return false; rstats.bad++; continue; }      // it was lost on its way
+        if (flows) {
+            const uint32_t *st = p + i / 2 + 1, c = walls[nr].n; float *o = wall_floats + walls[nr].first;
+            if (walls[nr].two || i / 2 + 1 + c > len) return false;
+            for (uint32_t j = 0; j < c; j++, o += 5) { o[3] = s16(st[j]) / 16.0f; o[4] = s16(st[j] >> 16) / 16.0f; }
+            i += 2 * c + 1;
+        }
+        if ((water || sky) && walls[nr].two) return false;
+        int n = walls[nr].n, two = walls[nr].two, all = 31, any = 0; const float *f = wall_floats + walls[nr].first; wclip_t *a = room[0];
+        for (int j = 0; j < n; j++, f += two ? 7 : 5) {
+            wclip_t *c = &a[j]; float x = f[0], y = f[1], z = f[2]; int out = 0;
+            if (wave) { float d = 8 * sinf(z * 0.05f + phase), e = sinf(y * 0.05f + phase); y += d * sinf(x * 0.05f + phase); x += d * e; }
+            c->x = m[0] * x + m[4] * y + m[8] * z + m[12]; c->y = m[1] * x + m[5] * y + m[9] * z + m[13];
+            c->z = m[2] * x + m[6] * y + m[10] * z + m[14]; c->w = m[3] * x + m[7] * y + m[11] * z + m[15];
+            c->st[0] = f[3]; c->st[1] = f[4];
+            if (water) { c->st[0] += 32 * sinf((f[4] + walls[nr].by[1]) * 0.03125f + phase); c->st[1] += 32 * sinf((f[3] + walls[nr].by[0]) * 0.03125f + phase); }
+            else if (sky) { float d = f[0] - eye[0], e = f[1] - eye[1], h = (f[2] - eye[2]) * 3, l = 756 / sqrtf(d * d + e * e + h * h + 1e-6f); c->st[0] = phase + d * l; c->st[1] = phase + e * l; }
+            c->st[2] = two ? f[5] : 0; c->st[3] = two ? f[6] : 0;
+            out = SIDES(c->x, c->y, c->z, c->w);
+            all &= out; any |= out;
+        }
+        if (all) continue;
+        const int parts = wave && any ? n - 2 : 1; static wclip_t whole[GS_WALL_MOST]; if (parts > 1) memcpy(whole, a, (size_t)n * sizeof *a);
+        for (int part = 0; part < parts; part++) {       // one that wobbles is not flat, so its triangles are cut one by one
+        if (parts > 1) { a = room[0]; n = 3; a[0] = whole[0]; a[1] = whole[part + 1]; a[2] = whole[part + 2]; }
+        for (int e = 0; e < 5 && n >= 3; e++) if (any >> e & 1) {
+            wclip_t *o = a == room[0] ? room[1] : room[0]; const wclip_t *s = &a[n - 1]; float ds = past(s, e); int k = 0;
+            for (int j = 0; j < n; j++) {
+                const wclip_t *q = &a[j]; float dq = past(q, e);
+                if ((dq >= 0) != (ds >= 0) && k < GS_WALL_MOST + 5) { float g = ds / (ds - dq); for (int h = 0; h < 8; h++) (&o[k].x)[h] = (&s->x)[h] + g * ((&q->x)[h] - (&s->x)[h]); k++; }
+                if (dq >= 0 && k < GS_WALL_MOST + 5) o[k++] = *q;
+                s = q; ds = dq;
+            }
+            a = o; n = k;
+        }
+        if (n < 3) continue;
+        for (int j = 0; j < n; j++) {
+            float w = 1 / above_0(a[j].w); union { float f; uint32_t u; } d = { .f = model[4] * w }, t; uint32_t c[6];
+            at[j] = (spot_t){ nearest(clampf(model[0] + a[j].x * w * model[1], -2000, 2000) * 16), nearest(clampf(model[2] - a[j].y * w * model[3], -2000, 2000) * 16) };
+            c[0] = (uint32_t)(at[j].x & 0xffff) | (uint32_t)at[j].y << 16; c[1] = d.u = GS_STEP(d.u) << 10;
+            for (int h = 0; h < 4; h++) { t.f = a[j].st[h] * clampf(d.f, 1e-6f, 1e6f); c[2 + h] = t.u; }
+            corner(two ? &both : &one, c, &v[j]);
+        }
+        for (int j = 1; j + 1 < n; j++) if (faces_us(at[0], at[j], at[j + 1], cull)) add_tri(&v[0], &v[j], &v[j + 1], false);
+        }
+    }
+    return true;
+}
+
+// Quake's particles (GS_SPARKS).
+static bool draw_sparks(uint32_t flags, const uint32_t *p, uint32_t len) {
+    if (len < 3 || !(len & 1)) return false;
+    const corner_t k = corner_now(GS_V_COLOR | GS_V_OOW | GS_V_ST16, false, false); centred = false;
+    if (batch_mode != GL_TRIANGLES) { flush(); batch_mode = GL_TRIANGLES; }
+    for (uint32_t i = 3; i < len; i += 2) {
+        uint32_t size = p[i + 1] & 255, colour = p[i + 1] >> 8 & 255, oow = GS_SPARK_OOW | p[i + 1] >> 16 << 11; vert_t v[3];
+        if (!size) { spark_colour[colour] = p[i]; continue; }
+        int x = s16(p[i]), y = s16(p[i] >> 16), by = (int)size * 2;
+        for (int j = 0; j < 3; j++) {
+            int cx = j == 2 ? flags & GS_SPARK_LEFT ? x - by : x + by : x, cy = j == 1 ? flags & GS_SPARK_DOWN ? y + by : y - by : y;
+            const uint32_t c[4] = { ((uint32_t)cx & 0xffff) | (uint32_t)cy << 16, spark_colour[colour], oow, p[j] }; corner(&k, c, &v[j]);
+        }
+        add_tri(&v[0], &v[1], &v[2], false);
     }
     return true;
 }
@@ -1435,7 +1635,7 @@ static int want_len(uint32_t op) {
 }
 
 static void command(uint32_t hdr, const uint32_t *p) {
-    uint32_t what = hdr >> 24; if (what != GS_STATE && what != GS_TRIS && what != GS_TRIS2 && what != GS_PACKED && what != GS_DEPTHLINE && what != GS_SWAP && what != GS_SHAPE && what != GS_MODEL && what != GS_SHAPES) settle();
+    uint32_t what = hdr >> 24; if (what != GS_STATE && what != GS_SET && what >> 2 != GS_USE >> 2 && what != GS_TRIS && what != GS_TRIS2 && what != GS_PACKED && what != GS_DEPTHLINE && what != GS_SWAP && what != GS_SHAPE && what != GS_MODEL && what != GS_SHAPES && what != GS_LIGHTS && what != GS_WALL && what != GS_WALLS && what != GS_FLOWS && what != GS_SPARKS) settle();
     uint32_t op = hdr >> 24, flags = hdr >> 16 & 0xff, len = hdr & 0xffff;
     if (op != GS_HELLO && !session) return;
     int want = want_len(op);
@@ -1481,8 +1681,11 @@ static void command(uint32_t hdr, const uint32_t *p) {
     case GS_CLEAR: clear_buf(p[0], p[1]); front_drawn |= to_front; break;
     case GS_STATE:
         if (flags + len > GS_REGS) { rstats.bad++; return; }
-        if (memcmp(&reg[flags], p, len * 4)) { flush(); memcpy(&reg[flags], p, len * 4); }
-        break;
+        set_regs(flags, p, len); break;
+    case GS_USE: case GS_USE + 1: case GS_USE + 2: case GS_USE + 3: if (len || !use_set((op - GS_USE) << 8 | flags)) rstats.bad++; break;
+    case GS_SET:
+        if (len < 2 || len > 4 || p[0] >= GS_SETS || flags + len - 1 > GS_REGS) { rstats.bad++; return; }
+        sets[p[0]].first = (uint8_t)flags; sets[p[0]].n = (uint8_t)(len - 1); memcpy(sets[p[0]].v, p + 1, (len - 1) * 4); set_regs(flags, p + 1, len - 1); break;
     case GS_TRIS: case GS_TRIS2: draw(flags, p, len, op == GS_TRIS2); front_drawn |= to_front; break;
     case GS_PACKED: if (!draw_packed(flags, p, len)) rstats.bad++;
         front_drawn |= to_front; break;
@@ -1492,6 +1695,14 @@ static void command(uint32_t hdr, const uint32_t *p) {
         if (!len || flags + len > GS_M_VALUES) { rstats.bad++; return; }
         for (uint32_t i = 0; i < len; i++) { float f = f32(p[i]); model[flags + i] = isfinite(f) ? f : 0; }
         break;
+    case GS_WALL: if (!len || !keep_wall(p, len)) rstats.bad++; break;
+    case GS_WALLS: if (!len || !draw_walls(flags, p, len, false)) rstats.bad++;
+        front_drawn |= to_front; break;
+    case GS_FLOWS: if (!len || !draw_walls(flags, p, len, true)) rstats.bad++;
+        front_drawn |= to_front; break;
+    case GS_SPARKS: if (!draw_sparks(flags, p, len)) rstats.bad++;
+        front_drawn |= to_front; break;
+    case GS_LIGHTS: if (!keep_lights(p, len)) rstats.bad++; break;
     case GS_SHAPES: if (!len || !draw_shapes(flags, p, len)) rstats.bad++;
         front_drawn |= to_front; break;
     case GS_TEXMEM: {
@@ -1554,7 +1765,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
 
 static void run(uint32_t hdr, const uint32_t *p) {
     command(hdr, p); uint32_t op = hdr >> 24;
-    if (op != GS_STATE && op != GS_TRIS && op != GS_TRIS2 && op != GS_PACKED && op != GS_DEPTHLINE && op != GS_SHAPE && op != GS_MODEL && op != GS_SHAPES && op != GS_TEXMEM && op != GS_PALETTE && op != GS_PALAGAIN) known.all = false;
+    if (op != GS_STATE && op != GS_SET && op >> 2 != GS_USE >> 2 && op != GS_TRIS && op != GS_TRIS2 && op != GS_PACKED && op != GS_DEPTHLINE && op != GS_SHAPE && op != GS_MODEL && op != GS_SHAPES && op != GS_LIGHTS && op != GS_WALL && op != GS_WALLS && op != GS_FLOWS && op != GS_SPARKS && op != GS_TEXMEM && op != GS_PALETTE && op != GS_PALAGAIN) known.all = false;
 }
 static uint32_t cur_hdr, cur_got, cur_len, cur[65536];
 static bool in_cmd;

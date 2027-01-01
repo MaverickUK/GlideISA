@@ -48,7 +48,7 @@ Rules for the driver:
    The check is the 32-bit sum of all 128 dwords, taken with a check of 0, with its two halves XORed. The data follows, then zeros.
    The reset flag marks the first block after the PC reset the card.
 3. It raises DACK (GPIO25), waits for DREQ to go low, then lowers DACK.
-4. It pulses PI_SYNC (GPIO27) once for each finished buffer swap.
+4. It pulses PI_SYNC (GPIO27) once for each finished buffer swap, never while PI_READY is low: the card does not count those, and the driver waits for every one.
 5. To send something back, the Pi holds SWE# (GPIO7) low while idle. The card answers with a block whose header says 0 data dwords. The Pi raises SWE#, then DACK, and waits for DREQ to go low:
    the data lines are now its own. It sends 1025 dwords, lowest byte first: byte on the lines, SWE# low, SWE# high. Dword 0 is a header: check in 31-16 (made as above), number 15-11, data dwords 10-0.
    It lets go of the lines and waits for DREQ to go high, which means the piece arrived whole. Then it lowers DACK and waits for DREQ to go low. If DREQ does not come, it drops PI_READY and starts again.

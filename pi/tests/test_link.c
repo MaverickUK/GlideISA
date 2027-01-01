@@ -31,7 +31,7 @@ static void c_feed(const uint32_t *p, uint32_t n) { assert(nback + n * 2 <= 6000
 static bool c_feeding(void) { if (t_ns > fed_at) feeding = false; return feeding; }
 static void c_nofeed(void) { feeding = false; nback = 0; }
 static const stream_hal_t hal = { c_send, c_busy, c_dreq, c_dack, c_reset, c_request, c_turn, c_done, c_end, c_feed, c_feeding, c_nofeed };
-static bool ready, was_ready;
+static bool ready, was_ready; static unsigned long syncs, counted; static double sync_at;
 static void card(void) {
     while (next_poll <= t_ns) {
         next_poll += rnd(1000, 6000);                        // the card's main loop
@@ -44,6 +44,7 @@ static void card(void) {
     } }
 static void tick(void) { t_ns += rnd(40, 120); card(); }
 void gpio_set(int pin) { tick(); uint32_t was = out; out |= 1u << pin;
+    if (pin == P_SYNC && !(was >> P_SYNC & 1)) { if (ready && t_ns > sync_at + 50000) counted++; sync_at = t_ns; }     // as the card's interrupt does, which may be 50 us late
     if (pin == P_SOE && !(was >> P_SOE & 1)) { if (rand() % 1000000 < slips) return; if (++fed < 512) { held = bus; bus = (uint8_t)(block[fed / 4] >> (8 * (fed % 4))); change_at = t_ns + 40; } } }
 void gpio_clr(int pin) { tick(); bool was = out >> pin & 1; out &= ~(1u << pin);
     if (pin == P_SWE && was && taking && pi_out && took < (int)PIECE_WORDS * 4) {
@@ -66,13 +67,14 @@ static void answer(void) {                       // a picture of a random size, 
 static void drain(void) { uint32_t n; bool reset; const uint32_t *d; while ((d = link_peek(&n, &reset))) {
     if (reset) { asked = 0; live = true; sbase = d[0] & 0xff000000; expect = 1; sessions++; }
     if (live) for (uint32_t i = 0; i < n; i++) if (d[i] != sbase + expect++) { printf("link: FAILED, word %u is %x, not %x\n", i, d[i], sbase + expect - 1); exit(1); }
-    got += n; blocks++; link_pop(); if (live) answer(); if (blocks >= target) stop = true; } }
+    got += n; blocks++; link_pop(); if (live && !(rand() % 3)) { t_ns += 100000; syncs++; link_sync(); } if (live) answer(); if (blocks >= target) stop = true; } }
 void nap(long us); void nap(long us) { t_ns += us * 1000.0; card(); drain(); }
 static void go(const char *name, int seed, uint32_t n, int nz, int sl) {
-    srand((unsigned)seed); noise = nz; slips = sl; target = n; stop = false; live = false; got = blocks = sessions = 0; out = 1u << P_SOE | 1u << P_SWE; dreq = false; pi_out = taking = false; card_out = false; asked = nback = 0; answers = right = 0; was_ready = false; t_ns = 0; next_poll = 0; wr = 0; base = 0;
+    srand((unsigned)seed); noise = nz; slips = sl; target = n; stop = false; live = false; got = blocks = sessions = 0; out = 1u << P_SOE | 1u << P_SWE; dreq = false; pi_out = taking = false; card_out = false; asked = nback = 0; answers = right = 0; syncs = counted = 0; sync_at = -1e9; was_ready = false; t_ns = 0; next_poll = 0; wr = 0; base = 0;
     memset(&lstats, 0, sizeof lstats); stream_init(&s, ring, &hal); link_run(&stop); drain();
     assert(sessions > 0); assert(right > 20); printf("      %lu pictures sent back whole, of %lu (the rest were cut off by a reset or the end)\n", right, answers);
     printf("link: ok, %s: %lu blocks, %lu words in order, %lu sessions, %u resent, %u errors, %.1f MB/s when busy\n", name, blocks, got, sessions, lstats.resent, lstats.errors, got * 4 / t_ns * 1000);
+    printf("      %lu frames done, and the card counted %lu\n", syncs, counted); if (counted != syncs) { puts("link: FAILED, a frame-done signal was lost"); exit(1); }
     if (!nz && !sl) assert(!lstats.resent && !lstats.errors); else assert(lstats.resent > 10); }
 int main(void) {
     for (int i = 0; i < 3; i++) go("clean", i, 20000, 0, 0);

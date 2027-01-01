@@ -437,6 +437,38 @@ static void t_from_w(void) {
     line_off = 0; ok(sent[1] * 100 < sent[0] * 88, "fewer bytes"); ok(rstats.bad + rstats.unknown == bad0, "no damaged commands"); printf("  1/z from 1/w: %.0f%% of the bytes, where every corner is on the line\n", 100.0 * sent[1] / sent[0]);
 }
 
+// Columns and rows one pixel wide, as Blood draws everything. When each ends the command it is in, none can follow from the last, and the picture must be the same.
+static void t_lines(void) {
+    uint64_t sent[2] = { 0, 0 }; uint32_t bad0 = rstats.bad + rstats.unknown; static uint8_t other[1024 * 1024 * 4];
+    for (int n = 0; n < 40; n++) {
+        static char nm[80]; snprintf(nm, sizeof nm, "lines one pixel wide, scene %d", n); int odd = n % 4, clamp = n >> 2 & 3;
+        for (int with = 0; with < 2; with++) {
+            open_(nm, 7, n >> 3 & 1); srand((unsigned)n + 1); GrTexInfo i = { 0, 0, 3, 10, tex }, j = { 1, 1, 3, 10, tex };
+            for (int k = 0; k < 256 * 256; k++) ((u16 *)tex)[k] = (u16)((k & 255) / 8 | (k >> 8) / 4 << 5 | (k >> 3 & 31) << 11);
+            grTexDownloadMipMap(0, 0, 3, &i); grTexDownloadMipMap(0, 262144, 3, &j); grTexSource(0, 0, 3, &i); grTexClampMode(0, clamp & 1, clamp >> 1); grTexCombine(0, 1, 0, 1, 0, 0, 0); guColorCombineFunction(4); grDepthBufferMode(0);
+            if (n % 5 == 4) grClipWindow(100, 80, 500, 400); grSstIdle(); uint64_t d0 = host.dwords; grBufferClear(0x203040, 0, 0);
+            for (int run = 0; run < 14; run++) {
+                int row = rand() & 1, m = 5 + rand() % 300; float w = rand() % 3 ? 1.0f : rnd(1, 50), at = (float)(rand() % 400) + (run % 5 ? 0.5f : 0.0625f), p = (float)(rand() % 300) + 0.5f, q = p + (float)(5 + rand() % 200);
+                float s = rnd(-300, 300), t = rnd(-300, 300), s1 = s + (row ? 200 : 0), t1 = t + (row ? 0 : 200), ds = rnd(-3, 3), dt = rnd(-3, 3), ds1 = ds, dt1 = dt; if (run % 3 == 0) ds = ds1 = 0, dt = dt1 = 2;
+                for (int k = 0; k < m; k++) {
+                    GrVertex a, b, c; if (row) { a = T(p, at, w, s, t); b = T(q, at + 1, w, s1, t1); c = T(q, at, w, s1, t1); } else { a = T(at, p, w, s, t); b = T(at + 1, p, w, s1, t1); c = T(at, q, w, s1, t1); }
+                    grDrawTriangle(&a, &b, &c); if (!with) grSstIsBusy();
+                    at += 1; s += ds; t += dt; s1 += ds1; t1 += dt1;
+                    switch (rand() % 12) { case 0: p += 1; break; case 1: q -= 1; break; case 2: q += 1; s1 += 1; break; case 3: p -= 1; break; case 4: if (!odd) break; q += (float)(rand() % 60 - 30); t1 += rnd(-9, 9); break;
+                    case 5: if (odd == 2) { p += 1.0f / 16 * (float)(rand() % 20); ds = rnd(-9, 9); } break; case 6: if (odd == 3) { s += rnd(-400, 400); t1 -= 512; } break; case 7: if (rand() % 9 == 0) at += 1; break;
+                    case 8: if (odd && rand() % 4 == 0) { if (rand() & 1) grTexSource(0, 0, 3, &i); else grTexSource(0, 262144, 3, &j); } break; case 9: if (odd == 1 && rand() % 9 == 0) w *= 1.5f; break;
+                    case 10: if (rand() % 9 == 0) { GrVertex x = T(rnd(0, 600), rnd(0, 400), w, 0, 0), y = T(x.x + 40, x.y + 9, w, 90, 9), z = T(x.x + 20, x.y + 30, w, 50, 80); grDrawTriangle(&x, &y, &z); if (rand() & 1) grDrawTriangle(&y, &x, &c); } break; }
+                }
+            }
+            grab(); grSstIdle(); sent[with] += host.dwords - d0; if (!with) memcpy(other, px, (size_t)(pw * ph * 4));
+            else { int bad = 0, drawn = 0; for (int k = 0; k < pw * ph; k++) { drawn += px[k * 4] != 0x20; for (int e = 0; e < 3; e++) if (abs(px[k * 4 + e] - other[k * 4 + e]) > 9) { bad++; break; } }
+                ok(drawn > pw * ph / 20, "a picture"); ok(bad <= 20, "same picture"); if (bad > 20) printf("  %d pixels differ of %d\n", bad, drawn); }
+            grClipWindow(0, 0, 640, 480); grSstWinClose();
+        }
+    }
+    ok(sent[1] * 100 < sent[0] * 50, "fewer bytes"); ok(rstats.bad + rstats.unknown == bad0, "no damaged commands"); printf("  lines one pixel wide: %.0f%% of the bytes\n", 100.0 * sent[1] / sent[0]);
+}
+
 // Polygons with many corners, so that packets fill up in the middle of one. Each is a rough disc: its middle and rim must be right, and nothing may be damaged.
 static void t_big_polygons(void) {
     open_("big polygons", 7, 0); what = "polygons that fill a packet"; unsigned bad = rstats.bad + rstats.unknown;
@@ -518,6 +550,10 @@ static void t_flow(void) {
     host.speed = 0; grSstWinClose(); ok(!drv.open, "closed");
     what = "the Pi is missing"; host.no_pi = 1; settings.wait = 1; ok(!grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "open fails"); ok(strstr(host.log, "Pi is not ready"), "says why"); host.no_pi = 0;
     what = "the Pi stops"; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens again"); host.stuck = 1; for (int k = 0; k < 8; k++) { rect(0, 0, 9, 9, 0); grBufferSwap(1); } ok(strstr(host.log, "stopped"), "gives up and says so"); grGlideShutdown(); host.stuck = 0;
+    what = "a clock that has stopped"; host.log[0] = 0; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); host.clock = 4000000000u; host.stuck = 1; for (int k = 0; k < 4; k++) { rect(0, 0, 9, 9, 0); grBufferSwap(1); } ok(strstr(host.log, "stopped"), "gives up all the same"); grGlideShutdown(); host.stuck = 0;
+    // The Pi may take seconds over a game's first picture, and a quick bus gives 3 million looks in each of them
+    what = "a quick bus and a late Pi"; host.log[0] = 0; host.clock = 3000000; ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "opens"); host.late = 8; for (int k = 0; k < 4; k++) { grBufferClear(0x112233, 0, 0); grBufferSwap(1); } ok(!stream_dead(), "waits for it");
+    grBufferClear(0x335577, 0, 0); host.late = 8; grab(); want(1, 1, 0x335577, 0); ok(!stream_dead(), "and when idle"); grGlideShutdown(); host.clock = 0;
     ok(grSstWinOpen(0, 7, 0, 0, 0, 2, 1), "recovers"); grBufferClear(0x445566, 0, 0); grab(); want(1, 1, 0x445566, 0); grGlideShutdown();
 }
 
@@ -532,7 +568,7 @@ int main(int argc, char **argv) {
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_name(); t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_from_w(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_intro(); t_speed(); t_flow();
+    t_name(); t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_from_w(); t_lines(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_intro(); t_speed(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;

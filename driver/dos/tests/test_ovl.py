@@ -226,6 +226,27 @@ def from_w(g, seed):
                 else: g('grDrawPolygonVertexList', R.randrange(3, 9), p(R.randrange(16)))
         if part % 4 == 3: g('grBufferSwap', 0)
     g('grSstWinClose'); return []
+
+def lines(g, seed):
+    """Columns and rows one pixel wide, as in Blood: each next to the last, and now and then something else."""
+    R = random.Random(seed); f = lambda a, b: struct.unpack('<f', struct.pack('<f', R.uniform(a, b)))[0]; p = lambda i: g.ptr(0x10000 + 60 * i)
+    g('grSstWinOpen', 0, 7, 0, 0, 0, 2, 1); g('guColorCombineFunction', 4); g('grTexCombine', 0, 1, 0, 1, 0, 0, 0); g('grTexSource', 0, 0, 3, g.texinfo((8, 2, 3, 5))); g('grTexClampMode', 0, R.randrange(2), R.randrange(2)); g('grCullMode', R.randrange(2))
+    for run in range(20):
+        row, at, a, b, w = R.randrange(2), R.randrange(600) + .5, R.randrange(300) + .5, R.randrange(300, 600) + .5, R.choice([1.0, 1.0, 1.0, f(1, 90)]); s, t, s1, t1 = (f(-400, 400) for _ in range(4)); m = [f(-4, 4) for _ in range(4)]
+        for k in range(R.randrange(3, 200)):
+            pos = ((a, at), (b, at + 1), (b, at)) if row else ((at, a), (at + 1, a), (at, b))
+            for i in range(3): u, v = (s, t) if not i else (s1, t1); g.put(0x10000 + 60 * i, struct.pack('<15f', *pos[i], 0, 255, 255, 255, 65535, 255, 1 / w, u / w, v / w, 1 / w, 0, 0, 0))
+            g('grDrawTriangle', p(0), p(1), p(2)); at += 1; s += m[0]; t += m[1]; s1 += m[2]; t1 += m[3]; r = R.randrange(40)
+            if r < 20: a += R.choice([0, 1, -1]); b += R.choice([0, 1, -1, R.randrange(-200, 200)])
+            elif r == 20: a += f(0, 1)
+            elif r == 21: t += f(-900, 900)
+            elif r == 22: at += R.choice([0, 1, 7])
+            elif r == 23: w = f(1, 90)
+            elif r == 24: g('grTexFilterMode', 0, R.randrange(2), 0)
+            elif r == 25: g('grDrawTriangle', p(1), p(0), p(2))
+            elif r == 26: m = [f(-4, 4) for _ in range(4)]
+        if run % 5 == 4: g('grBufferSwap', 0)
+    g('grSstWinClose'); return []
 def packed_forms(d):
     i = 0; n = [0, 0]
     while i < len(d):
@@ -237,9 +258,9 @@ ovl = Ovl(OVL, {'GLIDEISA.CFG': bytearray(b'; a comment\r\nport = 320\r\nLog=1\r
 assert ovl.module == 'glide2x' and set(ovl.proc) == set(RETAIL), set(ovl.proc) ^ set(RETAIL)
 for g in (ovl, host): g('grGlideInit')
 assert ovl('grSstQueryHardware', 0x24000) == 1 and struct.unpack('<8i', ovl.u.mem_read(0x24000, 32)) == (1, 0, 2, 2, 2, 0, 1, 4)
-n = 140; rounded = 0; new_form = 0
+n = 170; rounded = 0; new_form = 0
 for seed in range(n):
-    C.c_uint32.in_dll(host.l, 'cap_n').value = 0; a = len(ovl.stream); draw = scene if seed < 40 else corners if seed < 80 else from_w; r = draw(ovl, seed), draw(host, seed); x, y = bytes(ovl.stream[a:]), host.bytes()
+    C.c_uint32.in_dll(host.l, 'cap_n').value = 0; a = len(ovl.stream); draw = scene if seed < 40 else corners if seed < 80 else from_w if seed < 140 else lines; r = draw(ovl, seed), draw(host, seed); x, y = bytes(ovl.stream[a:]), host.bytes()
     assert r[0] == r[1], ('answers differ', seed, r)
     if seed >= 80: new_form += packed_forms(y)[1]
     if x != y:

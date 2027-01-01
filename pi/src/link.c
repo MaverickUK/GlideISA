@@ -31,11 +31,31 @@ static atomic_uint ans_ready;
 static unsigned session, seen, seen_at;          // session: reader thread. seen: render thread
 static bool asking;
 
+/* "Frame done". The card does not count one while READY is low, and the driver waits for every one of them. The renderer may
+   well finish a frame while the reader thread holds READY low, so that one is owed until READY is back. */
+static atomic_uint owed; static atomic_flag pins = ATOMIC_FLAG_INIT;
+static void pay(void) {
+    while (atomic_load(&owed) && !atomic_flag_test_and_set(&pins)) {
+        while (atomic_load(&owed)) {
+            gpio_set(P_SYNC);
+            for (int i = 0; i < 20; i++) (void)gpio_lev();
+            gpio_clr(P_SYNC);
+            if (atomic_fetch_sub(&owed, 1) > 1) nap(100);      // apart, so that the card sees two
+        }
+        atomic_flag_clear(&pins);
+    }
+}
+void link_sync(void) { atomic_fetch_add(&owed, 1); pay(); }
+
 static void restart(void) {                      // the card then offers the same data again
     gpio_set(P_SWE); asking = false;
+    while (atomic_flag_test_and_set(&pins)) nap(20);
     gpio_clr(P_DACK); gpio_clr(P_READY);
     nap(12000);
     gpio_set(P_READY);
+    nap(1000);                                   // the card looks at READY once a turn of its loop
+    atomic_flag_clear(&pins);
+    pay();
 }
 
 static void read_block(uint8_t *p) {
@@ -168,11 +188,6 @@ const uint32_t *link_peek(uint32_t *n, bool *reset) {
     return b + 1;
 }
 void link_pop(void) { atomic_fetch_add_explicit(&tail, 1, memory_order_release); }
-void link_sync(void) {
-    gpio_set(P_SYNC);
-    for (int i = 0; i < 20; i++) (void)gpio_lev();
-    gpio_clr(P_SYNC);
-}
 
 #if !defined LINK_TEST && !defined LINK_BENCH
 double link_speed(void) {

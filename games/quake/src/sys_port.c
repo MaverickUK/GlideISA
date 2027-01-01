@@ -93,7 +93,7 @@ int port_demo_frame(void) {
 }
 
 int main(int argc, char **argv) {
-	static quakeparms_t p; double t, old; int i, was = 0;
+	static quakeparms_t p; double t, old; int i, was = 0, seen = 0, last = 0;
 	p.memsize = 16 * 1024 * 1024; p.basedir = ".";
 	COM_InitArgv(argc, argv); p.argc = com_argc; p.argv = com_argv;
 	/* The textures and the shapes the Pi remembers are kept outside this memory, and so are the driver's pictures: 8 MB has to stay free for them. */
@@ -107,6 +107,8 @@ int main(int argc, char **argv) {
 	for (;;) {
 		t = Sys_FloatTime(); Host_Frame(t - old); old = t;
 		if (cls.timedemo && port_demo_frame() > 0) was = 1;
+		if (!cls.timedemo && !play && (seen || cls.signon == SIGNONS) && host_framecount != last && ++seen >= port_max_frames && port_max_frames) Sys_Quit();      /* demos one after the other, a game, or the console after either */
+		last = host_framecount;
 		if (port_max_frames && ((was && !cls.timedemo) || port_demo_frame() >= port_max_frames)) Sys_Quit();
 	}
 }

@@ -75,10 +75,10 @@ static void live_reset(void) { pthread_mutex_lock(&usb_lock); start_no++; sent_a
 static void live_put(Bit32u v) { to_go[put_at % RING] = v; __sync_synchronize(); put_at++; made++; if (!(put_at & 255)) pthread_cond_signal(&usb_more); }
 
 /* The driver counts its looks at a register to know how long it has waited. A look takes a real PC about a microsecond, and DOSBox next to
- * nothing. So one that keeps finding the same is held up, which also leaves this computer's processor alone. */
-static void live_look(Bitu r) {
-	static Bit32u same, ready, swaps, taken, back; static Bitu last;
-	if (r != last || ready != live_ready || swaps != live_swaps || taken != live_taken || back != back_put) { last = r; ready = live_ready; swaps = live_swaps; taken = live_taken; back = back_put; same = 0; return; }
+ * nothing. So one that keeps finding the same is held up, which also leaves this computer's processor alone. It may look at two registers in turn. */
+static void live_look(void) {
+	static Bit32u same, ready, swaps, taken, back, given;
+	if (given != made || ready != live_ready || swaps != live_swaps || taken != live_taken || back != back_put) { given = made; ready = live_ready; swaps = live_swaps; taken = live_taken; back = back_put; same = 0; return; }
 	if (++same == 8) pthread_cond_signal(&usb_more);
 	if (same > 32) usleep(20);
 }
@@ -185,7 +185,7 @@ static void write_port(Bitu port, Bitu val, Bitu len) {
 }
 static Bitu read_port(Bitu port, Bitu len) {
 	if (port - base < 0x10) return take();
-	if (usb >= 0) live_look(port - base);
+	if (usb >= 0) live_look();
 	switch (port - base) {
 	case 0x10: return 0x4733;
 	case 0x12: return answers_path || usb >= 0 ? 3 : 2;

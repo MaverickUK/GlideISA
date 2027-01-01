@@ -8,7 +8,7 @@
 
 settings_t settings = { 0, 0, 0, 20, 0.0f, 2, 1, 0, 1 };
 host_t host = { .present = 1 };
-static uint32_t ring[65536], token, swaps, reads;
+static uint32_t ring[65536], token, swaps; static uint64_t reads, late_from;
 static uint64_t wr, rd, reset_wr;
 
 static u16 back[2 * 1024 * 768]; static uint32_t back_n, back_at, offered, shown;     // the picture coming back, a piece at a time
@@ -17,6 +17,7 @@ static void die(const char *m) { printf("CARD: %s\n", m); fflush(stdout); abort(
 // The card and the Pi get on with it a little each time the PC looks, so waiting really happens.
 static void work(uint64_t n) {
     if (host.stuck) return;
+    if (host.late) { if (!late_from) late_from = reads; if (reads - late_from < (uint64_t)host.late * host.clock) return; host.late = 0; late_from = 0; }
     while (rd < wr && n) {
         uint32_t at = (uint32_t)(rd % 65536), k = 65536 - at;
         if (k > wr - rd) k = (uint32_t)(wr - rd);
@@ -62,7 +63,7 @@ void hw_take(u16 *p, u32 n) {
     if (n > offered - back_at) die("read more than there is");
     memcpy(p, back + back_at, n * 2); back_at += n;
 }
-u32 hw_seconds(void) { return (86390 + reads / 2000) % 86400; }   // passes midnight during the tests
+u32 hw_seconds(void) { return (u32)((86390 + reads / (host.clock ? host.clock : 2000)) % 86400); }   // passes midnight during the tests
 void *hw_alloc(u32 n) { return malloc(n); }
 static FILE *files[4];
 int hw_open(const char *n) { for (int i = 0; i < 4; i++) if (!files[i]) { files[i] = fopen(n, "rb"); return files[i] ? i : -1; } return -1; }

@@ -106,7 +106,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Game | Version | System | Simulation | Real hardware | KB a frame |
 |---|---|---|---|---|---|
 | Archimedean Dynasty | Demo, 3dfx patch | DOS | ✅ Plays, looks right | Not yet | 28 |
-| Blood | Full game, with the 3dfx alpha program (see [games](docs/games.md#blood)) | DOS | ✅ Plays the first level, looks right with renderer 0.25 | Not yet | 97 to 158 |
+| Blood | Full game, with the 3dfx alpha program (see [games](docs/games.md#blood)) | DOS | ✅ Plays the first level, looks right | Not yet | 21 to 60 with the newest driver, before that 97 to 158 |
 | Burnout: Championship Drag Racing | Demo | DOS | ✅ Plays, looks right | Not yet | 24 |
 | Carmageddon 2 | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 56-80, 62 for the 80 with the newest driver |
 | Carmageddon 2 | The same demo's Direct3D version | Windows | ✅ Plays, looks right | Not yet | 91 |
@@ -123,9 +123,9 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
 | Outlaws | Demo | Windows | ✅ Plays, looks right | Not yet | 30 |
 | POD | 3dfx demo, uses the older `glide.dll` | Windows | ✅ Menus and a race, look right | Not yet | 18 |
-| Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound | Not yet | 19-78 |
+| Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound | Not yet | 19-78; 5-8 with `SHAPES=ON` and the newest driver |
 | Quake (GLQuake) | id's source, LibreQuake levels | Windows | ✅ Demos run, match a software Voodoo | Not yet | – |
-| Quake II | Test release, with 3dfx's own mini OpenGL | Windows | ✅ Recorded demo runs, looks right | Not yet | 35 |
+| Quake II | Test release, with 3dfx's own mini OpenGL; 3.14 demo, with ours | Windows | ✅ Recorded demos run, look right | Not yet | 35; 25 |
 | Redguard | 3dfx demo | DOS | ✅ Plays, looks right | Not yet | 52 |
 | Shadows of the Empire | Demo, Direct3D | Windows | ✅ The Battle of Hoth plays, looks right | Not yet | 8 |
 | Tomb Raider | With the Voodoo Rush patch (see below) | DOS | ✅ Plays, looks right | Not yet | 27 |

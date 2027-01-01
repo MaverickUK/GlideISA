@@ -19,6 +19,15 @@ static u16 last_ready; static u32 ready;             /* pixels waiting in the ca
 static int back_dead;
 
 static void give_up(const char *why) { if (!dead) { dead = 1; hw_log(why); } }
+/* By the clock: 6 million port reads can be 2 seconds or 10, and the Pi may need several for a game's first picture. Not by the clock alone,
+ * as Windows may have let something else run meanwhile. The count by itself is for a PC whose clock has stopped. */
+#define PATIENCE 15
+#define WAITED(spin) (!(++spin & 0xffff) && too_long(spin))
+static int too_long(u32 spin) {
+    static u32 t0;
+    if (spin == 0x10000) t0 = hw_seconds();
+    return spin > SPINS * 8u || (spin > SPINS / 8u && elapsed(t0) > PATIENCE);
+}
 
 static void update_taken(void) {
     u16 now = (u16)hw_in(REG_CONSUMED);
@@ -31,7 +40,7 @@ static void send(const u32 *p, u32 n) {
         u32 k = n > CHUNK ? CHUNK : n, spin = 0;
         while (sent + k - taken > LIMIT) {
             update_taken();
-            if (++spin > SPINS) { give_up("The card stopped taking data. Is glide_pi still running?"); return; }
+            if (WAITED(spin)) { give_up("The card stopped taking data. Is glide_pi still running?"); return; }
         }
         hw_write(p, k);
         sent += k; p += k; n -= k;
@@ -43,7 +52,7 @@ void out_flush(void) { prim_close(); if (pos) { send(stage, pos); pos = 0; } }
 u32 *cmd_begin(int op, int flags, u32 len) {
     u32 *p;
     if (pos > STAGE) { send(stage, pos); pos = 0; }
-    if (op == GS_CLEAR || op == GS_TRIS || op == GS_TRIS2 || op == GS_PACKED || op == GS_SHAPES) lfb_changed(drv.to_front ? BUF_FRONT : BUF_BACK);
+    if (op == GS_CLEAR || op == GS_TRIS || op == GS_TRIS2 || op == GS_PACKED || op == GS_SHAPES || op == GS_WALLS || op == GS_FLOWS || op == GS_SPARKS) lfb_changed(drv.to_front ? BUF_FRONT : BUF_BACK);
     else if ((op == GS_LFB || op == GS_LFBAGAIN) && !(flags & GS_LFB_DEPTH)) lfb_changed(flags & 1 ? BUF_FRONT : BUF_BACK);
     else if (op == GS_COPY) lfb_changed(flags & 1 ? BUF_BACK : BUF_FRONT);
     else if (op == GS_SWAP) lfb_swapped();
@@ -122,12 +131,12 @@ void swap_sent(void) {
     u32 spin = 0;
     out_flush();
     swaps++;
-    while (swaps_waiting() > 2) if (++spin > SPINS) { give_up("The Pi stopped showing frames."); return; }
+    while (swaps_waiting() > 2) if (WAITED(spin)) { give_up("The Pi stopped showing frames."); return; }
 }
 void wait_idle(void) {
     u32 spin = 0;
     out_flush();
-    while (!dead && (!(hw_in(REG_STATUS) & ST_EMPTY) || swaps_waiting())) if (++spin > SPINS) give_up("The card did not finish.");
+    while (!dead && (!(hw_in(REG_STATUS) & ST_EMPTY) || swaps_waiting())) if (WAITED(spin)) give_up("The card did not finish.");
 }
 /* Formula 1 asks this until the answer is no, so what is still in the stage has to go first. */
 int stream_busy(void) { out_flush(); return !dead && !(hw_in(REG_STATUS) & ST_EMPTY); }

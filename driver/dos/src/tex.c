@@ -1,5 +1,6 @@
 /* Texture memory. Glide games choose the addresses themselves; the Pi keeps a copy of both units' 4 MB. */
 #include "drv.h"
+#include "shape_api.h"
 
 static u32 ncc[2][2][12], ncc_on_pi[2][12];                   /* first index: the texture unit */
 static int ncc_dirty[2];
@@ -102,8 +103,9 @@ static void send_palette(int u) {
     if (pal_at[u] < 0) {                                       /* changed in part, perhaps to one that is known */
         for (k = like[likeness(own[u])]; k; k = next_like[k - 1]) if (same_pal(own[u], keep[k - 1].c)) { pal_at[u] = (int)k - 1; break; }
     }
-    prim_close(); uses++;
-    if (pal_at[u] >= 0) { k = (u32)pal_at[u]; keep[k].used = uses; *cmd_begin(GS_PALAGAIN, u, 1) = k; pal_on_pi[u] = (int)k; return; }
+    uses++;
+    if (pal_at[u] >= 0) { k = (u32)pal_at[u]; keep[k].used = uses; settings_use(GS_SET_PALETTE + (u32)u * GS_PALETTES + k); pal_on_pi[u] = (int)k; return; }
+    prim_close();
     if (nkeep < GS_PALETTES) old = nkeep++;
     else {
         for (k = 1; k < GS_PALETTES; k++) if (uses - keep[k].used > uses - keep[old].used) old = k;
@@ -150,8 +152,28 @@ u32 GAPI grTexMaxAddress(int tmu) { (void)tmu; return GS_TEXMEM_SIZE - 8; }
 u32 GAPI grTexCalcMemRequired(int small_lod, int large, int aspect, int format) { return bad(small_lod, large, aspect) ? 0 : tex_mem(small_lod, large, aspect, format, 3); }
 u32 GAPI grTexTextureMemRequired(u32 even_odd, GrTexInfo *i) { return bad(i->smallLod, i->largeLod, i->aspectRatio) ? 0 : tex_mem(i->smallLod, i->largeLod, i->aspectRatio, i->format, even_odd); }
 
+static void send_dwords(u32 addr, const u32 *data, u32 n) {
+    u32 *p, i;
+    if (n <= 64) {                        /* small ones wait in the staging buffer */
+        overwritten(addr, n << 2);
+        prim_close();
+        p = cmd_begin(GS_TEXMEM, 0, n + 1); p[0] = addr;
+        for (i = 0; i < n; i++) p[1 + i] = data[i];
+        return;
+    }
+    if (already_there(addr, data, n)) return;
+    cmd_bulk(GS_TEXMEM, 0, &addr, 1, n);
+    out_data(data, n);
+}
+/* For our opengl32.dll (shape_api.h): the part of a level that changed. */
+void SHAPE_CALL tex_part(int tmu, u32 start, int lod, int large, int aspect, int format, const u32 *level, u32 first, u32 n) {
+    u32 addr;
+    if (no_unit(tmu) || !drv.open || bad(lod, large, aspect) || (start & 3) || (first + n) << 2 > level_bytes(lod, aspect, format)) return;
+    addr = start + tex_level_offset(large, lod, aspect, format) + (first << 2);
+    if (addr + (n << 2) <= GS_TEXMEM_SIZE) send_dwords(tmu ? addr + GS_TEXMEM_SIZE : addr, level + first, n);
+}
 void GAPI grTexDownloadMipMapLevelPartial(int tmu, u32 start, int lod, int large, int aspect, int format, u32 even_odd, void *data, int first, int last) {
-    u32 w, h, row, addr, n, head;
+    u32 w, h, row, addr, n;
     (void)even_odd;
     if (no_unit(tmu) || !drv.open || !data || bad(lod, large, aspect)) return;
     level_size(lod, aspect, &w, &h);
@@ -171,19 +193,7 @@ void GAPI grTexDownloadMipMapLevelPartial(int tmu, u32 start, int lod, int large
         return;
     }
     if (addr & 3) return;
-    head = addr;
-    n >>= 2;
-    if (n <= 64) {                        /* small ones wait in the staging buffer */
-        u32 *p, i;
-        overwritten(addr, n << 2);
-        prim_close();
-        p = cmd_begin(GS_TEXMEM, 0, n + 1); p[0] = addr;
-        for (i = 0; i < n; i++) p[1 + i] = ((u32 *)data)[i];
-        return;
-    }
-    if (already_there(addr, (const u32 *)data, n)) return;
-    cmd_bulk(GS_TEXMEM, 0, &head, 1, n);
-    out_data(data, n);
+    send_dwords(addr, (const u32 *)data, n >> 2);
 }
 void GAPI grTexDownloadMipMapLevel(int tmu, u32 start, int lod, int large, int aspect, int format, u32 even_odd, void *data) {
     u32 w, h;
@@ -240,6 +250,13 @@ void GAPI grTexSource(int tmu, u32 start, u32 even_odd, GrTexInfo *i) {
     src[tmu].start = start; if (!i->largeLod) src[tmu].multi[0] = start;
     src[tmu].format = (u32)(i->format & 15) | (u32)i->smallLod << 8 | (u32)i->largeLod << 12 | (u32)i->aspectRatio << 16;
     use_source(tmu);
+    ncc_dirty[tmu] = 1; drv.dirty |= DIRTY_TABLES;
+}
+/* For our opengl32.dll: a game goes from one texture to another hundreds of times a frame. */
+void SHAPE_CALL tex_get(int tmu, u32 *o) { o[0] = src[tmu].start; o[1] = src[tmu].format; o[2] = drv.s.reg[REG(tmu, GS_R_TEXMODE)]; }
+void SHAPE_CALL tex_set(int tmu, const u32 *v) {
+    if (no_unit(tmu)) return;
+    src[tmu].start = v[0]; src[tmu].format = v[1]; set_reg(REG(tmu, GS_R_TEXMODE), v[2]); use_source(tmu);
     ncc_dirty[tmu] = 1; drv.dirty |= DIRTY_TABLES;
 }
 void GAPI grTexFilterMode(int tmu, int min, int mag) { mode_bits(tmu, 0, 3, (u32)!!min | (u32)!!mag << 1); }
