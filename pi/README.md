@@ -47,6 +47,7 @@ If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was 
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.36: understands the newest driver's corners that lie on a corner of their texture, which cost no bytes. Need for Speed II SE has many. Update it before the PC driver.
 New in 0.35: a frame finished while a damaged block is being fetched again is still reported to the card. Before, the game could wait minutes for it when it closed.
 New in 0.34: understands everything the newest driver source sends: remembered walls, water, sky, particles and light, settings by number, and Blood's strips as what changed since the last one. Palette textures with alpha are made quicker: Blood went from 41 to 44 frames a second on a Zero 2 W. A damaged block costs only what was in it. Update it before the PC driver; older drivers still work with it.
 New in 0.26: understands the shorter 1/w of driver 0.21.

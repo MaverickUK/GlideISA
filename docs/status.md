@@ -9,8 +9,8 @@ Last updated 1 January 2027.
 | [Pi cover](../hardware/pi-cover/README.md) | 1 | Fit against models of the Pi and the rev B card | Never printed or fitted. How warm the Pi gets under it |
 | Firmware | 0.3.1 | **On a real chip, the BB48R's: [the whole ISA side](#the-isa-side-on-a-real-chip)**, with the chip playing the PC as well. PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it. `bb48r_link` and `bb48r_self_test` have run on a real BB48R ([link](#the-link-on-real-wires), [ISA side](#the-isa-side-on-a-real-chip)) | A real Pico 2 |
-| Pi renderer | 0.35 | 105,667 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
-| DOS driver | 0.21 in `prebuilt`; the newest code needs renderer 0.34 | 259,622 checks against a pretend card; its own code, and [whole demos of Quake with a pretend card](#the-night-to-1-january-2027-what-the-pi-remembers), timed on a real Pentium; Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
+| Pi renderer | 0.36 | 105,679 pixel checks on a software GPU, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
+| DOS driver | 0.21 in `prebuilt`; the newest code needs renderer 0.36 | 259,772 checks against a pretend card; its own code, and [whole demos of Quake with a pretend card](#the-night-to-1-january-2027-what-the-pi-remembers), timed on a real Pentium; Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
 | Windows driver | 0.21 | The real DLLs under Wine (0.17 to 0.21 only compiled; the code after 0.21 in the same start, sharing, Direct3D and answer tests, 21 of them, with a [test build](../driver/windows/README.md) that calls the virtual card), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
 | Settings programs | 0.1 | 150,080 checks that the drivers read what the programs write; `GLIDMIND.EXE` in DOSBox in four colour depths, repeated on 30 December after a fix to its save question; `GLIDESET.EXE` and `GLIDEISA.CPL` under Wine as Windows 98. All of it was repeated on 30 December with the overclocking sliders: both programs' 12 checks pass, and again on 31 December with four drawing resolutions. Both programs run on a [real PC](#first-run-on-a-real-old-pc-a-packard-bell) | On a real PC: the mouse in DOS, `/16`, `/8` and `/4`, large fonts, `GLIDEISA.CPL` |
@@ -377,7 +377,7 @@ where the model stands and how light each corner is; the Pi (renderer 0.28) does
 - No Direct3D game has been recorded with it: the demos used before are no longer here. The Windows DLLs were built, not run in a game.
 
 ### The night to 1 January 2027: what the Pi remembers
-All of this is in the source and not in `prebuilt`. It **needs renderer 0.34 or later**; an earlier one leaves things out of the picture. The card has still not been in a PC: "pretend card" means that the driver waits as long as a bus of 3.5 MB/s would, an estimate.
+All of this is in the source and not in `prebuilt`. It **needs renderer 0.34 or later** ([0.36 since the next morning](#need-for-speed-ii-se-a-third-fewer-bytes)); an earlier one leaves things out of the picture. The card has still not been in a PC: "pretend card" means that the driver waits as long as a bus of 3.5 MB/s would, an estimate.
 
 **Real Quake on the Packard Bell** (Pentium MMX 200, `timedemo`, 640x480, no sound, pretend card, the Pi taken to keep up), frames a second. GLQuake on that PC's Voodoo 2 gave 42.3 for demo1.
 
@@ -422,6 +422,24 @@ And for every game, with or without that:
 **On real wires**: LibreQuake's three demos with `SHAPES=ON`, 963 frames each at 30 to 46 a second, and Blood, all with the newest driver. With the renderer restarted in the middle of a game, the game waits 15 seconds, goes on without a picture and ends by itself; the next game is normal. The pictures are right by eye.
 **Not tested**: the card, Windows on a real PC, and `SHAPES=ON` in a game other than Quake, Quake II and Half-Life: Uplink (those two under Wine). It stays off until it has run with the card.
 
+### Need for Speed II SE: a third fewer bytes
+1 January 2027, in the source and not in `prebuilt`. **The Pi needs renderer 0.36 before this driver is used**; an earlier one misreads the triangles. Nothing here has run with the card.
+
+The game covers almost every pair of triangles with one whole texture. Such a corner's place in the texture is always 0 or 255, and now costs no bytes (bit 5 of byte 2, under `GS_PACKED` in `glide_stream.h`).
+
+| | Before | Now |
+|---|---|---|
+| KB a frame, a recording drawn again, standing still | 65.0 | 44.2 |
+| KB a frame, driving, under Wine | - | 45.7 typical, 49.6 in busy frames |
+| Clocks a triangle, whole-texture pairs, emulated Pentium, bus at 3.5 MB/s | 1,775 | 1,364 |
+
+- An older driver sent about 101 KB. The work of the days before had already brought that to 65.
+- **Only this game gains.** Tomb Raider's recording shrinks by 0.1%; GTA's and Quake's do not change. Other kinds of triangle cost at most 0.3% more clocks.
+- Pictures: two frames compared, old and new, identical.
+- **The Pi is now the limit, not the bus.** The Zero 2 W draws this game's recording at 31 to 32 frames a second, before and after: one processor core is fully busy with about 1,350 drawing calls a frame, nearly one for every two triangles. 46 KB would take the bus about 13 ms, the Pi takes 31.
+  Two ideas were tried and do not help: Mesa's second thread (32.3 frames a second with and without), and drawing triangles with the same texture together where that cannot change the picture (1,346 calls would become 1,198, as the game draws from back to front).
+- Tests: 259,772 driver checks; the real OVL sends the same as the PC build in 201 scenes; 105,679 renderer checks; 2,358 OpenGL checks; 21 Windows tests; a mistake planted in the renderer was caught; damaged recordings for 140 seconds without a fault.
+
 ## Three more commercial demos
 Extreme Assault (DOS), Outlaws and Turok (Windows) run with the virtual card. [Details](games.md), and [what they showed up](compatibility.md).
 
@@ -442,6 +460,8 @@ On its HDMI, with a monitor that has these sizes, the output changed each way wh
 **The Pi's own firmware stopped answering twice that evening**, once while nothing was being drawn. Each time Linux had just asked it for another processor speed, as it does all the time in the normal system. After that the HDMI output cannot start and the processor stays slow until a restart. The cause is not known. The quick start never asks, as it keeps the processor at full speed; `glide_pi.service` now does the same in the normal system. Not proven to be the cure: it needs days without a hang.
 
 **It stopped once more at 22:15**, with the processor already kept at full speed, seconds into the second of two recordings played one after the other. This time the whole Pi went away and came back by itself about a minute later. So a fixed speed is not the cure, or this is another fault. The kernel's messages were lost with the restart. Thirty more plays of the same two recordings did not bring it back. Open.
+
+**And a fourth time on 1 January 2027**, between 09:47 and 09:51, after ten and a half hours in the normal system at full speed. The Pi was idle, or the renderer was being restarted to put 0.36 in; until then 0.35 had run. This time the kernel's messages were kept: the firmware no longer answered any request. A game still played, 963 frames at 33 a second, but the card's data was read the slow way, as the renderer could not get memory from the firmware for the fast one, and Mesa warned of a drawing call that timed out. The cause is still not known.
 
 ## Windows: 3dfx's test programs and GLQuake
 Run under Wine set to Windows 98, with the real DLLs and a virtual card. No damaged commands in any of them.

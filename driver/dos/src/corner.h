@@ -779,9 +779,32 @@ static void __declspec(naked) put_new(u32 join) { _asm {
         mov  [edi], eax
         add  edi, 3
         jmp  st_done
-    st4:
+    st4:                                /* a corner of the texture needs no bytes: 0 or 255 * 16, but only with a second control byte that has room */
+        mov  edx, quick
         mov  ecx, [esi+16]
         mov  eax, [esi+12]
+        mov  ebp, ecx
+        test dh, 0Ah                    /* P_TWO, P_FROMW */
+        jne  st4_all
+        or   ebp, eax
+        test dl, P_ONE + P_Z
+        je   st4_all
+        test ebp, 0FFFFF00Fh
+        jne  st4_all
+        lea  ebp, [eax+16]
+        lea  edx, [ecx+16]
+        or   ebp, edx
+        test ebp, 0FE0h
+        jne  st4_all
+        shr  eax, 4
+        or   ebx, 2000h
+        shr  ecx, 3
+        and  eax, 1
+        and  ecx, 2
+        or   ebx, eax
+        or   ebx, ecx
+        jmp  st_done
+    st4_all:
         shl  ecx, 16
         and  eax, 0FFFFh
         or   eax, ecx

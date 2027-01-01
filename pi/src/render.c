@@ -1266,7 +1266,7 @@ static bool draw_packed(uint32_t flags, const uint32_t *d, uint32_t len) {
             if (f & GS_V_OOW) { v[o] = (steps ? get_step : get_long)(&b, one >> 2 & 3, old[o]); o++; }
             if (f & GS_V_OOZ) { v[o] = get_long(&b, c >> 2 & 3, old[o]); o++; }
             if (own) { v[o] = (steps ? get_step : get_long)(&b, c >> 6, old[o]); o++; }
-            if (f & GS_V_ST16) { v[o] = get_pair(&b, one & 3, old[o]); o++; if (two) { v[o] = get_pair(&b, c >> 4 & 3, old[o]); o++; } }
+            if (f & GS_V_ST16) { v[o] = !two && c & 0x20 ? (one & 1) * 0xff0u | (one >> 1 & 1) * 0xff00000u : get_pair(&b, one & 3, old[o]); o++; if (two) { v[o] = get_pair(&b, c >> 4 & 3, old[o]); o++; } }
             else while (o < size) v[o++] = take(&b, 4);
             corner(&k, v, &done[now]);
         }

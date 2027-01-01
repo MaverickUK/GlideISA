@@ -43,7 +43,7 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 | Quake (GLQuake) | **id's Windows source runs under Wine** with our `opengl32.dll` ([details](status.md)) |
 | Outlaws | **[The demo](https://archive.org/details/outdemo_v2) runs**: choose "3Dfx Glide 2.3" in `OLCFG.EXE`. Matches the software Voodoo by eye. Its in-game menu needs driver 0.11. About 30 KB a frame |
 | Turok: Dinosaur Hunter | **[The 3dfx demo](https://archive.org/details/TUROK_201402) runs** into the first level. Matches the software Voodoo by eye. About 26 KB a frame (busiest tenth 42) |
-| Need for Speed II SE | **The demo runs** and looks right. Heavy: about 101 KB a frame |
+| Need for Speed II SE | **The demo runs** and looks right. Was heavy at about 101 KB a frame; 46 with the newest driver. Now the Pi is the limit, at about 31 frames a second |
 | Carmageddon 2 | **The 3dfx demo runs**: a race, about 56 KB a frame |
 | Die by the Sword | **The demo runs**: the tutorial, about 17 KB a frame |
 | Half-Life: Uplink | **The demo runs**, on 3dfx's mini OpenGL or ours, and looks right. About 55 KB a frame. The game itself is heavy: expect it to be playable, not smooth, on a Pentium 200 |

@@ -199,6 +199,22 @@ def corners(g, seed):
         g('grBufferSwap', 0)
     g('grSstWinClose'); return []
 
+def tiles(g, seed):
+    """A whole texture on every surface: s and t are its corners (0 and 255), or only nearly, in the layouts with and without room to say so in no bytes."""
+    R = random.Random(seed); f = lambda a, b: struct.unpack('<f', struct.pack('<f', R.uniform(a, b)))[0]; p = lambda i: g.ptr(0x10000 + 60 * i)
+    g('grSstWinOpen', 0, 7, 0, 0, 0, 2, 1); g('grTexSource', 0, 0, 3, g.texinfo((8, 2, 3, 5))); g('grTexSource', 1, 0, 3, g.texinfo((8, 2, 3, 5)))
+    for part in range(16):
+        two = R.random() < .2; g('guColorCombineFunction', R.choice([4, 6, 6])); g('grDepthBufferMode', R.choice([0, 0, 1, 2])); g('grCullMode', 0); g('grHints', 0, 16 if two else 0)
+        g('grTexCombine', 0, *((3, 1, 3, 1) if two else (1, 0, 1, 0)), 0, 0); g('grTexCombine', 1, 1, 0, 1, 0, 0, 0)
+        for k in range(60):
+            x, y, w, c = f(0, 600), f(0, 440), f(1, 300), f(0, 255); turn = R.randrange(4)
+            for i in range(4):
+                e = (i ^ i >> 1) ^ turn; s, t = [(0.0, 255.0)[v] if R.random() < .9 else R.choice([254.9375, 255.0625, 256.0, -1.0, 1.0, 15.9375, 16.0, 31.875, 510.0, -255.0]) for v in (e & 1, e >> 1)]
+                g.put(0x10000 + 60 * i, struct.pack('<15f', x + (i in (1, 2)) * 40, y + (i > 1) * 30, 0, c, c, c, 65535 / w, 255.0, 1 / w, s / w, t / w, 1 / w, s / w, t / w, 1 / w))
+            g('grDrawTriangle', p(0), p(1), p(2)); g('grDrawTriangle', p(0), p(2), p(3))
+        g('grBufferSwap', 0)
+    g('grSstWinClose'); return []
+
 def from_w(g, seed):
     """Games with a z-buffer, or a fog 1/w of its own: 1/z on a line in 1/w, mostly, and corners that come again with another shade or place in the texture."""
     R = random.Random(seed); f = lambda a, b: struct.unpack('<f', struct.pack('<f', R.uniform(a, b)))[0]; p = lambda i: g.ptr(0x10000 + 60 * i)
@@ -258,9 +274,9 @@ ovl = Ovl(OVL, {'GLIDEISA.CFG': bytearray(b'; a comment\r\nport = 320\r\nLog=1\r
 assert ovl.module == 'glide2x' and set(ovl.proc) == set(RETAIL), set(ovl.proc) ^ set(RETAIL)
 for g in (ovl, host): g('grGlideInit')
 assert ovl('grSstQueryHardware', 0x24000) == 1 and struct.unpack('<8i', ovl.u.mem_read(0x24000, 32)) == (1, 0, 2, 2, 2, 0, 1, 4)
-n = 170; rounded = 0; new_form = 0
+n = 200; rounded = 0; new_form = 0
 for seed in range(n):
-    C.c_uint32.in_dll(host.l, 'cap_n').value = 0; a = len(ovl.stream); draw = scene if seed < 40 else corners if seed < 80 else from_w if seed < 140 else lines; r = draw(ovl, seed), draw(host, seed); x, y = bytes(ovl.stream[a:]), host.bytes()
+    C.c_uint32.in_dll(host.l, 'cap_n').value = 0; a = len(ovl.stream); draw = scene if seed < 40 else corners if seed < 80 else from_w if seed < 140 else lines if seed < 170 else tiles; r = draw(ovl, seed), draw(host, seed); x, y = bytes(ovl.stream[a:]), host.bytes()
     assert r[0] == r[1], ('answers differ', seed, r)
     if seed >= 80: new_form += packed_forms(y)[1]
     if x != y:

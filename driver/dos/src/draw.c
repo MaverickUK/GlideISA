@@ -652,6 +652,11 @@ static void follow(corner_t *o, u32 f, int k, float w) {
     d.f = w * line_b + line_a - z.f; near_w.f = w;
     if ((d.u & 0x7fffffffu) > 0x3f000000u || near_w.u > line_most.u) { o->on_line = 0; if (!line_off) line_learn(w, z.f); }                /* half a step of a Voodoo's depth buffer */
 }
+#ifdef __WATCOMC__
+#define corners_off 0
+#else
+int corners_off;
+#endif
 static void IN_C(put_new)(u32 join) {
     const corner_t *o = top; u8 *p = packed_at; u32 two;
     if (oflags & NEED_FROMW) { put_from_w(join); return; }
@@ -670,7 +675,9 @@ static void IN_C(put_new)(u32 join) {
         SHADE(two, o[1].c, o->c)
         STEPS(join, 2, o[1].w, o->w)
         if (oflags & GS_V_OOZ) LONG(two, 2, o[1].z, o->z)
-        PAIR(join, 0, o[1].s - o->s, o[1].t - o->t, o[1].s, o[1].t)
+        /* Too far for a difference, but a corner of the texture? (corners_off is only for the tests: what comes out must draw the same.) */
+        if (!corners_off && (u32)(o[1].s - o->s + 2048) >= 4096u | (u32)(o[1].t - o->t + 2048) >= 4096u && !((o[1].s | o[1].t) & ~0xff0) && !((o[1].s + 16 | o[1].t + 16) & 0xfe0)) { join |= (u32)(o[1].s >> 4 & 1 | o[1].t >> 3 & 2); two |= 0x20; }
+        else PAIR(join, 0, o[1].s - o->s, o[1].t - o->t, o[1].s, o[1].t)
         packed_at[0] = (u8)join; packed_at[1] = (u8)two; packed_at = p;
     } else put_other(join, o);
 }

@@ -20,7 +20,7 @@ Nothing has run on real hardware yet. 29 December 2026, driver 0.15, renderer 0.
 | Tomb Raider, Voodoo Rush patch (1 June 1997) | yes: exploring, shooting, inventory | | not compared; looks right, inventory included |
 | Outlaws demo | | yes, unmodified. [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) for its 2D menus, as Wine's DirectDraw crashed on them | by eye: matches. The in-game menu's background was not compared again since it was fixed |
 | Turok demo | | yes, unmodified | by eye: matches |
-| Need for Speed II SE demo | | yes, unmodified: a drive, about 101 KB a frame | by eye: matches |
+| Need for Speed II SE demo | | yes, unmodified: a drive, about 101 KB a frame, 46 with the newest driver | by eye: matches |
 | POD demo, through `glide.dll` (Glide 2.1) | | yes, unmodified: menus and a race, 18 KB a frame (21) | no: the software Voodoo draws no menu. Looks right; how bright the car menu should be is a guess |
 | Carmageddon 2 demo | | yes, unmodified: a race, 56 KB a frame (90). A busier one with crashes, 31 December: 80 KB, of which triangles 60, textures 9 (half of them sent before), the dashboard and map 7, settings 3. The same race with the driver after 0.21: 62 KB | not compared; looks right |
 | Quake II test release, with 3dfx's `3dfxgl.dll` | | yes: a recorded demo, 35 KB a frame (busiest tenth 70) | console screen matches by eye; the levels look right but were not compared at the same spot |

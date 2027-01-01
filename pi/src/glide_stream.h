@@ -192,6 +192,8 @@ enum { GS_CPU_NORMAL = 1000, GS_CPU_MAX = 1300, GS_GRAPHICS_NORMAL = 300, GS_GRA
  *   Or byte 1 has only bits 3-2 and both of 1-0: no vertex, but the settings with number bits 3-2 * 256 + byte 2 (SET). The vertices before it are not seen again
  *                     after it, except that the next one is still the difference from the last, and the next triangle starts with three of its own.
  *   Or byte 1 has bits 5-4 = 0 and 1-0 = 2: a "line", below. (With GS_K_FROMW that means something else.)
+ *   Without GS_K_TWO, and not with GS_K_FROMW, bit 5 of byte 2 means that s, t are a corner of the texture (renderer 0.36 and later): s is 255 if bit 0 of
+ *           byte 1 is set and otherwise 0, t the same with bit 1, and nothing is sent for them. Need for Speed II SE puts a whole texture on most surfaces.
  *   then x y, colour, 1/w, 1/z, second 1/w, s t, second s t. Each is sent as the difference from the last new vertex (all zeros at first).
  *   pair: 1 = two signed bytes, 2 = two signed 12-bit numbers, 3 = the whole dword itself.
  *   long: 0 = no change, 1 = signed 16 bits, 2 = signed 24 bits, 3 = the whole dword itself. The bits of a float count as an integer.

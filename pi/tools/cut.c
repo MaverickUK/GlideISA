@@ -19,7 +19,7 @@ static void settings_in(uint32_t op, uint32_t f, const uint32_t *d, uint32_t len
         p += pair[a >> 4 & 3] + (f & GS_V_COLOR ? (from_w && (b >> 2 & 3) == 2 ? line : plain)[b & 3] : 0) + (f & GS_V_OOW ? w[a >> 2 & 3] : 0);
         if (from_w) p += (b >> 2 & 3) == 3 ? 4 : 0; else if (f & GS_V_OOZ) p += lng[b >> 2 & 3];
         if (f & GS_K_FOGW) p += w[b >> 6];
-        p += stf ? two ? 16 : 8 : f & GS_V_ST16 ? pair[a & 3] + (two ? pair[b >> 4 & 3] : 0) : 0;
+        p += stf ? two ? 16 : 8 : f & GS_V_ST16 ? (!from_w && !two && b & 0x20 ? 0 : pair[a & 3]) + (two ? pair[b >> 4 & 3] : 0) : 0;
     }
 }
 int main(int c, char **v) {

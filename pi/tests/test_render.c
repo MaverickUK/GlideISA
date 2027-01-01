@@ -736,6 +736,23 @@ static void t_lines(void) {
     for (int k = 0; k < 500; k++) { srand((unsigned)k); if (k % 50 == 0) shape_setup("damaged lines"); THREE(); int m = 50 + rand() % 3500; for (int i = 0; i < m; i++) sb_put(rand() % 3 ? (uint32_t)(rand() & 0x7f) << 8 | 2 | (uint32_t)(rand() & 0x4c) : (uint32_t)rand(), 2 * (nsb < 4000)); sb_send(GS_PACKED, fl); if (k % 20 == 0) run(); }
     run(); rstats.bad = 0;
 }
+/* s, t as a corner of the texture, which takes no bytes, against the same ones sent whole. */
+static void t_texture_corners(void) {
+    static uint8_t want_[W * H * 4]; float w = 0.5f; uint32_t bits; memcpy(&bits, &w, 4);
+    for (int flags = GS_V_COLOR; flags <= (GS_V_COLOR | GS_V_OOZ); flags++) if (flags & (GS_V_COLOR | GS_V_OOZ) && !(flags & GS_V_OOW)) for (int way = 0; way < 2; way++) {
+        static char nm[40]; snprintf(nm, sizeof nm, "texture corners, fields %d", flags); uint32_t bad = rstats.bad, fl = (uint32_t)flags | GS_V_OOW | GS_V_ST16 | GS_K_STEPS; shape_setup(nm); srand(5); gs_state(&g, GS_R_DEPTH, 0);
+        for (int i = 0; i < 50; i++) {
+            int x = (rand() % 40) * 128, y = (rand() % 28) * 128, turn = rand() & 3; uint32_t grey = (uint32_t)(rand() % 200 + 50);
+            for (int j = 0; j < 4; j++) {
+                int c = (j ^ j >> 1) ^ turn, right = j == 1 || j == 2, down = j > 1, other = rand() % 5 == 0; uint32_t st = (c & 1) * 0xff0u | (uint32_t)(c >> 1) * 0xff00000u; if (other) st = (uint32_t)(rand() % 4096) | (uint32_t)(rand() % 4096) << 16;
+                sb_put((uint32_t)(j == 3 ? 0xc0 : 0) | 0x3c | (way && !other ? (uint32_t)c : 3), 1); sb_put((flags & 1 ? 1u : 0) | (flags & 4 ? 12u : 0) | (way && !other ? 0x20u : 0), 1);
+                sb_put(((uint32_t)(x + right * 900) & 0xffff) | (uint32_t)(y + down * 700) << 16, 4); if (flags & 1) sb_put(grey, 1); sb_put(GS_STEP(bits), 3); if (flags & 4) sb_put(0x46000000, 4); if (!way || other) sb_put(st, 4);
+            }
+        }
+        sb_send(GS_PACKED, fl); grab(); if (!way) memcpy(want_, px, sizeof want_); else { int seen = 0; for (int i = 0; i < W * H; i++) seen += px[i * 4] != 0x20 || px[i * 4 + 2] != 0x40; ok(!memcmp(px, want_, sizeof want_), "the same picture"); ok(seen > 1000, "a picture"); }
+        ok(rstats.bad == bad, "understood");
+    }
+}
 static void t_sparks(void) {
     enum { N = 60 }; static uint32_t at[N], size[N], colour[N], oow[N]; static uint8_t want_[W * H * 4]; uint32_t bad = rstats.bad; static const uint32_t st[3] = { 100 | 50 << 16, 1000 | 60 << 16, 120 | 900u << 16 };
     for (int i = 0; i < N; i++) { int x = rand() % (W * 16 + 600) - 300, y = rand() % (H * 16 + 600) - 300; at[i] = ((uint32_t)x & 0xffff) | (uint32_t)y << 16; size[i] = i % 7 ? 1 + rand() % 90 : 255; colour[i] = (uint32_t)rand() * 2654435761u | 0xff000000u; oow[i] = i == 3 ? 0 : i == 4 ? 65535 : 40000 + (uint32_t)rand() % 20000; }
@@ -777,7 +794,7 @@ int main(void) {
         what = ways[i].name; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
         printf("  %s: %d checks, %d failed\n", ways[i].name, checks - c0, fails - f0);
     }
-    render_default_look = 0; output_force_samples = 0; t_shapes(); t_walls(); t_sets(); t_lines(); t_sparks(); t_lab(); t_night(); t_torch();
+    render_default_look = 0; output_force_samples = 0; t_shapes(); t_walls(); t_sets(); t_lines(); t_texture_corners(); t_sparks(); t_lab(); t_night(); t_torch();
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);
     return fails != 0;
 }

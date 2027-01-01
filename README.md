@@ -120,7 +120,7 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Jedi Knight | Demo, Direct3D | Windows | ✅ First level plays, looks right. Turn on 3D acceleration in its Display setup | Not yet | 7 |
 | Moto Racer | Demo, Direct3D | Windows | 🟡 Menus right. Races use its own software drawing, about 150 KB a frame. Forced onto Direct3D the road is missing, on Wine's own Direct3D too | Not yet | 150 |
 | Motocross Madness | Trial version, Direct3D | Windows | ✅ A race plays, looks right but for a few dots in a shadow | Not yet | 40–60 |
-| Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101 |
+| Need for Speed II SE | 3dfx demo | Windows | ✅ Plays, looks right | Not yet | 101; 46 with the newest driver |
 | Outlaws | Demo | Windows | ✅ Plays, looks right | Not yet | 30 |
 | POD | 3dfx demo, uses the older `glide.dll` | Windows | ✅ Menus and a race, look right | Not yet | 18 |
 | Quake | [Our build](games/quake/README.md), LibreQuake levels | DOS | ✅ Demos run, look right. No sound | Not yet | 19-78; 5-8 with `SHAPES=ON` and the newest driver |

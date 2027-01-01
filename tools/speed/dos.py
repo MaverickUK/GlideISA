@@ -33,3 +33,12 @@ for nm,mode,hint,fog in(('depth from 1/w (Quake, GTA)',2,0,0),('z-buffer',1,0,0)
     g('grDepthBufferMode',mode); g('grHints',0,hint); g('grFogMode',fog)
     for k,(N,ce,e,co) in {'smooth mesh, one colour':(6,16,0,0),'shaded and fogged mesh':(6,16,0,1),'small pieces, corners reused':(3,16,1,1)}.items():
         g('guColorCombineFunction',6 if co else 4); g('guAlphaSource',1 if co else 0); meas(nm+', '+k,lambda:mesh(N,ce,e,co))
+def tiles(n=300):
+    r=random.Random(4)
+    for k in range(n):
+        x,y,q,turn=r.uniform(0,580),r.uniform(0,420),r.uniform(3,60),r.randrange(4); c=float(int(r.uniform(60,250)))
+        for i in range(4): e=(i^i>>1)^turn; V(i,x+(i in(1,2))*r.uniform(10,40),y+(i>1)*r.uniform(8,30),q+(i>1)*r.uniform(0,4),(e&1)*255.,(e>>1)*255.,(c,c,c),255.)
+        p=lambda i:0x10000+60*i
+        on[0]=1; g('grDrawTriangle',p(0),p(1),p(2)); g('grDrawTriangle',p(0),p(2),p(3)); on[0]=0
+    return 2*n
+g('grDepthBufferMode',2); g('grHints',0,0); g('grFogMode',0); g('guColorCombineFunction',6); g('guAlphaSource',0); meas('a whole texture on each pair (Need for Speed)',tiles)

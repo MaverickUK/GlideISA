@@ -97,7 +97,7 @@ static void packed(u32 f, const u32 *p, u32 len) {
             if (f & GS_V_COLOR) switch (c & 3) { case 1: v->c = (v->c & 0xff000000) | take(1) * 0x10101u; break; case 2: v->c = (v->c & 0xff000000) | take(3); break; case 3: v->c = take(4); }
             v->w = (f & GS_K_STEPS ? get_step : get_long)(a >> 2 & 3, v->w); v->z = get_long(c >> 2 & 3, v->z); v->fw = (f & GS_K_STEPS ? get_step : get_long)(c >> 6, v->fw);
             if (f & GS_V_STF) for (int i = 0; i < (f & GS_K_TWO ? 4 : 2); i++) v->f[i] = take(4);
-            else { v->st = get_pair(a & 3, v->st); v->st1 = get_pair(c >> 4 & 3, v->st1); }
+            else { v->st = !(f & GS_K_TWO) && c & 0x20 ? (a & 1) * 0xff0u | (a >> 1 & 1) * 0xff00000u : get_pair(a & 3, v->st); v->st1 = get_pair(c >> 4 & 3, v->st1); }
             g[now] = game(v, f);
         }
         if (join) { if (join == 2) { t[0] = t[1]; t[1] = t[2]; } if (join == 3) { t[1] = t[0]; t[0] = t[2]; } t[2] = now; }

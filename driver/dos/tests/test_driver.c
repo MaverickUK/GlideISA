@@ -562,13 +562,31 @@ static void t_copy(void) {
     what = "copy between the pictures"; grSstWinOpen(0, 7, 0, 0, 0, 2, 1); grBufferClear(0, 0, 0xffff); grBufferSwap(1); grBufferClear(0x00ff00, 0, 0xffff);
     lfb_copy(to_front); lfb_copy(wrong); grBufferClear(0x0000ff, 0, 0xffff); lfb_copy(back); grab(); want(50, 20, 0x00ff00, 0); want(150, 20, 0x0000ff, 0); want(620, 20, 0x0000ff, 0); grSstWinClose();
 }
+/* A whole texture on every surface, as in Need for Speed II SE: its corners take no bytes. The same picture must come out when they are sent whole. */
+extern int corners_off;
+static void t_texture_corners(void) {
+    for (int n = 0; n < 24; n++) {
+        static char nm[80]; static uint8_t other[1024 * 1024 * 4]; uint64_t sent[2]; uint32_t bad0 = rstats.bad + rstats.unknown; snprintf(nm, sizeof nm, "corners of the texture, scene %d", n);
+        for (int with = 0; with < 2; with++) {
+            corners_off = !with; open_(nm, 7, n & 1); srand((unsigned)n + 1); GrTexInfo i = { 2, 2, 3, 10, tex }; for (int k = 0; k < 64 * 64; k++) ((u16 *)tex)[k] = (u16)((k & 63) / 2 | (k >> 6) << 5 | (k >> 1 & 31) << 11);
+            grTexDownloadMipMap(0, 0, 3, &i); grTexSource(0, 0, 3, &i); grTexClampMode(0, 0, 0); grTexCombine(0, 1, 0, 1, 0, 0, 0); guColorCombineFunction(n & 2 ? 4 : 6); grDepthBufferMode(n & 4 ? 1 : 0); grSstIdle(); uint64_t d0 = host.dwords; grBufferClear(0x203040, 0, 65535);
+            for (int k = 0; k < 120; k++) {
+                GrVertex v[4]; float x = rnd(-20, 560), y = rnd(-20, 420); int turn = rand() & 3; static const float near_[6] = { 254.9375f, 15.9375f, 16, 1, 254, 128 };
+                for (int j = 0; j < 4; j++) { int c = (j ^ j >> 1) ^ turn, r = rand() % 24; float s = r < 6 ? near_[r] : c & 1 ? 255 : 0, t = r >= 6 && r < 12 ? near_[r - 6] : c >> 1 ? 255 : 0; v[j] = T(x + (j == 1 || j == 2) * 60.0f, y + (j > 1) * 50.0f, n & 8 ? rnd(1, 20) : 1, s, t); v[j].r = v[j].g = v[j].b = (float)(60 + k); v[j].a = 255; }
+                grDrawTriangle(&v[0], &v[1], &v[2]); grDrawTriangle(&v[0], &v[2], &v[3]);
+            }
+            grSstIdle(); sent[with] = host.dwords - d0; grab(); if (!with) memcpy(other, px, sizeof other); else { int off = 0; for (size_t k = 0; k < sizeof other; k++) off += px[k] != other[k]; ok(!off, "the same picture"); } grGlideShutdown(); corners_off = 0;
+        }
+        ok(rstats.bad + rstats.unknown == bad0, "understood"); if (!(n & 6)) ok(sent[1] * 100 < sent[0] * 90, "fewer bytes"); if (!n) printf("  a texture's corners: %d%% of the bytes\n", (int)(sent[1] * 100 / sent[0]));
+    }
+}
 int main(int argc, char **argv) {
     unsigned fbo; GrHwConfiguration c;
     if (argc > 1) host.record = fopen(argv[1], "wb");
     if (!offscreen_open(640, 480, &fbo) || !render_init(640, 480, fbo, NULL)) return 1;
     what = "hardware query"; ok(grSstQueryHardware(&c) && c.num_sst == 1 && c.sst[0].type == 0 && c.sst[0].u.voodoo.tmu[0].tmuRam == 4, "one Voodoo");
     ok(sizeof(GrVertex) == 60 && sizeof(GuNccTable) == 112, "structure sizes");
-    t_name(); t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_from_w(); t_lines(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_intro(); t_speed(); t_flow();
+    t_name(); t_memory(); t_basic(); t_cull(); t_texture(); t_gutex(); t_3df(); t_fog(); t_depth(); t_depth_writes(); t_busy(); t_lfb_pipe(); t_read(); t_glide21(); t_lfb(); t_kept(); t_same_texture(); t_palettes(); t_two_ws(); t_from_w(); t_lines(); t_texture_corners(); t_big_polygons(); t_two_units(); t_state(); t_same(); t_copy(); t_look(); t_intro(); t_speed(); t_flow();
     ok(!rstats.bad && !rstats.unknown, "no damaged commands at all");
     printf("driver: %s, %d checks, %d failed\n", fails ? "FAILED" : "ok", checks, fails);
     return fails != 0;
