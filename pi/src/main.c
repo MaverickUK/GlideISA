@@ -224,6 +224,7 @@ static void usage(void) {
          "                           AUTHENTIC AA SCALE SIZE FILTER SHARP COLOR DITHER OUTFILTER BLUR DOF BLOOM VIBRANCE STYLE STATS\n"
          "         --link-delay N    slow the card link down\n"
          "         --link-pins       read the card's pins one at a time, not with the SMI hardware\n"
+         "         --no-sheet       every texture by itself, as before 0.38. To compare\n"
          "         --any-start       let a game raise the Pi's speed after a restart too, and in the normal system. For testing\n"
          "         --stats           print speeds once a second");
 }
@@ -254,6 +255,7 @@ int main(int argc, char **argv) {
         else if (v && !strcmp(a, "--pace")) { pace = 1 / atof(v); i++; }
         else if (v && !strcmp(a, "--recordings")) { keep = v; i++; }
         else if (!strcmp(a, "--link-pins")) link_pins = true;
+        else if (!strcmp(a, "--no-sheet")) render_sheet = 0;
         else if (!strcmp(a, "--any-start")) any_start = true;
         else if (!strcmp(a, "--offscreen")) offscreen = true;
         else if (!strcmp(a, "--stats")) stats = true;

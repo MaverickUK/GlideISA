@@ -286,7 +286,7 @@ static struct { bool all; GLuint prog; uint32_t misc, depth, blend, clip[2], tex
 #define PAGE 1024u
 #define TEXTURES 1024
 #define TEX_BUDGET (lab.enlarge || lab.pack ? 128u << 20 : 48u << 20)
-typedef struct { bool used; uint32_t addr, fmt, pal, checked, last, bytes; uint64_t stamp; GLuint id; bool mips; uint32_t mode; int uploads, times; uint64_t want; } tex_t;     // want: the larger one that is being made
+typedef struct { bool used; uint32_t addr, fmt, pal, checked, last, bytes; uint64_t stamp; GLuint id; bool mips; uint32_t mode; int uploads, times; uint64_t want; uint32_t sheet, since; uint16_t sx, sy, wrap; } tex_t;     // want: the larger one that is being made. sheet, sx, sy, wrap: see below. since: the frame it was last uploaded in
 static uint8_t texmem[GS_TEXMEM_TOTAL];
 static uint32_t page_stamp[GS_TEXMEM_TOTAL / PAGE], mem_stamp = 1, table_stamp = 1, frame_no;
 static tex_t texs[TEXTURES];
@@ -300,10 +300,10 @@ static uint32_t content_id(const uint32_t *p, int n) {
     for (int i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211u;
     return (uint32_t)(h ^ h >> 32) | 1;
 }
-static void flush(void);
+static void flush(void); static void flush_texture(void);
 static void set_palette(int unit, const uint32_t *p) {
     if (!memcmp(palettes[unit], p, sizeof palettes[0])) return;
-    flush(); memcpy(palettes[unit], p, sizeof palettes[0]); pal_id[unit] = content_id(p, 256); table_stamp++;
+    flush_texture(); memcpy(palettes[unit], p, sizeof palettes[0]); pal_id[unit] = content_id(p, 256); table_stamp++;
 }
 static void tex_dims(uint32_t fmt, uint32_t lod, int *w, int *h) {
     int size = 256 >> lod, aspect = fmt >> 16 & 7;
@@ -392,8 +392,14 @@ static const uint32_t (*halves(int f))[256] {
     if (!made[f]) { made[f] = true; for (int i = 0; i < 256; i++) { tab[f][0][i] = texel16(f, i); tab[f][1][i] = texel16(f, i << 8) ^ texel16(f, 0); } }
     return (const uint32_t (*)[256])tab[f];
 }
+// One level of a texture, at p, as GL has it.
+static void tex_pixels(int f, const uint8_t *p, int w, int h, uint32_t *img) {
+    int n = w * h;
+    if (f < 8) { uint32_t lut[256]; for (int i = 0; i < 256; i++) lut[i] = texel8(f, i); for (int i = 0; i < n; i++) img[i] = lut[p[i]]; }
+    else for (int i = 0; i < n; i++) img[i] = texel16(f, p[2 * i] | p[2 * i + 1] << 8);
+}
 static void tex_upload(tex_t *t, uint32_t small, uint32_t large, bool mips) {
-    static uint32_t img[256 * 256];
+    static uint32_t img[256 * 256]; t->sheet = 0; t->since = frame_no;
     int f = t->fmt & 15, w, h, level = 0;
     uint32_t addr = t->addr, total = 0, lut[256];
     if (f < 8) for (int i = 0; i < 256; i++) lut[i] = texel8(f, i);
@@ -478,6 +484,108 @@ static void bind_texture(int unit) {
     }
 }
 
+// ---------------------------------------------------------------- many textures on one sheet
+/* On a Pi another texture means another drawing call, at about 13 us of the processor's time. Need for Speed II SE has 1,400 in a frame, most for two
+   triangles. So small textures that have not changed for a few frames are copied to one large one, each with a border of a texel, which is what its
+   own edge would be blended with: the other side if it repeats, else the edge itself. While nothing but the texture changes, triangles that stay
+   inside theirs are then collected in one batch, with their s and t moved to the sheet.
+   It costs a little for every change of texture, and more for every new one on the sheet: Blood, whose light keeps making new palettes, gets slower. So it
+   is tried when a game changes texture often, and kept while at least 70% of those changes need no call of their own (sheet_judge).
+   Not with mipmaps, where a texel would no longer do as a border, nor with 4 samples, which may look for a colour just outside a triangle. */
+#define SHEET 1024
+#define ON_SHEET (~1u)                          // for known.tex: no texture has this format
+int render_sheet = 1; static bool sheet_in_use, sheet_dry; static uint32_t sheet_asked, sheet_saved, sheet_new;      // since the last look: changes of texture, those that needed no call, and textures put on the sheet
+typedef struct { uint32_t addr, fmt, pal, *px; int w, h; uint32_t wrap; } fresh_t;
+static GLuint sheet_tex; static uint32_t sheet_age, sheet_no = 1, sheet_full;      // sheet_no: another for each time it is emptied. sheet_full: the frame that was in
+static struct { int y, h, x; } rows[SHEET / 4]; static int nrows; static fresh_t fresh_ones[64]; static int nfresh;
+static bool sheet_on(void) { return (sheet_in_use || sheet_dry || render_sheet == 2) && !samples && !lab.bump && !lab.detail && !lab.ao && !lab.between && !lab.night && !lab.torch && !lab.enlarge && !lab.pack && !lab.dump; }
+static tex_t *tex_find(uint32_t addr, uint32_t fmt, uint32_t pid) {
+    uint32_t h = (addr >> 3) * 2654435761u ^ fmt * 40503u ^ pid * 2246822519u;
+    for (int i = 0; i < 16; i++) { tex_t *c = &texs[(h + (uint32_t)i) % TEXTURES]; if (c->used && c->addr == addr && c->fmt == fmt && c->pal == pid) return c; }
+    return NULL;
+}
+static void sheet_empty(void) { if (++sheet_no == 0) sheet_no = 1; nrows = 0; }
+static bool sheet_room(int w, int h, int *x, int *y) {
+    for (int i = 0; i < nrows; i++) if (rows[i].h == h && rows[i].x + w <= SHEET) { *x = rows[i].x; *y = rows[i].y; rows[i].x += w; return true; }
+    int at = nrows ? rows[nrows - 1].y + rows[nrows - 1].h : 0; if (at + h > SHEET || nrows == (int)(sizeof rows / sizeof *rows)) return false;
+    rows[nrows].y = at; rows[nrows].h = h; rows[nrows++].x = w; *x = 0; *y = at; return true;
+}
+// Is the texture in use on the sheet, or could it be? NULL: neither. The palette is the one in use too.
+static tex_t *sheet_texture(int *w, int *h) {
+    const uint32_t *q = &reg[GS_R_TEXADDR]; uint32_t addr = q[0] & ~3u, fmt = q[1] & 0x7ff0f, mode = q[2], small = q[1] >> 8 & 15, large = q[1] >> 12 & 15, f = fmt & 15;
+    if (small > 8 || large > small || (fmt >> 16 & 7) > 6 || (mode >> 4 & 3 && small > large)) return NULL;
+    if (LOOK(GS_LOOK_FILTER)) mode = LOOK(GS_LOOK_FILTER) > 1 ? mode | 3 : 0;
+    tex_dims(fmt, large, w, h); if ((mode & 3) != 3 || *w > 128 || *h > 128) return NULL;
+    fmt |= small << 8 | large << 12; tex_t *t = tex_find(addr, fmt, f == 5 || f == 14 ? pal_id[0] : 0); if (!t || t->times || t->mips) return NULL;      // not drawn with yet
+    uint32_t seen = mem_stamp + table_stamp;
+    if (t->checked != seen) {
+        uint64_t st = 0; for (uint32_t p = addr / PAGE, end = (addr + tex_size(fmt, small, large) - 1) / PAGE; p <= end; p++) if (page_stamp[p] > st) st = page_stamp[p];
+        if (f == 1 || f == 9) st |= (uint64_t)ncc_id[0] << 32;
+        if (st != t->stamp) return NULL;
+        t->checked = seen;
+    }
+    if (t->sheet == sheet_no) { if (t->wrap != (mode & 12)) return NULL; t->last = frame_no; return t; }
+    t->wrap = mode & 12; return t;
+}
+// The triangles since the last change of texture: batch[placed] on. True: they are on the sheet now, as is the whole batch.
+static int placed; static bool from_sheet;
+static bool place(void) {                       // sheet_dry: only says whether they could be
+    if (nbatch == placed) return nbatch > 0;
+    if (batch_mode != GL_TRIANGLES || !sheet_on() || unit1_on()) return false;
+    int w, h; tex_t *t = sheet_texture(&w, &h); if (!t) return false;
+    for (int i = placed; i < nbatch; i++) { const vert_t *v = &batch[i]; float least = -1e-4f * v->oow, most = 1.0001f * v->oow; if (!(v->s >= least && v->s <= most && v->t >= least && v->t <= most)) return false; }
+    if (sheet_dry) return true;
+    if (t->sheet != sheet_no) {
+        if (frame_no - t->since < 4 || nfresh == (int)(sizeof fresh_ones / sizeof *fresh_ones)) return false;
+        for (int i = 0; i < nfresh; i++) if (fresh_ones[i].addr == t->addr && fresh_ones[i].fmt == t->fmt && fresh_ones[i].pal == t->pal) return false;
+        uint32_t *px = malloc((size_t)(w * h) * 4); if (!px) return false;
+        palette = palettes[0]; ncc = nccs[0]; tex_pixels((int)(t->fmt & 15), texmem + t->addr, w, h, px);
+        sheet_new++; fresh_ones[nfresh++] = (fresh_t){ t->addr, t->fmt, t->pal, px, w, h, t->wrap }; return false;
+    }
+    const float su = (float)w / SHEET, sv = (float)h / SHEET, s0 = (float)t->sx / SHEET, t0 = (float)t->sy / SHEET;
+    for (vert_t *v = batch + placed; v < batch + nbatch; v++) { v->s = v->s * su + s0 * v->oow; v->t = v->t * sv + t0 * v->oow; }
+    placed = nbatch; return true;
+}
+static void sheet_judge(void) {                 // once a frame
+    enum { OFTEN = 100, WARM = 16 }; static uint32_t from, again, wait = 300, look_for;      // a short trial, as it may cost; then a look now and then
+    if (render_sheet != 1) { sheet_in_use = sheet_dry = false; sheet_asked = sheet_saved = sheet_new = 0; return; }
+    if (!sheet_in_use) {                        // first a frame in which it is only worked out
+        const bool often = sheet_asked >= OFTEN && frame_no >= again, fits = sheet_saved * 4 > sheet_asked * 3;
+        if (!sheet_dry) sheet_dry = often;
+        else { sheet_dry = false; if (often && fits) { sheet_in_use = true; sheet_empty(); from = frame_no + WARM; look_for = 8; } else if (often) again = frame_no + 60; }
+        sheet_asked = sheet_saved = sheet_new = 0; return;
+    }
+    if ((int32_t)(frame_no - from) <= 0) { sheet_asked = sheet_saved = sheet_new = 0; return; }        // the textures are still going to the sheet
+    if (frame_no - from < look_for) return;
+    const bool worth = (uint64_t)sheet_saved * 10 > (uint64_t)sheet_asked * 7 + (uint64_t)sheet_new * 50;      // a new texture on the sheet costs about as much as 5 calls
+    if (sheet_asked < OFTEN * look_for / 2 || !worth) { sheet_in_use = false; again = frame_no + wait; if (wait < 5000) wait *= 2; } else wait = 300;
+    from = frame_no; look_for = 32; sheet_asked = sheet_saved = sheet_new = 0;
+}
+// Once a frame, before anything of the next one is drawn: changing the sheet may have to wait for the picture that uses it.
+static void sheet_fill(void) {
+    static uint32_t last; static uint32_t px[130 * 130];
+    if (!nfresh || (frame_no - last < 8 && nfresh < (int)(sizeof fresh_ones / sizeof *fresh_ones))) return;
+    last = frame_no; known.all = false; glActiveTexture(GL_TEXTURE0); glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    if (!sheet_tex || sheet_age != gl_age) {
+        sheet_age = gl_age; sheet_empty(); glGenTextures(1, &sheet_tex); glBindTexture(GL_TEXTURE_2D, sheet_tex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SHEET, SHEET, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    } else glBindTexture(GL_TEXTURE_2D, sheet_tex);
+    bool full = false;
+    for (int i = 0; i < nfresh; i++) {
+        const fresh_t *n = &fresh_ones[i]; tex_t *t = tex_find(n->addr, n->fmt, n->pal); int x, y, w = n->w, h = n->h;
+        if (!full && t && t->sheet != sheet_no && frame_no - t->since >= 4) {       // not if it has changed since
+            if (!sheet_room(w + 2, h + 2, &x, &y)) full = true;
+            else {
+                #define AT(i, n, clamps) ((i) < 0 ? (clamps) ? 0 : (n) - 1 : (i) >= (n) ? (clamps) ? (n) - 1 : 0 : (i))
+                for (int b = -1; b <= h; b++) for (int a = -1; a <= w; a++) px[(b + 1) * (w + 2) + a + 1] = n->px[AT(b, h, n->wrap & 8) * w + AT(a, w, n->wrap & 4)];
+                glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w + 2, h + 2, GL_RGBA, GL_UNSIGNED_BYTE, px); t->sheet = sheet_no; t->sx = (uint16_t)(x + 1); t->sy = (uint16_t)(y + 1); t->wrap = (uint16_t)n->wrap;
+            }
+        }
+        free(n->px);
+    }
+    nfresh = 0; if (full && frame_no - sheet_full > 300) { sheet_full = frame_no; sheet_empty(); }        // start again with what is in use now, but not all the time
+}
+
 static void trim_textures(void) {              // once a frame
     uint64_t id = lab.enlarge && !lab.now ? enlarge_tick() : 0;      // at most one new one a frame: sending it to the GPU takes a while too
     if (id) for (int i = 0; i < TEXTURES; i++) if (texs[i].used && texs[i].want == id) { texs[i].want = 0; texs[i].stamp = ~0ull; texs[i].checked = 0; texs[i].uploads--; }
@@ -549,8 +657,7 @@ static void quad(GLuint tex, float x0, float y0, float x1, float y1, float v0, f
 // Blending with the colour before fog: a light map over a fogged wall. GL has no such factor, so draw twice:
 // first multiply the picture by the plain colour, then add the fogged one.
 static bool hold_on(void); static void hold(void);
-static void flush(void) {
-    if (!nbatch) return;
+static void draw_now(void) {
     if (hold_on()) { hold(); return; }
     int n = nbatch; uint32_t blend = reg[GS_R_BLEND], fog = reg[GS_R_FOGMODE], depth = reg[GS_R_DEPTH];
     if ((blend >> 4 & 15) == 15 && fog & 0xff) {
@@ -561,6 +668,15 @@ static void flush(void) {
         reg[GS_R_BLEND] = blend;
     } else draw_batch();
 }
+static void flush(void) {
+    if (!nbatch) return;
+    if (!sheet_dry) place();
+    int on = placed, rest = nbatch - on; placed = 0;
+    if (on) { nbatch = on; from_sheet = true; draw_now(); from_sheet = false; memmove(batch, batch + on, (size_t)rest * sizeof *batch); }
+    if (rest) { nbatch = rest; draw_now(); }
+}
+// Another texture, and nothing else, comes next.
+static void flush_texture(void) { if (!nbatch) return; sheet_asked++; if (sheet_on() && place()) { sheet_saved++; if (!sheet_dry) return; } flush(); }
 static void draw_view(uint32_t mode) {
     if (mode < 3) { glDrawArrays(batch_mode, 0, nbatch); rstats.draws++; return; }
     // "Compare to bias": a fixed value is compared with the buffer, but the real depth is what gets stored. GL cannot do that
@@ -670,6 +786,7 @@ static void draw_batch(void) {
     if (all || known.mem != mem_stamp || known.table != table_stamp) { known.tex[0][1] = known.tex[1][1] = ~0u; known.mem = mem_stamp; known.table = table_stamp; }    // ~0: no such format
     for (int unit = sh->unit1; unit >= 0; unit--) {
         const uint32_t *q = &reg[unit ? GS_R_TEXADDR1 : GS_R_TEXADDR];
+        if (!unit && from_sheet) { if (known.tex[0][1] != ON_SHEET) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, sheet_tex); known.tex[0][1] = ON_SHEET; } continue; }
         if (memcmp(known.tex[unit], q, sizeof known.tex[0])) { bind_texture(unit); if (unit) glActiveTexture(GL_TEXTURE0); memcpy(known.tex[unit], q, sizeof known.tex[0]); }
     }
     uint32_t mode = R(GS_R_DEPTH, 0, 4), misc = reg[GS_R_MISC], depth = reg[GS_R_DEPTH], blending = reg[GS_R_BLEND];
@@ -1172,7 +1289,11 @@ static uint32_t get_colour(bytes_t *b, uint32_t c, uint32_t old) {
 static uint32_t on_line(uint32_t w) { union { float f; uint32_t u; } z = { .f = depth_line[0] + depth_line[1] * clampf(f32(w), 0, 1e6f) }; return isfinite(z.f) ? z.u : 0; }
 // Settings the PC sent once (GS_SET), and going back to them in the middle of a command
 static struct { uint8_t first, n; uint32_t v[3]; } sets[GS_SETS];
-static void set_regs(uint32_t first, const uint32_t *v, uint32_t n) { if (memcmp(&reg[first], v, n * 4)) { flush(); memcpy(&reg[first], v, n * 4); } }
+static bool only_texture(uint32_t first, const uint32_t *v, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) if (reg[first + i] != v[i] && first + i - GS_R_TEXADDR > 2) return false;
+    return true;
+}
+static void set_regs(uint32_t first, const uint32_t *v, uint32_t n) { if (memcmp(&reg[first], v, n * 4)) { if (only_texture(first, v, n)) flush_texture(); else flush(); memcpy(&reg[first], v, n * 4); } }
 static bool use_set(uint32_t nr) {
     if (nr >= GS_SET_PALETTE) { nr -= GS_SET_PALETTE; if (nr >= 2 * GS_PALETTES) return false; set_palette(nr >= GS_PALETTES, kept_pals[nr % GS_PALETTES]); return true; }
     if (!sets[nr].n) return false;
@@ -1577,7 +1698,7 @@ static void hello(int w, int h) {
     reg[GS_R_CLIPMAX] = (uint32_t)w | (uint32_t)h << 16;
     reg[GS_R_CONSTCOLOR] = 0xffffffff; reg[GS_R_LFB] = 255u << 16; reg[GS_R_MISC] = 1 << 4;
     reg[GS_R_TEXFORMAT] = reg[GS_R_TEXFORMAT1] = 0xa | 3 << 16;
-    gamma_ = 1; nbatch = 0; finished = false;
+    gamma_ = 1; nbatch = placed = 0; finished = false;
     // Texture memory stays: POD loads its textures, then opens the display again.
     for (int i = 0; i < TEXTURES; i++) if (texs[i].used) tex_free(&texs[i]);
     memset(shades_of, 0, sizeof shades_of);
@@ -1669,7 +1790,7 @@ static void command(uint32_t hdr, const uint32_t *p) {
             kept_now = (kept_now + 1) % 3; kept[kept_now].nb = kept[kept_now].nv = 0;
         }
         show(p[0] > 8 ? 8 : (int)p[0], true);
-        trim_textures();
+        trim_textures(); sheet_judge(); sheet_fill();
         break;
     case GS_LOOK:
         if (!len) { rstats.bad++; return; }
@@ -1780,7 +1901,7 @@ static uint32_t cur_hdr, cur_got, cur_len, cur[65536];
 static bool in_cmd;
 
 uint32_t render_missing(void) { return in_cmd ? cur_len - cur_got : 0; }
-void render_reset(void) { in_cmd = false; session = false; nbatch = 0; }
+void render_reset(void) { in_cmd = false; session = false; nbatch = placed = 0; }
 
 void render_feed(const uint32_t *w, size_t n) {
     rstats.dwords += n;
@@ -1836,7 +1957,7 @@ bool render_read_front(uint8_t *px, int *w, int *h) {
 }
 
 static void make_objects(void) {
-    gl_age++;
+    gl_age++; sheet_empty();
     blit_prog = link_prog(vs_blit, fs_blit); blit_gamma = glGetUniformLocation(blit_prog, "u_gamma");
     static const uint32_t white = 0xffffffff; static const uint8_t nofog[64];
     glActiveTexture(GL_TEXTURE1); fog_tex = new_tex(64, 1, GL_ALPHA, nofog, GL_LINEAR);

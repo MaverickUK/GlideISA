@@ -9,7 +9,7 @@ Last updated 1 January 2027.
 | [Pi cover](../hardware/pi-cover/README.md) | 1 | Fit against models of the Pi and the rev B card | Never printed or fitted. How warm the Pi gets under it |
 | Firmware | 0.3.1 | **On a real chip, the BB48R's: [the whole ISA side](#the-isa-side-on-a-real-chip)**, with the chip playing the PC as well. PIO code against a modelled ISA bus; buffer and Pi handshake, both ways; the whole firmware in an emulated chip, with the [Pico 2 test programs](../firmware/bench/README.md) | Real bus timing |
 | Pico 2 test programs | 1 | In an emulated chip (rp2350js, with corrections): all checks pass, three firmwares broken on purpose are caught, each link wire cut in turn gives a message naming it. `bb48r_link` and `bb48r_self_test` have run on a real BB48R ([link](#the-link-on-real-wires), [ISA side](#the-isa-side-on-a-real-chip)) | A real Pico 2 |
-| Pi renderer | 0.37 | 105,679 pixel checks on a software GPU, 31 of the recordings and the frame log, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
+| Pi renderer | 0.38 | 105,683 pixel checks on a software GPU, 31 of the recordings and the frame log, 102 of the [start-up animation](#the-start-up-animation), 135 of the [raised speed](#overclocking-the-pi), the older ones repeated with 2x, T-buffer and four samples; pictures of 0.12 compared with a software Voodoo; the link with lost clocks and wrong bits. **On a real [Pi Zero 2 W](#first-run-on-the-cards-own-pi-a-zero-2-w) and a [Zero W](#first-run-on-a-real-pi-a-zero-w)**: the checks of 0.13, and Quake recordings, and on its HDMI with [Quake and GTA](#dos-games-on-this-desk-drawn-by-the-real-pi) | The real card on any Pi |
 | DOS driver | 0.21 in `prebuilt`; the newest code needs renderer 0.36 | 259,772 checks against a pretend card; its own code, and [whole demos of Quake with a pretend card](#the-night-to-1-january-2027-what-the-pi-remembers), timed on a real Pentium; Quake with 0.21 in DOSBox, the others with earlier ones; the real OVL on an emulated 386 sends the same bytes as the PC build; the GTA, Extreme Assault, Redguard, Burnout and Archimedean Dynasty demos, Tomb Raider, Quake, 3dfx's tests and other programs run on it in DOSBox ([table](compatibility.md)) | Any real PC. Other games |
 | Windows driver | 0.21 | The real DLLs under Wine (0.17 to 0.21 only compiled; the code after 0.21 in the same start, sharing, Direct3D and answer tests, 21 of them, with a [test build](../driver/windows/README.md) that calls the virtual card), acting as Windows 98: the Outlaws, Turok, Need for Speed II SE, Quake II, Unreal Tournament, Die by the Sword, POD, Carmageddon 2 and Half-Life: Uplink demos and several programs ([table](compatibility.md)), and start, crash and sharing cases. The DLLs load on [real Windows 95](#first-run-on-a-real-old-pc-a-packard-bell) and find no card, as they should | A game on real Windows, any full game |
 | Direct3D (`ddraw.dll`) | 0.4 | Under Wine: the Incoming, Carmageddon 2, Tomb Raider II, Jedi Knight, Motocross Madness and Shadows of the Empire demos play; eight test pictures compared with Wine's own Direct3D ([details](compatibility.md#direct3d)) | Real Windows, any real PC. DirectX 6 and later are not covered |
@@ -436,9 +436,27 @@ The game covers almost every pair of triangles with one whole texture. Such a co
 - An older driver sent about 101 KB. The work of the days before had already brought that to 65.
 - **Only this game gains.** Tomb Raider's recording shrinks by 0.1%; GTA's and Quake's do not change. Other kinds of triangle cost at most 0.3% more clocks.
 - Pictures: two frames compared, old and new, identical.
-- **The Pi is now the limit, not the bus.** The Zero 2 W draws this game's recording at 31 to 32 frames a second, before and after: one processor core is fully busy with about 1,350 drawing calls a frame, nearly one for every two triangles. 46 KB would take the bus about 13 ms, the Pi takes 31.
+- **The Pi was then the limit, not the bus**, until [renderer 0.38](#many-textures-on-one-sheet). The Zero 2 W drew this game's recording at 31 to 32 frames a second, before and after: one processor core was fully busy with about 1,350 drawing calls a frame, nearly one for every two triangles. 46 KB would take the bus about 13 ms, the Pi took 31.
   Two ideas were tried and do not help: Mesa's second thread (32.3 frames a second with and without), and drawing triangles with the same texture together where that cannot change the picture (1,346 calls would become 1,198, as the game draws from back to front).
 - Tests: 259,772 driver checks; the real OVL sends the same as the PC build in 201 scenes; 105,679 renderer checks; 2,358 OpenGL checks; 21 Windows tests; a mistake planted in the renderer was caught; damaged recordings for 140 seconds without a fault.
+
+### Many textures on one sheet
+1 January 2027, renderer 0.38. Another texture means another drawing call, and that costs the Zero 2 W's processor about 13 microseconds: 1,400 calls of two triangles take 18.8 ms, the same triangles in one call 2.2. So small textures that stay the same are copied to one sheet of 1024x1024, and triangles with different ones go together (`render.c`, "many textures on one sheet").
+
+Need for Speed II SE on the Zero 2 W, as fast as it can, nothing shown:
+
+| | Before | Now |
+|---|---|---|
+| A recording, standing still | 31 frames a second | 82 |
+| A recorded drive of 1,545 frames | 32 | 88 |
+| Typical frame in that drive | 32.1 ms | 10.6 ms |
+| Frames slower than 33 ms | 27% | 0.3% |
+| Drawing calls a frame | 1,371 | 145 |
+
+- **The renderer decides by itself.** A game must change texture 100 times a frame, its triangles must stay inside their textures, and at least 70% of the changes must be saved. Blood passes the first two but its light keeps making new textures: after a trial it is drawn as before, which costs it 2% over 1,800 frames. GTA, Tomb Raider, Forsaken and Half-Life: the same speed as before, within 1 to 2%.
+- **Pictures**: three frames on the real Pi differ by at most 2 of 255 in 0.4% of the values. 204 random pictures in the tests, with textures that change, repeat, overlap or do not fit, differ by at most 1.
+- Not with mipmaps, 4 samples or the experiments, where every texture goes by itself as before. So Need for Speed with 4x multisampling is as slow as it was.
+- Seen so far only with recordings. Over the real wires: Quake, which does not use it, as before.
 
 ### Recording a game, and a log of its frames
 1 January 2027, renderer 0.37: [what it does](../pi/README.md#finding-out-what-a-game-did). On the real Zero 2 W: Quake in DOSBox, through the BB48R and the wires, recorded from the page, downloaded (7 MB, 963 frames) and played again whole. 46 MB of Need for Speed recorded and downloaded at 2.7 MB a second, the same byte for byte. Tried: a full disk, an SD card that cannot keep up, a game that breaks off in the middle of a command, and names that lead out of the folder.

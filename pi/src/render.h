@@ -22,6 +22,7 @@ uint32_t render_look(void);                                  // the settings in 
 void render_change(uint32_t look, bool forced, bool lab_too);
 const char *render_name(void);                                  // the program that opened the card, as GS_NAME has it, or ""
 void render_light(uint8_t to[256]);                       // the game's brightness: what each value of a colour becomes on the monitor
+extern int render_sheet;                                       // small textures together on one sheet, so that many triangles go in one drawing call: 0 = never, 1 = where it helps, 2 = always
 typedef void (*answer_fn)(const uint32_t *p, uint32_t dwords); // where the answer to GS_READ goes. NULL: nowhere
 extern answer_fn render_answer;
 // The start-up animation: called with GS_INTRO's value, with 0 just before any picture is shown, and with -1 when a game opens the card.

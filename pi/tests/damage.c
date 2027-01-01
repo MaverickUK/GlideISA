@@ -30,6 +30,7 @@ int main(int argc, char **argv) {
     render_answer = answer; double end = now() + atof(argv[2]); unsigned plays = 0;
     for (seed = (unsigned)atoi(argv[3]); now() < end; seed++, plays++) {
         r = seed * 0x9E3779B97F4A7C15u | 1; for (int k = 0; k < 9; k++) rnd();
+        render_sheet = seed & 1 ? 2 : 1;                 // by itself it would hardly start in so short a play
         fprintf(stderr, "\rseed %u ", seed); memcpy(e, d, n * 4); size_t m = n;
         uint32_t every = 200u << rnd() % 8;                   // how much of it is damaged, and not before the first picture's settings
         for (size_t k = rnd() % 16 ? 200 : 4; k < n; k += 1 + rnd() % (2 * every)) e[k] = odd(e[k]);

@@ -770,6 +770,43 @@ static void t_sparks(void) {
     gs_cmd(&g, GS_SPARKS, 0, 3); for (int i = 0; i < 3; i++) gs_w(&g, 0); run(); ok(rstats.bad == bad, "none is allowed");
     for (int k = 0; k < 300; k++) { int len = rand() % 40; gs_cmd(&g, GS_SPARKS, rand() % 256, len); for (int i = 0; i < len; i++) gs_w(&g, (uint32_t)rand() * 2654435761u); } grab(); rstats.bad = 0;      // only has to survive it
 }
+// Small textures on one sheet: the same pictures as with each by itself, but for the last bits of blending. Random textures, sizes, wraps and palettes; some
+// change as it goes on, some triangles reach outside their texture, and there are more than fit.
+static void t_sheet(void) {
+    enum { T = 260, FRAMES = 34 }; static uint8_t was[FRAMES][W * H * 4]; static uint16_t noise[128 * 128]; static const int fmts[] = { 3, 5, 10, 11, 12, 13 }; unsigned calls[2] = { 0, 0 }; int most = 0, apart = 0;
+    for (int seed = 0; seed < 6; seed++) for (int way = 0; way < 2; way++) {
+        static char nm[40]; snprintf(nm, sizeof nm, "textures on a sheet, scene %d", seed); render_sheet = way ? 2 : 0; srand((unsigned)seed + 77); begin(nm); int biggest = seed == 5 ? 2 : 4; uint32_t at[T]; int fmt[T], lod[T], asp[T], wrap[T], pal[T], n = seed == 5 ? T : 60; uint32_t room = 0;
+        for (uint32_t k = 0; k < 4; k++) { uint32_t q[257] = { k }; for (int i = 1; i < 257; i++) q[i] = (uint32_t)rand(); gs_cmd(&g, GS_PALETTE, GS_PAL_KEEP, 257); memcpy(gs_room(&g, 257), q, 1028); }
+        for (int i = 0; i < n; i++) {
+            fmt[i] = fmts[rand() % 6]; lod[i] = biggest / 2 + rand() % (seed == 5 ? 1 : 7); asp[i] = seed == 5 ? 3 : rand() % 7; wrap[i] = rand() % 4; pal[i] = rand() % 4; int side = 256 >> lod[i], bytes = (side * side * (fmt[i] & 8 ? 2 : 1) + 3) & ~3;
+            for (int k = 0; k < side * side; k++) noise[k] = (uint16_t)rand();
+            if (seed == 5) bytes /= 2;                       // these overlap in memory, which is allowed
+            at[i] = room % (GS_TEXMEM_SIZE - 65536); room += (uint32_t)bytes; gs_mem(&g, GS_TEXMEM, at[i], noise, (uint32_t)bytes); }
+        unsigned before = rstats.draws;
+        for (int f = 0; f < FRAMES; f++) {
+            gs_clear(&g, 0xff204060, 0xffff); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0)); gs_state(&g, GS_R_DEPTH, 1 << 4); gs_state(&g, GS_R_BLEND, f % 3 ? 0x0404 : 0x0451);
+            if (f == 15 || f == 22) for (int k = 0; k < 5; k++) { int i = rand() % n; for (int j = 0; j < 64; j++) noise[j] = (uint16_t)rand(); gs_mem(&g, GS_TEXMEM, at[i], noise, 4 << rand() % 4); }
+            for (int i = 0; i < n; i++) {
+                int j = seed == 5 ? i : rand() % n, x = rand() % 50, y = rand() % 36, outside = rand() % 9 == 0, line = rand() % 11 == 0; gs_cmd(&g, GS_PALAGAIN, 0, 1); gs_w(&g, (uint32_t)pal[j]);
+                gs_state(&g, GS_R_TEXADDR, at[j]); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(fmt[j], lod[j], lod[j], asp[j])); gs_state(&g, GS_R_TEXMODE, (uint32_t)(rand() % 13 == 0 ? 0 : 3) | (uint32_t)wrap[j] << 2); if (line) gs_state(&g, GS_R_CONSTCOLOR, (uint32_t)rand());
+                float a = (float)(1 + rand() % 3) / 3, b = (float)(1 + rand() % 4) / 4, s = (asp[j] > 3 ? 256 >> (asp[j] - 3) : 256) * (outside ? 2.3f : 1), t = asp[j] < 3 ? 256 >> (3 - asp[j]) : 256, r = (float)(rand() % 3) * 3; uint32_t c = 0xff000000u | (uint32_t)rand();
+                gs_cmd(&g, GS_TRIS, V_ALL | GS_P_FAN, 24); vert(x, y, c, a, 0, 0, 0); vert(x + 14 + r, y + r, c, b, 0, s, 0); vert(x + 13, y + 12, c, b, 0, s, t); vert(x - r, y + 11, c, a, 0, 0, t);
+            }
+            grab(); if (!way) { memcpy(was[f], px, sizeof was[f]); continue; }
+            for (int i = 0; i < W * H * 4; i++) { int d = abs(px[i] - was[f][i]); if (d > most) most = d; apart += d > 3; }
+        }
+        if (seed < 5) calls[way] += rstats.draws - before;      // the last has far more than fit
+    }
+    render_sheet = 1; what = "textures on a sheet"; static char say[90]; snprintf(say, sizeof say, "%d values more than 3 apart, at most %d", apart, most); ok(!apart, say); snprintf(say, sizeof say, "%u calls, %u without", calls[1], calls[0]); ok(calls[1] * 5 < calls[0] * 4, say);      // many of these must go by themselves
+    printf("  sheet: %s, pictures at most %d of 255 apart\n", say, most);
+}
+// Where it helps, it starts by itself; where it does not, it stops.
+static void t_sheet_judge(void) {
+    unsigned calls[2]; uint16_t t[64]; for (int i = 0; i < 64; i++) t[i] = (uint16_t)rand();
+    for (int bad = 0; bad < 2; bad++) { begin(bad ? "a sheet that does not help" : "a sheet that helps"); for (uint32_t i = 0; i < 40; i++) gs_mem(&g, GS_TEXMEM, i * 128, t, 128);
+        for (int f = 0; f < 700; f++) { unsigned b = rstats.draws; for (uint32_t i = 0; i < 150; i++) { gs_state(&g, GS_R_TEXADDR, i % 40 * 128); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 5, 5, 3)); gs_state(&g, GS_R_TEXMODE, 3); rect((float)(i % 50), 2, (float)(i % 50 + 9), 20, ~0u, 1, 0, bad ? 700 : 255, 255); } gs_swap(&g, 0); run(); calls[bad] = rstats.draws - b; } }
+    what = "the sheet, by itself"; ok(calls[0] < 10, "it starts where it helps"); ok(calls[1] >= 150, "and not where it does not");
+}
 static unsigned test_fbo;
 static void everything(unsigned fbo) {
     t_cover(); t_combine(); t_formats(); t_perspective();
@@ -794,7 +831,7 @@ int main(void) {
         what = ways[i].name; ok(glGetError() == GL_NO_ERROR, "an error was raised"); ok(rstats.bad == 0 && rstats.unknown == 0, "a good command was refused");
         printf("  %s: %d checks, %d failed\n", ways[i].name, checks - c0, fails - f0);
     }
-    render_default_look = 0; output_force_samples = 0; t_shapes(); t_walls(); t_sets(); t_lines(); t_texture_corners(); t_sparks(); t_lab(); t_night(); t_torch();
+    render_default_look = 0; output_force_samples = 0; t_shapes(); t_walls(); t_sets(); t_lines(); t_texture_corners(); t_sparks(); t_sheet(); t_sheet_judge(); t_lab(); t_night(); t_torch();
     printf("render: %s, %d checks, %d failed, %u shaders\n", fails ? "FAILED" : "ok", checks, fails, rstats.shaders);
     return fails != 0;
 }
