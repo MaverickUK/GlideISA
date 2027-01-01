@@ -1,0 +1,152 @@
+--- a/driver/dos/src/draw.c
++++ b/driver/dos/src/draw.c
+@@ -87,6 +87,8 @@
+ #define NEXT_BIT(bits, r) { while (!((bits) & 255u)) { (bits) >>= 8; (r) += 8; } while (!((bits) & 1u)) { (bits) >>= 1; (r)++; } }
+ 
+ /* Games change something every few triangles, so this looks only at what they touched. */
++#define FINER_(look) (GS_LOOK_GET(look, GS_LOOK_AA) > 1 || GS_LOOK_GET(look, GS_LOOK_SIZE) || GS_LOOK_GET(look, GS_LOOK_DOUBLE))
++static void hide_state(void);
+ void state_flush(void) {
+     int r, e, i;
+     u32 d = drv.dirty & ((1u << GS_REGS) - 1), diff = 0, need = drv.need;
+@@ -100,6 +102,7 @@
+             own_w = !!(drv.s.hints & (HINT_W_DIFF_TMU0 | HINT_W_DIFF_TMU1));
+             new_serial();
+         }
++        hide_state();
+         drv.dirty = 0; all_dirty = 0;
+         if (diff) { if (drv.need != need) prim_close(); diff = settings_again(diff); }
+         if (diff) {
+@@ -420,6 +423,75 @@
+     if (was_far || !shape(v, nv, f)) large_shape(v, nv, f);
+ }
+ 
++#ifndef HIDE_LEFT
++#define HIDE_LEFT 1000
++#endif
++#ifndef BLK
++#define BLK 5
++#endif
++#define GW (1024 >> BLK)
++#define GH (768 >> BLK)
++static int hide_grid[GH][GW], hide_any, hide_test, hide_cover, hide_mode, hide_left;
++unsigned long hide_looks, hide_hits, hide_covers, hide_blocks, hide_resets;
++static void hide_reset(void) { if (hide_any) { { int i, *g = &hide_grid[0][0]; for (i = 0; i < GW * GH; i++) g[i] = 0; } hide_any = 0; hide_resets++; } }
++void hide_frame(void) { hide_left = FINER_(settings.look) ? 0 : HIDE_LEFT; }
++void hide_clear(void) { hide_reset(); }
++static void hide_state(void) {
++    const u32 *r = drv.s.reg; u32 z = r[GS_R_DEPTH], m = z & 15, f = z >> 4 & 7;
++    int far_up = m == DEPTH_Z && (f == 1 || f == 3), good = far_up || (m == DEPTH_Z && (f == 4 || f == 6)) || (m == DEPTH_W && (f == 1 || f == 3));
++    int key = (int)(m | (r[GS_R_MISC] >> 6 & 1) << 4 | (u32)far_up << 5);
++    hide_test = good && !(z >> 16) && key == hide_mode;
++    if (m && (z >> 8 & 1)) {
++        if (!good) hide_reset();
++        else if (key != hide_mode) { hide_reset(); hide_mode = key; hide_test = !(z >> 16); }
++    }
++    hide_cover = hide_test && (z >> 8 & 1) && (r[GS_R_BLEND] & 0xff) == 0x04 && (r[GS_R_ALPHATEST] & 7) == CMP_ALWAYS && !(r[GS_R_CHROMA] >> 24);
++}
++#define NEARNESS(v) ((hide_mode & 15) != DEPTH_Z ? (v)->oow : hide_mode & 32 ? 65600.0f - (v)->ooz : (v)->ooz)   /* more = nearer */
++static int hidden(const GrVertex *const *v, int nv) {
++    int i, n = 0, x0 = 1 << 30, x1 = 0, y0 = 1 << 30, y1 = 0, x, y;
++    for (i = 0; i < nv; i++) {
++        bits_t a, b, d; d.f = NEARNESS(v[i]); a.f = v[i]->x + STEP_16TH; b.f = v[i]->y + STEP_16TH; a.u -= 0x49400000u; b.u -= 0x49400000u;
++        if (a.u > (u32)drv.w * 16 || b.u > (u32)drv.h * 16 || (int)d.u < 0) return 0;
++        if ((int)d.u > n) n = (int)d.u; if ((int)a.u < x0) x0 = (int)a.u; if ((int)a.u > x1) x1 = (int)a.u; if ((int)b.u < y0) y0 = (int)b.u; if ((int)b.u > y1) y1 = (int)b.u;
++    }
++    x0 >>= BLK + 4; x1 = (x1 - 1) >> (BLK + 4); y0 >>= BLK + 4; y1 = (y1 - 1) >> (BLK + 4);
++    if (x1 - x0 > 2 || y1 - y0 > 2) return 0;
++    hide_looks++;
++    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) if (hide_grid[y][x] <= n) { hide_left--; return 0; }
++    hide_hits++; if (hide_left < 2048) hide_left += 25;
++    return 1;
++}
++/* f2i rounds: exact edges count as whole */
++#define UP(f) f2i((f) * (1.0f / (1 << BLK)) + .499f)
++#define DOWN(f) f2i((f) * (1.0f / (1 << BLK)) - .499f)
++static float plain(float f) { return f > 400000.0f ? f - 786432.0f : f; }
++static void cover(const GrVertex *const *v, int nv) {
++    float x[16], y[16], lo = 1e9f, hi = -1e9f, dx, dy, z0, a, b, c, d, ar, sl[16]; int i, j, k, r0, r1, s; const GrVertex *q[3]; const float S = (float)(1 << BLK);
++    if (nv > 16) return;
++    for (i = 0; i < nv; i++) { x[i] = plain(v[i]->x); y[i] = plain(v[i]->y); if (y[i] < lo) lo = y[i]; if (y[i] > hi) hi = y[i]; }
++    i = nv / 3; j = nv * 2 / 3; q[0] = v[0]; q[1] = v[i]; q[2] = v[j];
++    a = x[i] - x[0]; b = y[i] - y[0]; c = x[j] - x[0]; d = y[j] - y[0]; ar = a * d - b * c; s = ar > 0; if (ar < 512 && ar > -512) return;
++    z0 = NEARNESS(q[0]); { float p = NEARNESS(q[1]) - z0, t = NEARNESS(q[2]) - z0; dx = (p * d - t * b) / ar; dy = (t * a - p * c) / ar; }
++    { float v0 = (float)(cy0 >> 4), v1 = (float)((cy1 + 1) >> 4); if (lo < v0) lo = v0; if (hi > v1) hi = v1; if (hi - lo < S) return; } r0 = UP(lo); r1 = DOWN(hi);
++    for (i = 0; i < nv; i++) { k = i + 1 < nv ? i + 1 : 0; sl[i] = y[k] != y[i] ? (x[k] - x[i]) / (y[k] - y[i]) : 0; }
++    hide_covers++;
++    for (j = r0; j < r1; j++) {
++        float t = (float)j * S, u = t + S, l = -1e6f, r = 1e6f, L = (float)(cx0 >> 4), R = (float)((cx1 + 1) >> 4); int c0, c1;
++        for (i = 0; i < nv; i++) {
++            float e, g; int down; k = i + 1 < nv ? i + 1 : 0; if (y[k] == y[i]) continue;
++            down = y[k] > y[i]; e = x[i] + (t - y[i]) * sl[i]; g = x[i] + (u - y[i]) * sl[i];
++            if (down == s) { if (e < r) r = e; if (g < r) r = g; } else { if (e > l) l = e; if (g > l) l = g; }
++        }
++        l += .13f; r -= .13f; if (l < L) l = L; if (r > R) r = R; if (r - l < S) continue;
++        c0 = UP(l); c1 = DOWN(r);
++        for (i = c0; i < c1; i++) {
++            bits_t n; n.f = z0 + dx * ((dx > 0 ? (float)i * S : (float)(i + 1) * S) - x[0]) + dy * ((dy > 0 ? t : u) - y[0]);
++            if ((hide_mode & 15) == DEPTH_Z) n.f -= 4; else n.f *= 1 - 1 / 256.0f;
++            if ((int)n.u > hide_grid[j][i]) { hide_grid[j][i] = (int)n.u; hide_any = 1; hide_blocks++; }
++        }
++    }
++}
+ #define AREA2(a, b, c) (((b)->x - (a)->x) * ((c)->y - (a)->y) - ((b)->y - (a)->y) * ((c)->x - (a)->x))
+ /* Culled by the bits of the area: 0 and -0, or the sign. */
+ #define CULLED(area) (cull == 1 ? (int)(area).u <= 0 : cull == 2 ? (int)(area).u >= 0 || (area).u == 0x80000000u : !((area).u << 1))
+@@ -458,6 +530,9 @@
+     if (CULLED(area) || !drv.open) return;
+     if (SMALL(area) && unseen(a, b, c)) return;
+     if (drv.dirty) state_flush();
++    if (hide_test) { const GrVertex *v[3]; v[0] = a; v[1] = b; v[2] = c;
++        if (hide_any && hide_left > 0 && hidden(v, 3)) return;
++        if (hide_cover && (area.u & 0x7fffffffu) >= 0x45000000u) cover(v, 3); }
+     f = drv.need & KEEP;
+     /* A column or a row of pixels, with nothing but a texture: that is how Blood draws everything. */
+     if (f == FLAT && (BITS(c, 0) == BITS(a, 0) ? BITS(b, 1) == BITS(a, 1) : BITS(c, 1) == BITS(a, 1) && BITS(b, 0) == BITS(c, 0)) && thin(a, b, c)) return;
+@@ -490,6 +565,7 @@
+     if (CULLED(area)) return;
+     if (SMALL(area)) { for (i = 1; i + 1 < nv && unseen(v[0], v[i], v[i + 1]); i++) ; if (i + 1 == nv) return; }
+     if (drv.dirty) state_flush();
++    if (hide_test) { if (hide_any && hide_left > 0 && hidden(v, nv)) return; if (hide_cover && (area.u & 0x7fffffffu) >= 0x43800000u) cover(v, nv); }
+     if (nv <= 8) { any_shape(v, nv); return; }
+     for (part[0] = v[0], i = 1; i + 1 < nv; i += 6) { int n; for (n = 1; n < 8 && i + n - 1 < nv; n++) part[n] = v[i + n - 1]; any_shape(part, n); }
+ }
+@@ -1226,7 +1302,7 @@
+     u32 *p;
+     if (!drv.open) return;
+     state_flush(); prim_close();
+-    p = cmd_begin(GS_CLEAR, 0, 2);
++    hide_clear(); p = cmd_begin(GS_CLEAR, 0, 2);
+     p[0] = (to_argb(color) & 0xffffff) | (u32)alpha << 24; p[1] = depth;
+ }
+ void GAPI grGammaCorrectionValue(float v) { if (drv.open) { prim_close(); *cmd_begin(GS_GAMMA, 0, 1) = float_bits(settings.gamma > 0 ? settings.gamma : v); } }
+--- a/driver/dos/src/drv.h
++++ b/driver/dos/src/drv.h
+@@ -56,6 +56,7 @@
+ void settings_use(u32 nr);                            /* GS_USE, or its short form */
+ void set_reg(int r, u32 v);
+ void looks_again(void);                               /* at the start of a frame */
++void hide_frame(void); void hide_clear(void);
+ void state_changed(void);                             /* after replacing drv.s */
+ u32  to_argb(u32 c);
+ 
+--- a/driver/dos/src/api.c
++++ b/driver/dos/src/api.c
+@@ -60,7 +60,7 @@
+     if (!hw_claim()) { hw_log("Another program is using the card."); return 0; }
+     stream_start();
+     if (stream_dead()) { hw_release(); return 0; }
+-    drv.w = sizes[res][0]; drv.h = sizes[res][1]; drv.open = 1; drv.frames = 0; drv.to_front = 0; looks_again();
++    drv.w = sizes[res][0]; drv.h = sizes[res][1]; drv.open = 1; drv.frames = 0; drv.to_front = 0; looks_again(); hide_frame();
+     p = cmd_begin(GS_HELLO, 0, 3);
+     p[0] = GS_MAGIC; p[1] = GS_VERSION; p[2] = (u32)drv.w | (u32)drv.h << 16;
+     if (settings.look) *cmd_begin(GS_LOOK, 0, 1) = settings.look;
+@@ -120,7 +120,7 @@
+     prim_close();
+     *cmd_begin(GS_SWAP, 0, 1) = interval < 0 ? 0 : interval > 8 ? 8 : (u32)interval;
+     swap_sent();
+-    drv.frames++; stat.frames++; looks_again();
++    drv.frames++; stat.frames++; looks_again(); hide_frame();
+ }
+ int  GAPI grBufferNumPending(void) { return drv.open ? (int)swaps_waiting() : 0; }
+ /* Loading screens are often drawn straight to the front buffer. */

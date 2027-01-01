@@ -516,6 +516,8 @@ The Pi colours a pixel if its middle lies in the triangle. A triangle that lies 
 - Tried and left out: the same look earlier, in `ddraw.dll`. It gained nothing in busy frames and cost up to 0.4 ms in the others.
 - Checks: 15,262 random triangles that touch no middle, 10,093 of them left out, and not one that does touch one, worked out a second way in the test. 20 frames of nine recordings drawn from the old and the new bytes: 18 identical, and in two of Need for Speed 176 of 921,600 values are off by 1 of 255. The eight Direct3D test scenes send the same bytes as before, so `d3dcompare.sh` was not needed again. The DOS, OVL, OpenGL and Windows tests pass.
 
+**Triangles hidden behind others** were tried next, and left: [finding them costs more than sending them](hidden-triangles.md).
+
 ### Recording a game, and a log of its frames
 1 January 2027, renderer 0.37: [what it does](../pi/README.md#finding-out-what-a-game-did). On the real Zero 2 W: Quake in DOSBox, through the BB48R and the wires, recorded from the page, downloaded (7 MB, 963 frames) and played again whole. 46 MB of Need for Speed recorded and downloaded at 2.7 MB a second, the same byte for byte. Tried: a full disk, an SD card that cannot keep up, a game that breaks off in the middle of a command, and names that lead out of the folder.
 Not yet: the PC's own figures, such as how long the driver waited for the bus, and a graph on the page.

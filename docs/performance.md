@@ -42,3 +42,4 @@ The details, checks and limits of each are in [status.md](status.md), mostly und
 | Mesa's second thread on the Pi | The same speed in Need for Speed |
 | Drawing triangles with the same texture together, on the Pi | 1,346 drawing calls would become 1,198 |
 | Looking for too-small triangles in `ddraw.dll` as well | No gain in busy frames, up to 0.4 ms worse in others |
+| [Leaving out triangles hidden behind others](hidden-triangles.md) | In Carmageddon 2 the check costs more than it saves: 0.5 to 1.7 ms slower in busy frames, 1.8 in a light one, with 32x32 blocks (model, not tuned) |
