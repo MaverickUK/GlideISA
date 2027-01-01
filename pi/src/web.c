@@ -22,6 +22,7 @@
 #include "names.h"
 #include "post.h"
 #include "render.h"
+#include "trace.h"
 #include "web_page.h"
 
 // Everything the page can change. The words are in the order of the values.
@@ -146,12 +147,13 @@ static void *watch(void *arg) {
     return NULL;
 }
 static void state(int s) {
-    static char b[6000]; int n = 0, temp = 0; FILE *f = fopen("/sys/class/thermal/thermal_zone0/temp", "r"); if (f) { if (fscanf(f, "%d", &temp) != 1) temp = 0; fclose(f); }
+    static char b[9000]; int n = 0, temp = 0; FILE *f = fopen("/sys/class/thermal/thermal_zone0/temp", "r"); if (f) { if (fscanf(f, "%d", &temp) != 1) temp = 0; fclose(f); }
     pthread_mutex_lock(&lock); asked = clock_now(); bool live = asked - last_frame < 2;
     n += snprintf(b + n, sizeof b - (size_t)n, "{\"playing\":%s,\"game\":\"%s\",\"fps\":%.1f,\"kbs\":%.0f,\"tris\":%.0f,\"temp\":%d,\"cpu\":%d,\"gpu\":%d,\"items\":[", live ? "true" : "false", live ? game : "", live ? fps : 0, live ? kbs : 0, live ? tris : 0, temp / 1000, cpu_busy, gpu_busy);
     for (unsigned i = 0; i < ITEMS; i++) n += snprintf(b + n, sizeof b - (size_t)n, "%s{\"name\":\"%s\",\"group\":\"%s\",\"title\":\"%s\",\"words\":\"%s\",\"many\":%s,\"value\":%d}", i ? "," : "", items[i].name, items[i].group, items[i].title, items[i].words, items[i].bits ? "false" : "true", touched[i] ? wanted[i] : now_[i]);
     pthread_mutex_unlock(&lock);
-    n += snprintf(b + n, sizeof b - (size_t)n, "]}"); reply(s, "200 OK", "application/json", b, (size_t)n);
+    static const char *const doing[] = { "none", "off", "armed", "on" }; char why[80]; uint64_t bytes; trace_state_t rec = trace_state(&bytes, why, sizeof why);
+    n += snprintf(b + n, sizeof b - (size_t)n, "],\"record\":{\"state\":\"%s\",\"bytes\":%llu,\"why\":\"%s\"}}", doing[rec], (unsigned long long)bytes, why); reply(s, "200 OK", "application/json", b, (size_t)n);
 }
 static void picture(int s) {
     static uint8_t copy[sizeof shot]; struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += 2;
@@ -165,20 +167,44 @@ static void screenshot(int s) {                         // never an old one, unl
     want_full = false; if (full_no != was) memcpy(copy, full, n = full_n); pthread_mutex_unlock(&lock);
     if (n) reply(s, "200 OK", "image/bmp", copy, n); else reply(s, "503 Service Unavailable", "text/plain", "no game is drawing", 18);
 }
-static void answer(int s) {
+// A recording can be hundreds of MB: a thread of its own, so that the page goes on working.
+typedef struct { int s, f; uint64_t n; char name[62]; } file_t;
+static void *send_file(void *arg) {
+    file_t *t = arg; static __thread char b[65536]; setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10); cpu_set_t c; CPU_ZERO(&c); for (int i = 0; i < 3; i++) CPU_SET(i, &c); pthread_setaffinity_np(pthread_self(), sizeof c, &c);
+    struct timeval w = { 30, 0 }; setsockopt(t->s, SOL_SOCKET, SO_SNDTIMEO, &w, sizeof w);
+    int k = snprintf(b, sizeof b, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"%s\"\r\nContent-Length: %llu\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n", t->name, (unsigned long long)t->n);
+    bool ok = send(t->s, b, (size_t)k, MSG_NOSIGNAL) == k;
+    while (ok && t->n) { ssize_t n = read(t->f, b, t->n < sizeof b ? (size_t)t->n : sizeof b); if (n <= 0) break; for (ssize_t d = 0; ok && d < n;) { ssize_t g = send(t->s, b + d, (size_t)(n - d), MSG_NOSIGNAL); ok = g > 0; d += g; } t->n -= (uint64_t)n; }
+    shutdown(t->s, SHUT_WR); close(t->s); close(t->f); free(t); return NULL;
+}
+static bool sends(int s, const char *name) {             // true: the thread has the connection now
+    uint64_t n; int f = trace_read(name, &n); file_t *t = f < 0 ? NULL : malloc(sizeof *t); pthread_t th;
+    if (t) { *t = (file_t){ .s = dup(s), .f = f, .n = n }; snprintf(t->name, sizeof t->name, "%.61s", name); if (t->s >= 0 && !pthread_create(&th, NULL, send_file, t)) { pthread_detach(th); return true; } if (t->s >= 0) close(t->s); free(t); }
+    if (f >= 0) close(f);
+    return false;
+}
+static void give(int s, const char *type, char *b, size_t n) { if (b) reply(s, "200 OK", type, b, n); else reply(s, "503 Service Unavailable", "text/plain", "no memory", 9); free(b); }
+static bool answer(int s) {                              // true: leave the connection open, a thread is using it
     char r[4096]; size_t n = 0; char *end = NULL;
-    while (n < sizeof r - 1) { ssize_t k = recv(s, r + n, sizeof r - 1 - n, 0); if (k <= 0) return; n += (size_t)k; r[n] = 0; if ((end = strstr(r, "\r\n\r\n"))) break; }
-    if (!end) { reply(s, "431 Request Header Fields Too Large", "text/plain", "", 0); return; }
+    while (n < sizeof r - 1) { ssize_t k = recv(s, r + n, sizeof r - 1 - n, 0); if (k <= 0) return false; n += (size_t)k; r[n] = 0; if ((end = strstr(r, "\r\n\r\n"))) break; }
+    if (!end) { reply(s, "431 Request Header Fields Too Large", "text/plain", "", 0); return false; }
+    char file[62], tail; bool ours = strcasestr(r, "\r\nX-Glide: 1\r\n");      // the header can only come from our own page: other sites are not allowed to add it
     if (!strncmp(r, "GET / ", 6)) reply(s, "200 OK", "text/html; charset=utf-8", web_page, sizeof web_page - 1);
     else if (!strncmp(r, "GET /favicon.ico ", 17)) reply(s, "200 OK", "image/png", web_icon, sizeof web_icon);
     else if (!strncmp(r, "GET /apple-touch-icon", 21)) reply(s, "200 OK", "image/png", web_icon_big, sizeof web_icon_big);
     else if (!strncmp(r, "GET /state ", 11)) state(s);
     else if (!strncmp(r, "GET /screenshot", 15)) screenshot(s);
     else if (!strncmp(r, "GET /picture", 12)) picture(s);
-    else if (!strncmp(r, "POST /set/", 10)) {          // /set/NAME/VALUE. The header can only come from our own page: other sites are not allowed to add it
-        char name[20], v[8], tail; bool ok = strcasestr(r, "\r\nX-Glide: 1\r\n") && sscanf(r + 10, "%19[A-Za-z]/%7[0-9]%c", name, v, &tail) == 3 && tail == ' ' && web_set(name, v);
+    else if (!strncmp(r, "GET /log.csv", 12) && (r[12] == ' ' || r[12] == '?')) { unsigned after = 0; size_t k = 0; sscanf(r + 12, "?after=%u", &after); char *b = trace_log(after, &k); give(s, "text/csv", b, k); }
+    else if (!strncmp(r, "GET /recordings ", 16)) { size_t k = 0; char *b = trace_list(&k); give(s, "application/json", b, k); }
+    else if (sscanf(r, "GET /recording/%61[A-Za-z0-9_.-]%c", file, &tail) == 2 && tail == ' ') { if (sends(s, file)) return true; reply(s, "404 Not Found", "text/plain", "not here", 8); }
+    else if (!strncmp(r, "POST /record/", 13)) { bool ok = ours && (r[13] == '0' || r[13] == '1') && r[14] == ' ' && trace_record(r[13] == '1'); reply(s, ok ? "200 OK" : "400 Bad Request", "text/plain", ok ? "ok" : "no", 2); }
+    else if (sscanf(r, "POST /forget/%61[A-Za-z0-9_.-]%c", file, &tail) == 2 && tail == ' ') { bool ok = ours && trace_forget(file); reply(s, ok ? "200 OK" : "400 Bad Request", "text/plain", ok ? "ok" : "no", 2); }
+    else if (!strncmp(r, "POST /set/", 10)) {          // /set/NAME/VALUE
+        char name[20], v[8]; bool ok = ours && sscanf(r + 10, "%19[A-Za-z]/%7[0-9]%c", name, v, &tail) == 3 && tail == ' ' && web_set(name, v);
         reply(s, ok ? "200 OK" : "400 Bad Request", "text/plain", ok ? "ok" : "no", 2);
     } else reply(s, "404 Not Found", "text/plain", "not here", 8);
+    return false;
 }
 static void *serve(void *arg) {
     int l = (int)(intptr_t)arg; cpu_set_t c; CPU_ZERO(&c); for (int i = 0; i < 3; i++) CPU_SET(i, &c); pthread_setaffinity_np(pthread_self(), sizeof c, &c);       // core 3 reads the card
@@ -189,7 +215,7 @@ static void *serve(void *arg) {
         if (poll(q, (nfds_t)n, n > 1 ? 1000 : -1) < 0) { usleep(100000); continue; }
         bool more = q[0].revents != 0; int kept = 1;
         for (int i = 1; i < n; i++) {
-            if (q[i].revents) { answer(q[i].fd); shutdown(q[i].fd, SHUT_WR); close(q[i].fd); }
+            if (q[i].revents) { if (!answer(q[i].fd)) shutdown(q[i].fd, SHUT_WR); close(q[i].fd); }
             else if (clock_now() - since[i] > 20) close(q[i].fd);
             else { q[kept] = q[i]; since[kept++] = since[i]; }
         }

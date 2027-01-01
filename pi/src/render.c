@@ -1763,13 +1763,23 @@ static void command(uint32_t hdr, const uint32_t *p) {
     }
 }
 
+static int kind_of(uint32_t op) {              // for rstats.kind. -1: settings and the like
+    switch (op) {
+    case GS_TRIS: case GS_TRIS2: case GS_PACKED: case GS_DEPTHLINE: case GS_SHAPE: case GS_MODEL: case GS_SHAPES: case GS_LIGHTS: case GS_WALL: case GS_WALLS: case GS_FLOWS: case GS_SPARKS: return 0;
+    case GS_TEXMEM: case GS_PALETTE: case GS_PALAGAIN: case GS_NCC: return 1;
+    case GS_LFB: case GS_LFBAGAIN: case GS_COPY: return 2;
+    }
+    return -1;
+}
 static void run(uint32_t hdr, const uint32_t *p) {
+    int k = kind_of(hdr >> 24); if (k >= 0) rstats.kind[k] += (hdr & 0xffff) + 1;
     command(hdr, p); uint32_t op = hdr >> 24;
     if (op != GS_STATE && op != GS_SET && op >> 2 != GS_USE >> 2 && op != GS_TRIS && op != GS_TRIS2 && op != GS_PACKED && op != GS_DEPTHLINE && op != GS_SHAPE && op != GS_MODEL && op != GS_SHAPES && op != GS_LIGHTS && op != GS_WALL && op != GS_WALLS && op != GS_FLOWS && op != GS_SPARKS && op != GS_TEXMEM && op != GS_PALETTE && op != GS_PALAGAIN) known.all = false;
 }
 static uint32_t cur_hdr, cur_got, cur_len, cur[65536];
 static bool in_cmd;
 
+uint32_t render_missing(void) { return in_cmd ? cur_len - cur_got : 0; }
 void render_reset(void) { in_cmd = false; session = false; nbatch = 0; }
 
 void render_feed(const uint32_t *w, size_t n) {

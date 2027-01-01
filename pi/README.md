@@ -47,6 +47,7 @@ If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was 
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.37: the web page's Debug tab can record a game and has a log of the last frames ([below](#finding-out-what-a-game-did)).
 New in 0.36: understands the newest driver's corners that lie on a corner of their texture, which cost no bytes. Need for Speed II SE has many. Update it before the PC driver.
 New in 0.35: a frame finished while a damaged block is being fetched again is still reported to the card. Before, the game could wait minutes for it when it closed.
 New in 0.34: understands everything the newest driver source sends: remembered walls, water, sky, particles and light, settings by number, and Blood's strips as what changed since the last one. Palette textures with alpha are made quicker: Blood went from 41 to 44 frames a second on a Zero 2 W. A damaged block costs only what was in it. Update it before the PC driver; older drivers still work with it.
@@ -93,6 +94,19 @@ alpha blending and test, table fog, chroma key, clipping, culling, gamma, frame-
 - Frame-buffer writes with depth or 24-bit colour, LOD dither, detail textures and anti-aliased lines.
 - Blending with the pre-fog colour uses the fogged colour instead.
 - A swap interval of 0 still waits for one vertical sync.
+
+### Finding out what a game did
+Both are on the web page's Debug tab, and at these addresses for scripts:
+
+| | |
+|---|---|
+| `GET /log.csv` | One line for each of the last 18,000 frames: its time, the Pi's processor time, the time spent waiting for data, bytes (all, triangles, textures, 2D pictures), triangles, drawing calls, new textures, blocks sent again. `?after=N` gives only those after row N |
+| `POST /record/1`, `/record/0` | Records from the next game's start until stopped. Not a game that is already running: its textures were sent before |
+| `GET /recordings`, `GET /recording/NAME`, `POST /forget/NAME` | The list, one file, and deleting it. `--play` draws it again |
+| `GET /state`, `/picture`, `/screenshot` | What the page shows now |
+
+A `POST` needs the header `X-Glide: 1`. In the log, processor time close to the frame's time means that the Pi is the limit; a lot of waiting means that the PC or the bus is.
+Recordings go to `/var/lib/glide_pi` (`--recordings DIR` changes it), up to 1 GB each, and stop when less than 1 GB is free. The quick start never writes to the SD card, and has no web page either.
 
 `make cut` builds a tool that cuts a scene out of a recording: `cut IN FIRST COUNT OUT`. `--play` says how fast a scene was drawn, and `--loop` repeats it.
 

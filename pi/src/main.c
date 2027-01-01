@@ -24,6 +24,7 @@
 #include "post.h"
 #include "render.h"
 #include "speed.h"
+#include "trace.h"
 #include "view.h"
 #include "web.h"
 
@@ -71,7 +72,7 @@ static void follow_size(void) {
     render_wants(&w, &h); if (w == had_w && h == had_h) return;
     had_w = w; had_h = h; if (kms_size(w, h, &w, &h)) { out_w = w; out_h = h; render_out(w, h); }
 }
-static void frame_over(void) { follow_size(); static double due; if (web_port) web_frame(); if (view_port) view_frame(); if (pace) { double t = now(); if (due > t) usleep((useconds_t)((due - t) * 1e6)); due = (due > t - pace ? due : t) + pace; } }
+static void frame_over(void) { follow_size(); static double due; trace_frame(lstats.resent); if (web_port) web_frame(); if (view_port) view_frame(); if (pace) { double t = now(); if (due > t) usleep((useconds_t)((due - t) * 1e6)); due = (due > t - pace ? due : t) + pace; } }
 // Before the first game: what this is, and where the settings are. Drawn again only when a line changes, such as once Wi-Fi is there.
 static void waiting_screen(void) {
     static char l[4][64], last[4][64]; static double next; double t = now(); if (t < next) return;
@@ -215,6 +216,7 @@ static void usage(void) {
          "         --shots PREFIX    save every frame, as PREFIX0001.ppm and so on\n"
          "         --record FILE     also write the stream to a file\n"
          "         --web PORT        a page to change the picture from a phone while a game runs. Try --play FILE --loop --web 8080 --pace 30\n"
+         "         --recordings DIR  where the page's Record button puts its files (default with --card --web: /var/lib/glide_pi)\n"
          "         --view PORT       send the pictures over the network, for tools/dosbox\n"
          "         --pace N          with --play: N frames a second, as a game would\n"
          "         --lab A=B,C=D     experiments: BUMP, DETAIL, AO (0 to 3), BETWEEN=1, NIGHT=1, TORCH=1 or 2, ENLARGE=2 or 4, PACK=folder, DUMP=folder\n"
@@ -228,7 +230,7 @@ static void usage(void) {
 
 int main(int argc, char **argv) {
     enum { CARD, DEMO, PLAY, BENCH, LOOKS, INTRO, WAITING } mode = CARD;
-    const char *file = NULL, *shot = NULL; int want_w = 0, want_h = 0, w = 640, h = 480; unsigned frames = 0, fbo = 0;
+    const char *file = NULL, *shot = NULL, *keep = NULL; int want_w = 0, want_h = 0, w = 640, h = 480; unsigned frames = 0, fbo = 0;
     bool offscreen = false, stats = false, follow = false, loop = false, link_pins = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -250,6 +252,7 @@ int main(int argc, char **argv) {
         else if (v && !strcmp(a, "--web")) { web_port = atoi(v); i++; }
         else if (v && !strcmp(a, "--view")) { view_port = atoi(v); i++; }
         else if (v && !strcmp(a, "--pace")) { pace = 1 / atof(v); i++; }
+        else if (v && !strcmp(a, "--recordings")) { keep = v; i++; }
         else if (!strcmp(a, "--link-pins")) link_pins = true;
         else if (!strcmp(a, "--any-start")) any_start = true;
         else if (!strcmp(a, "--offscreen")) offscreen = true;
@@ -274,6 +277,8 @@ int main(int argc, char **argv) {
     if (!render_init(w, h, fbo, present)) { fprintf(stderr, "the renderer did not start\n"); kms_close(); return 1; }
 
     out_w = start_w = w; out_h = start_h = h;
+    if (!keep && web_port && mode == CARD) keep = "/var/lib/glide_pi";
+    if (keep && !trace_open(keep)) fprintf(stderr, "recordings: cannot write to %s\n", keep);
     if (web_port && !web_start(web_port)) return 1;
     if (view_port && !view_start(view_port)) return 1;
     int rc = 0; pthread_t th;
@@ -309,7 +314,7 @@ int main(int argc, char **argv) {
                 if (!loop || !done) break;
                 rewind(f); continue;
             }
-            uint32_t before = rstats.swaps; render_feed(buf, n); done += n; if (stats) report(); if (rstats.swaps != before) frame_over();
+            uint32_t before = rstats.swaps; trace_feed(buf, n, false); render_feed(buf, n); done += n; if (stats) report(); if (rstats.swaps != before) frame_over();
             if (!t0 && rstats.swaps) { t0 = now(); s0 = rstats.swaps; d0 = done; }
         }
         if (f && !follow && !shot && !every && rstats.swaps > s0) {
@@ -324,8 +329,8 @@ int main(int argc, char **argv) {
         if (pthread_create(&th, NULL, link_thread, NULL)) { perror("thread"); gpio_close(); kms_close(); return 1; }
         for (unsigned quiet = 0; !stop && (!frames || rstats.swaps < frames);) {
             uint32_t n; bool reset; intro_tick(); speed_tick(rstats.swaps); post_note = speed_note(); const uint32_t *d = link_peek(&n, &reset);
-            if (!d) { if (++quiet == 50) render_pause(); if (screen && !*render_name() && !rstats.swaps && quiet > 500 && !intro_on()) waiting_screen(); usleep(quiet > 10000 ? 1000 : 100); if (stats) report(); continue; }
-            quiet = 0;
+            trace_wait(!d); if (!d) { if (++quiet == 50) render_pause(); if (screen && !*render_name() && !rstats.swaps && quiet > 500 && !intro_on()) waiting_screen(); usleep(quiet > 10000 ? 1000 : 100); if (stats) report(); continue; }
+            quiet = 0; trace_feed(d, n, reset);
             if (reset) render_reset();
             uint32_t before = rstats.swaps; render_feed(d, n); if (rstats.swaps != before) frame_over();
             if (record) fwrite(d, 4, n, record);
@@ -336,6 +341,7 @@ int main(int argc, char **argv) {
     }
     if (shot && !save_ppm(shot)) rc = 1;
     if (record) fclose(record);
+    trace_close();
     if (rstats.bad || rstats.unknown) fprintf(stderr, "%u damaged and %u unknown commands were skipped\n", rstats.bad, rstats.unknown);
     kms_close();
     return rc;

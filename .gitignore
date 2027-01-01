@@ -5,6 +5,7 @@ __pycache__/
 pi/glide_pi
 pi/tests/test_render
 pi/tests/test_link
+pi/tests/test_trace
 hardware/kicad/fp-info-cache
 games/quake/build/
 pi/cut

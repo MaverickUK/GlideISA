@@ -3,9 +3,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#define RENDER_KINDS 3
 typedef struct {
     uint32_t swaps, tris, culled, draws, unknown, bad, tex_uploads, shaders;
-    uint64_t dwords;
+    uint64_t dwords, kind[RENDER_KINDS];      // all, and of those: triangles, textures, and pictures without 3D
 } render_stats_t;
 extern render_stats_t rstats;
 // Shows the output. counted = a real swap, which the PC is told about.
@@ -14,6 +15,7 @@ typedef void (*present_fn)(int vsyncs, bool counted);
 bool render_init(int out_w, int out_h, unsigned out_fbo, present_fn present);
 void render_reset(void);                                       // new session: drop a half-received command
 void render_feed(const uint32_t *words, size_t n);
+uint32_t render_missing(void);                                // dwords still to come of a command that has begun
 extern uint32_t render_default_look;                          // GS_LOOK bits for games that send none
 uint32_t render_look(void);                                  // the settings in use
 // Other settings from the next frame on. forced: the game's own no longer count. lab_too: lab was changed as well.
