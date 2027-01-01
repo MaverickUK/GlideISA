@@ -458,6 +458,28 @@ Need for Speed II SE on the Zero 2 W, as fast as it can, nothing shown:
 - Not with mipmaps, 4 samples or the experiments, where every texture goes by itself as before. So Need for Speed with 4x multisampling is as slow as it was.
 - Seen so far only with recordings. Over the real wires: Quake, which does not use it, as before.
 
+### Carmageddon 2 through Direct3D
+1 January 2027, driver code only, no change to the stream. Both versions of the demo were raced under Wine, then six frames of the Direct3D race, recorded call by call, were played into the old and the new `ddraw.dll` on the emulated Pentium. **Nothing here has run on real Windows or a real PC.**
+
+- **The bytes had already gone.** With today's Glide driver the Direct3D version sends 42 KB in a typical racing frame and 66 in the busiest tenth; the 3dfx version 36 and 70. They were two different drives, so this is about level. The older figures were 91 and 62.
+- **The processor is now the larger half.** The game gives its meshes as loose triangles, two to six at a time. Four corners in ten are copies of one just before, a texture is set 200 to 300 times a frame, and half the triangles are flat shaded, which took the long way meant for clipping.
+- **Now** `ddraw.dll` reads the game's corners where they are, makes a repeated one ready once, keeps flat triangles on the quick way, and passes on only the texture when nothing else changed.
+
+| Frame | Triangles | Processor before | Now | Bus, unchanged | Together, before and now |
+|---|---|---|---|---|---|
+| 200 | 2,824 | 19.6 ms | 16.7 | 13.1 | 32.7, 29.8 ms |
+| 400, the busiest | 2,598 | 23.7 | 17.7 | 15.6 | 39.3, 33.3 |
+| 600 | 1,980 | 19.5 | 14.9 | 13.0 | 32.5, 27.9 |
+| 800 | 1,220 | 12.4 | 9.1 | 6.7 | 19.1, 15.8 |
+| 1000 | 1,093 | 10.8 | 8.0 | 6.1 | 16.9, 14.1 |
+| 1200 | 1,110 | 10.9 | 8.0 | 6.2 | 17.1, 14.2 |
+
+Both drivers together at 200 MHz, by a simple model that leaves out waiting for memory, and the bus at 57 clocks a byte. **The game's own work comes on top and is not known.** 30 frames a second leave 33 ms for everything, so the busiest frames will not reach it.
+
+- Checks: the six frames and the eight test scenes send the same bytes as before. So do 29,000 random triangles without flat shading or without fog. With both, a triangle facing away now sets its transparency before it is thrown away; four pictures drawn from such streams are identical. The 21 Windows tests pass. `d3dcompare.sh` was not run again, as the scenes' streams are the same.
+- `tools/speed/direct3d.py` has a shape like it, "meshes in pieces": 2,300 to 1,891 clocks. Shared corners 729 to 684, loose triangles 994 to 942, fans unchanged (processor only).
+- Textures narrower than 8 to 1 were read past the end of their rows. They are stretched now; three sizes checked pixel by pixel.
+
 ### Recording a game, and a log of its frames
 1 January 2027, renderer 0.37: [what it does](../pi/README.md#finding-out-what-a-game-did). On the real Zero 2 W: Quake in DOSBox, through the BB48R and the wires, recorded from the page, downloaded (7 MB, 963 frames) and played again whole. 46 MB of Need for Speed recorded and downloaded at 2.7 MB a second, the same byte for byte. Tried: a full disk, an SD card that cannot keep up, a game that breaks off in the middle of a command, and names that lead out of the folder.
 Not yet: the PC's own figures, such as how long the driver waited for the bus, and a graph on the page.

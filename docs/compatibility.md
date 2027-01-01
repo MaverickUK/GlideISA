@@ -120,7 +120,7 @@ Programs that drive the Voodoo's registers themselves, such as the Blob Dylan in
 | Program | Result | KB a frame, median (busiest tenth) |
 |---|---|---|
 | Incoming demo | Credits, menu, briefing and the first mission. Looks as it does on Wine's own Direct3D, by eye | 28 (47) |
-| Carmageddon 2 demo, `Carma2_D3D.exe` | A race, looks right. The 3dfx version of the same demo sends 56 KB, so use that one | 91 (103) |
+| Carmageddon 2 demo, `Carma2_D3D.exe` | A race, looks right. With the driver of 1 January 2027 it sends about as much as the 3dfx version ([both raced again](status.md#carmageddon-2-through-direct3d)); the processor has more to do, so the 3dfx version is still the better choice | 42 (66), was 91 (103) |
 | Tomb Raider II demos: Great Wall and Venice | Both levels and the inventory. As dark as on Wine's own Direct3D, by eye. Its set-up window lists the card as "Glide ISA" | 16 (28) |
 | Jedi Knight demo | The film and menus in 256 colours, then the first level with its dashboard. No reference to compare with: on Wine's own DirectDraw it crashed on the way to the menu | 7 (7) |
 | Motocross Madness Trial | Its video memory test, the menus and a National race. No reference to compare with: it finds no 3D card on Wine's own Direct3D. A few dots where the rider's shadow lies in the ground: both are at the same depth, and the Pi keeps more digits than cards of the time did | 40 (60) |
@@ -148,6 +148,9 @@ What games showed up:
 
 - Jedi Knight asks once how long a screen row is and remembers it, so our screens now always have the 2048 bytes that Glide's have.
 - Its 256-colour film was sent line by line, 300 pieces of work for the Pi per picture. Now it goes as one.
+
+- Carmageddon 2 gives its meshes as loose triangles, two to six at a time, and takes another texture 200 to 300 times a frame. `ddraw.dll` now makes a repeated corner ready once, and passes on only the texture when nothing else changed.
+- Textures narrower than 8 to 1 (16x256) are stretched to fit a Voodoo. Until 1 January 2027 they read past the end of each row instead. Found by a test; no game has shown it.
 
 - Many menus use Windows' own mouse pointer, which is only on the PC's screen. `ddraw.dll` now copies it onto the card's picture and keeps it inside the game's window. Over 3D there is none; games draw their own there.
 - Moto Racer draws one shape at the start and looks whether it arrived, so until something has been shown, a lock really reads from the card.

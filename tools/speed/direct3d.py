@@ -43,6 +43,13 @@ def fans():
         x,y=r.uniform(100,500),r.uniform(100,350)
         for i,(a,b) in enumerate([(0,0),(60,0),(80,50),(40,90),(-10,50)]): tlv(i,x+a,y+b,r.uniform(5,40),r.uniform(0,1),r.uniform(0,1))
         com(dev,29,6,3,B,5,0)
+def pieces():                                                   # as Carmageddon 2: a mesh in loose triangles, two to a call, half of them flat, a texture set each time
+    r=random.Random(7)
+    for m in range(200):
+        RS(9,1+m%2); RS(1,rd(P+40)); x,y=r.uniform(100,500),r.uniform(100,350); w=[r.uniform(5,40) for _ in range(4)]
+        for i,k in enumerate((0,1,2,1,3,2)): tlv(i,x+k%2*25,y+k//2*20,w[k],k%2*.5,k//2*.5,0xff808080+k*0x0a0a0a)
+        com(dev,29,4,3,B,6,0)
+    RS(9,2)
 def lit():
     RS(22,1)
     r=random.Random(6); wr(B+0x5000,*[0x3f800000,0,0,0,0,0x3f800000,0,0,0,0,0x3f800000,0,0,0,0,0x3f800000])
@@ -55,7 +62,7 @@ def lit():
             for i in range(N-1): a=j*N+i; ix+=[a,a+1,a+N,a+1,a+N+1,a+N]
         u.mem_write(B+0x4000,struct.pack('<%dH'%len(ix),*ix)); com(dev,30,4,2,B,N*N,B+0x4000,len(ix),0)
 if __name__=='__main__':
-    for n,f,t in(('indexed grid',lambda:grid(1),600),('loose',loose,400),('fans of 5',fans,600),('grid, ours to transform',lit,600)):
+    for n,f,t in(('indexed grid',lambda:grid(1),600),('loose',loose,400),('fans of 5',fans,600),('meshes in pieces',pieces,400),('grid, ours to transform',lit,600)):
         f(); com(front,11,0,1); f(); a=measure(f); print(n,a[0]//t,'instructions',a[1]//t,'clocks',{k:v//t for k,v in a[2].items()},round(a[3]/t,1),'bytes')
     com(front,11,0,1)
     if len(sys.argv)>1: open(sys.argv[1],'wb').write(bytes(stream))

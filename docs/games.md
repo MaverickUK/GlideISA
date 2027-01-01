@@ -57,7 +57,7 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 | Direct3D, up to DirectX 5 | With our `ddraw.dll` in the game's folder |
 |---|---|
 | Incoming | **The demo runs**, the first mission too, and looks right. About 28 KB a frame |
-| Carmageddon 2 | **The demo's Direct3D version runs**, about 91 KB a frame. Its 3dfx version sends 56 |
+| Carmageddon 2 | **The demo's Direct3D version runs**. With the newest driver it sends about as much as the 3dfx version: 42 KB in a typical racing frame, against 36 |
 | Shadows of the Empire | **The demo runs**, the Battle of Hoth, and looks right. Very light: about 8 KB a frame |
 | Motocross Madness | **The trial version runs**, a race too. 40 to 60 KB a frame. It tests the card once, at the first start |
 | Moto Racer | The demo's menus are right and its races play, but it draws those itself, without the card |

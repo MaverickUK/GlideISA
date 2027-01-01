@@ -57,25 +57,27 @@ static int place(surf_t *s, int bytes) {
 }
 
 static int log2i(int v) { int n = 0; while (v > 1) { v >>= 1; n++; } return n; }
-/* One level into 565, 1555 or 4444, halved if the game made it larger than 256. */
+/* One level into 565, 1555 or 4444, halved if the game made it larger than 256, or stretched (1 << ux, 1 << uy) if it is narrower than a Voodoo's 8 to 1. */
 static void convert(u16 *d, const surf_t *s, int w, int h, int fmt, int key_on, const pal_t *pal) {
-    int x, y, sx = s->w / w, sy = s->h / h; const PALETTEENTRY *e = pal ? pal->e : card.front && card.front->pal ? card.front->pal->e : 0;
+    int x, y, sx = s->w / w, sy = s->h / h, ux = 0, uy = 0; const PALETTEENTRY *e = pal ? pal->e : card.front && card.front->pal ? card.front->pal->e : 0;
     DWORD g = s->pf.dwGBitMask, am = s->pf.dwFlags & DDPF_ALPHAPIXELS ? s->pf.dwRGBAlphaBitMask : 0;
     if (sx < 1) sx = 1;
     if (sy < 1) sy = 1;
+    while (s->w << ux < w) ux++;
+    while (s->h << uy < h) uy++;
     for (y = 0; y < h; y++) {
-        const u8 *p = s->bits + y * sy * s->pitch;
-        if (s->bpp == 16 && sx == 1 && !key_on && ((fmt == 10 && g == 0x7e0) || (fmt == 11 && g == 0x3e0 && am) || (fmt == 12 && g == 0xf0))) { memcpy(d, p, w * 2); d += w; continue; }
+        const u8 *p = s->bits + (y * sy >> uy) * s->pitch;
+        if (s->bpp == 16 && sx == 1 && !ux && !key_on && ((fmt == 10 && g == 0x7e0) || (fmt == 11 && g == 0x3e0 && am) || (fmt == 12 && g == 0xf0))) { memcpy(d, p, w * 2); d += w; continue; }
         for (x = 0; x < w; x++) {
             int r, gr, b, a = 255; DWORD c;
-            if (s->bpp == 8) { c = p[x * sx]; if (e) { r = e[c].peRed; gr = e[c].peGreen; b = e[c].peBlue; } else r = gr = b = 0; }
+            if (s->bpp == 8) { c = p[x * sx >> ux]; if (e) { r = e[c].peRed; gr = e[c].peGreen; b = e[c].peBlue; } else r = gr = b = 0; }
             else if (s->bpp == 16) {
-                c = ((const u16 *)p)[x * sx];
+                c = ((const u16 *)p)[x * sx >> ux];
                 if (g == 0x7e0) { r = c >> 8 & 0xf8; r |= r >> 5; gr = c >> 3 & 0xfc; gr |= gr >> 6; b = c << 3 & 0xf8; b |= b >> 5; }
                 else if (g == 0xf0) { r = (c >> 8 & 15) * 17; gr = (c >> 4 & 15) * 17; b = (c & 15) * 17; if (am) a = (c >> 12) * 17; }
                 else { r = c >> 7 & 0xf8; r |= r >> 5; gr = c >> 2 & 0xf8; gr |= gr >> 5; b = c << 3 & 0xf8; b |= b >> 5; if (am) a = c & 0x8000 ? 255 : 0; }
-            } else if (s->bpp == 32) { c = ((const u32 *)p)[x * sx]; r = c >> 16 & 255; gr = c >> 8 & 255; b = c & 255; if (am) a = c >> 24; }
-            else { const u8 *q = p + x * sx * 3; c = q[0] | q[1] << 8 | (DWORD)q[2] << 16; r = q[2]; gr = q[1]; b = q[0]; }
+            } else if (s->bpp == 32) { c = ((const u32 *)p)[x * sx >> ux]; r = c >> 16 & 255; gr = c >> 8 & 255; b = c & 255; if (am) a = c >> 24; }
+            else { const u8 *q = p + (x * sx >> ux) * 3; c = q[0] | q[1] << 8 | (DWORD)q[2] << 16; r = q[2]; gr = q[1]; b = q[0]; }
             if (key_on && c == s->key) a = 0;
             *d++ = (u16)(fmt == 10 ? (r & 0xf8) << 8 | (gr & 0xfc) << 3 | b >> 3 : fmt == 11 ? (a & 0x80) << 8 | (r & 0xf8) << 7 | (gr & 0xf8) << 2 | b >> 3 : (a & 0xf0) << 8 | (r & 0xf0) << 4 | (gr & 0xf0) | b >> 4);
         }
@@ -113,17 +115,22 @@ static int tex_ready(surf_t *s, int key_on) {
 }
 
 /* ------------------------------------------------------------------ settings, sent only when something changed */
-static int dirty = 1, cur_ca = -1, use_tex, use_fog, need_alpha; static surf_t *cur_tex; static float ss, ts;
+static int dirty = 1, cur_ca = -1, use_tex, use_fog, need_alpha; static float ss, ts;
 void d3d_state_lost(void) { dirty = 1; }
-static void rs_set(DWORD k, DWORD v) { if (k < 256 && D->rs[k] != v) { D->rs[k] = v; dirty = 1; } else if (k == 1) dirty = 1; }
+/* dirty: 1 = anything may have changed, 2 = only which texture. Carmageddon 2 takes another texture 200 to 300 times a frame. */
+static void rs_set(DWORD k, DWORD v) { if (k == 1) { D->rs[1] = v; dirty |= 2; } else if (k < 256 && D->rs[k] != v) { D->rs[k] = v; dirty = 1; } }
 static int fog_on(void) { return D->rs[D3DRENDERSTATE_FOGENABLE] != 0; }
 static void apply(void) {
-    DWORD *r = D->rs; surf_t *t = tex_of(r[1]); int key, ta, ab, b, m;
+    DWORD *r = D->rs; surf_t *t = tex_of(r[1]); int key, ta, ab, b, m; static int was_key; static DWORD cur_alpha; static int cur_mips;
     if (!dirty && !(t && (t->stale || t->addr < 0))) { if (t) t->used = ++now; return; }
-    dirty = 0; cur_ca = -1;
     key = t && t->keyed && !(t->pf.dwFlags & DDPF_ALPHAPIXELS) && (r[D3DRENDERSTATE_COLORKEYENABLE] || D->version == 1);
     if (t && !tex_ready(t, key)) t = 0;
-    cur_tex = t; use_tex = t != 0; use_fog = fog_on();
+    /* The texture goes into the other settings only by whether there is one, its key, alpha and mipmaps. */
+    if (!(dirty & 1) && t && use_tex && key == was_key && cur_alpha == (t->pf.dwFlags & DDPF_ALPHAPIXELS) && cur_mips == (t->info.smallLod != t->info.largeLod)) {
+        dirty = 0; ss = t->ss; ts = t->ts; grTexSource(0, t->addr, 3, &t->info); return;
+    }
+    dirty = 0; cur_ca = -1; was_key = key; if (t) { cur_alpha = t->pf.dwFlags & DDPF_ALPHAPIXELS; cur_mips = t->info.smallLod != t->info.largeLod; }
+    use_tex = t != 0; use_fog = fog_on();
     ta = t && (key || t->pf.dwFlags & DDPF_ALPHAPIXELS); ab = r[D3DRENDERSTATE_ALPHABLENDENABLE] != 0; b = r[D3DRENDERSTATE_TEXTUREMAPBLEND];
     need_alpha = ab || key || r[D3DRENDERSTATE_ALPHATESTENABLE];
     if (t) {
@@ -281,11 +288,12 @@ typedef struct { GrVertex g; u32 tag; } ready_t;
 typedef union { float f; u32 u; int i; } bits_t;
 static ready_t *rdy; static int rdy_n; static u32 call_nr; static u32 far_x, far_y; static bits_t level[256];      /* 0 to 255 as floats */
 
+static struct { u32 call; int at; } lately[64];                      /* for SAME_AS */
 static int quick_start(int nv) {
     bits_t b; int i;
     if (nv > rdy_n) { free(rdy); rdy = malloc(nv * sizeof *rdy); rdy_n = rdy ? nv : 0; if (!rdy) return 0; for (i = 0; i < nv; i++) rdy[i].tag = 0; }
     if (!level[255].u) for (i = 0; i < 256; i++) level[i].f = (float)i;
-    if ((++call_nr & 0xffffff) == 0) { call_nr = 1; for (i = 0; i < rdy_n; i++) rdy[i].tag = 0; }
+    if ((++call_nr & 0xffffff) == 0) { call_nr = 1; for (i = 0; i < rdy_n; i++) rdy[i].tag = 0; for (i = 0; i < 64; i++) lately[i].call = 0; }
     b.f = (float)card.w + 500.0f; far_x = b.u; b.f = (float)card.h + 500.0f; far_y = b.u;
     return 1;
 }
@@ -321,6 +329,57 @@ static void quick_tri(const vtx_t *b, int i, int j, int k) {
     if (D->rs[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT && (b[i].c != b[j].c || b[i].c != b[k].c)) { tri(b + i, b + j, b + k); return; }
     if (use_fog && need_alpha) alpha_from(1, (int)(b[i].c >> 24)); else alpha_from(0, 0);
     grDrawTriangle(&A->g, &B->g, &C->g);
+}
+
+/* The same for corners that the game has already put on the screen (D3DTLVERTEX), straight from its own array. Games send meshes as loose triangles:
+ * in Carmageddon 2 four corners in ten are copies of one a little earlier in the call, and those are made ready once. */
+typedef struct { float x, y, z, w; DWORD c, s; float u, v; } tl_t;
+static void take(vtx_t *o, const void *in, int kind);
+/* nr = the first corner lately that is the same as corner nr, or nr itself. In the loop, not a function: a call costs as much as the work. */
+#define SAME_AS(nr) { \
+    const u32 *p_ = (const u32 *)(v + nr), *q_; u32 a_ = p_[0] >> 2 ^ p_[1]; int h_ = (int)((a_ >> 4 ^ a_) >> 12 & 63), e_ = lately[h_].at; \
+    if (lately[h_].call == call_nr && (q_ = (const u32 *)(v + e_), p_[0] == q_[0]) && p_[1] == q_[1] \
+        && !((p_[2] ^ q_[2]) | (p_[3] ^ q_[3]) | (p_[4] ^ q_[4]) | (p_[5] ^ q_[5]) | (p_[6] ^ q_[6]) | (p_[7] ^ q_[7]))) nr = e_; \
+    else { lately[h_].call = call_nr; lately[h_].at = nr; } }
+static void make_tl(ready_t *o, const tl_t *v) {
+    bits_t x, y, z, w; u32 code = 0; float k; DWORD c = v->c; GrVertex *g = &o->g;
+    x.f = v->x + 0.5f; y.f = v->y + 0.5f; z.f = v->z; w.f = v->w;    /* the middle of a pixel, see put() */
+    if (w.i <= 0) w.f = 1.0f;
+    g->x = x.f; g->y = y.f;
+    if ((x.u & 0x7fffffff) > far_x || (y.u & 0x7fffffff) > far_y) code = FAR_OFF;
+    if (z.i < 0) z.u = 0; else if (z.i > 0x3f800000) z.u = 0x3f800000;
+    g->ooz = z.f * 65535.0f; ((bits_t *)&g->oow)->u = w.u; ((bits_t *)&g->tmuvtx[0].oow)->u = w.u;
+    ((bits_t *)&g->b)->u = level[c & 255].u; c >>= 8; ((bits_t *)&g->g)->u = level[c & 255].u; c >>= 8; ((bits_t *)&g->r)->u = level[c & 255].u; c >>= 8;
+    if (use_fog) g->a = D->rs[D3DRENDERSTATE_FOGTABLEMODE] ? 255.0f - 255.0f * fog_of(z.f) : level[255 - (v->s >> 24)].f; else ((bits_t *)&g->a)->u = level[c].u;
+    if (use_tex & 1) { k = ss * w.f; g->tmuvtx[0].sow = v->u * k; k = ts * w.f; g->tmuvtx[0].tow = v->v * k; } else g->tmuvtx[0].sow = g->tmuvtx[0].tow = 0;
+    o->tag = call_nr << 8 | code;
+}
+/* Flat shading: the first corner's colour for all three. The corners may belong to other triangles too, which then put theirs. */
+static void one_colour(ready_t *A, ready_t *B, ready_t *C, DWORD c) {
+    u32 b = level[c & 255].u, g = level[c >> 8 & 255].u, r = level[c >> 16 & 255].u, a = level[c >> 24].u;
+#define PUT(o) ((bits_t *)&o->g.b)->u = b; ((bits_t *)&o->g.g)->u = g; ((bits_t *)&o->g.r)->u = r; if (!use_fog) ((bits_t *)&o->g.a)->u = a;
+    PUT(A) PUT(B) PUT(C)
+}
+/* n triangles: the corners are ix's, or else the next three each time. */
+static void list_tl(const tl_t *v, const WORD *ix, int n) {
+    int i, j, k, at = 0, painted = 0, alone = n == 1, fogged = use_fog && need_alpha, flat = D->rs[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT;
+    if (!fogged) alpha_from(0, 0);
+    for (; n > 0; n--) {
+        ready_t *A, *B, *C; u32 any;
+        if (ix) { i = ix[0]; j = ix[1]; k = ix[2]; ix += 3; }
+        else { i = at; j = at + 1; k = at + 2; at += 3; if (!alone) { SAME_AS(i) SAME_AS(j) SAME_AS(k) } }
+        A = rdy + i; B = rdy + j; C = rdy + k;
+        if (A->tag >> 8 != call_nr) make_tl(A, v + i);
+        if (B->tag >> 8 != call_nr) make_tl(B, v + j);
+        if (C->tag >> 8 != call_nr) make_tl(C, v + k);
+        any = (A->tag | B->tag | C->tag) & 255;
+        if (any) {
+            vtx_t p[3]; take(p, v + i, D3DVT_TLVERTEX); take(p + 1, v + j, D3DVT_TLVERTEX); take(p + 2, v + k, D3DVT_TLVERTEX); tri(p, p + 1, p + 2); continue;
+        }
+        if (flat && (painted || v[i].c != v[j].c || v[i].c != v[k].c)) { one_colour(A, B, C, v[i].c); painted = 1; }
+        if (fogged) alpha_from(1, (int)(v[i].c >> 24));
+        grDrawTriangle(&A->g, &B->g, &C->g);
+    }
 }
 
 /* ------------------------------------------------------------------ transform and lighting */
@@ -373,9 +432,10 @@ static void draw(int prim, int kind, const u8 *v, int nv, const WORD *ix, int n)
 #define N(i) (ix ? ix[i] : (i))
     if (nv <= 0 || nv > 65536 || !ready()) return;
     if (kind != D3DVT_TLVERTEX) { if (!D->cur) return; setup_transform(); }
-    b = room(nv); for (i = 0; i < nv; i++) take(b + i, v + i * 32, kind);
     if (!ix) n = nv; else for (i = 0; i < n; i++) if (ix[i] >= nv) return;
     if (!quick_start(nv)) return;
+    if (prim == D3DPT_TRIANGLELIST && kind == D3DVT_TLVERTEX) { list_tl((const tl_t *)v, ix, n / 3); return; }
+    b = room(nv); for (i = 0; i < nv; i++) take(b + i, v + i * 32, kind);
     switch (prim) {
     case D3DPT_POINTLIST: for (i = 0; i < n; i++) point(*V(i)); break;
     case D3DPT_LINELIST: for (i = 0; i + 1 < n; i += 2) line(*V(i), *V(i + 1)); break;
