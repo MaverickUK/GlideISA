@@ -14,3 +14,5 @@ Run it in plain DOS or "MS-DOS mode": under Windows the times jump about. It tak
 `GL=1 ./build.sh GLSPEED` makes another program: what Quake's models and walls cost with our OpenGL layer on top of the driver, with `SHAPES` off and on.
 
 `WAITER.EXE` runs one test disk after another by itself. It looks at drive A: every 8 seconds, and when the first line of `JOB.TXT` is new it runs `JOB.BAT`, whatever that holds, and then writes `DONE.TXT`. Esc stops it.
+
+`card_disk.py` makes the first disk for the real card, to be run by `WAITER`: `ISATEST` five times, for the speed of the bus, then real Quake's demos with the real driver. It stops at the first thing that fails. Rehearsed in DOSBox with the BB48R and a Zero 2 W; not yet run on a PC.

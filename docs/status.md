@@ -583,4 +583,10 @@ DOSBox does not imitate ISA's speed, and USB brings about 1 MB/s, so this shows 
 - Custom Quake: the Pi holds the maps and textures, the PC sends only positions. A few KB a frame.
 - **Rev B must use all three 5 V contacts (B3, B29, D16), and share the load between them.** The design on the `rev-b` branch joins all three, but B29 and D16 reach the Pi through 70 and 118 mm of 0.6 mm track, against 47 mm of 1.5 mm for B3. So B3 would still carry more than half (an estimate from the copper, for a bare board with nothing measured).
   Before ordering: widen those two to 1.5 mm or more, or give 5 V an area of copper, and add a check to `verify.py` that fails if a 5 V contact is not joined.
-- A PCI version could keep the command stream and the Pi renderer unchanged.
+
+### Far in the future
+Only once this ISA card has been taken as far as it can go.
+- **A PCI version**, as a new design. The command stream, the Pi renderer, the settings programs and most of the driver could stay. What would have to change:
+  - A much faster way into the Pi. The most measured so far is 6.8 MB/s, against up to 133 MB/s on PCI in theory.
+  - Something that can keep up with PCI's 33 MHz, probably an FPGA or a ready-made PCI chip, not the Pico 2's.
+  - It would suit Pentium IIs and faster best: on a slower PC the processor is probably the limit in most games (an estimate).
