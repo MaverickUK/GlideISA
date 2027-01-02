@@ -31,6 +31,7 @@ Every change that made games faster, oldest first. The aim: a steady 30 frames a
 | | | Quake, `SHAPES=OFF` | 100% | 89 to 99.5% | Count |
 | | | Half-Life: Uplink | 100% | 93% | Count |
 | | | Carmageddon 2, the same busy frame | 33.3 ms | 30.9 | Model |
+| 2 Jan | Lights at half size, three to a surface, only what can be seen, and a few shadows redrawn at a time | Doom mock-up, demo 2, first 5 seconds | 169 ms a frame, each step timed alone | 44.5 | Pi |
 
 The details, checks and limits of each are in [status.md](status.md), mostly under [What it costs the processor](status.md#what-it-costs-the-processor).
 
