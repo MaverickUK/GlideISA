@@ -713,6 +713,13 @@ DOSBox does not imitate ISA's speed, and USB brings about 1 MB/s, so this shows 
 - **DirectX 6** in `ddraw.dll`, after DirectX 5 games have run on real Windows with the card. Now such games are told "not available" and stop, for example Half-Life: Uplink in its Direct3D mode.
   It is a new set of interfaces, two textures in one pass (the Pi can already draw those), more freely laid out corners and compressed textures. DirectX 7 only if a game makes it worth it; not 8 or later.
 - Custom Quake: the Pi holds the maps and textures, the PC sends only positions. A few KB a frame.
+- **Doom and Wolfenstein 3D for a 386**, drawn by the Pi with lights and shadows. The game would run on the PC; the Pi would hold the level and the pictures, and the PC would send only what moved.
+  - A [Doom mock-up](../games/doom) runs on the Mac: the real engine plays its four built-in demos, and the same moments are drawn again with lamps, fireballs and gunfire that light the room. It would send about 300 to 400 bytes in a typical frame and 5 KB at most (an estimate; no such stream exists yet). Nothing has been timed on a Pi or a 386.
+  - It needs a small driver of its own, as a 386 usually has no maths coprocessor and our Glide driver needs one. The card needs a 16-bit slot.
+  - Doom's source is GPL. Wolfenstein 3D's was released under other terms: check them before sharing a build. Players supply their own game data.
+- **A benchmark that finds what limits a PC** (processor, ISA bus or Pi) and chooses the driver's settings from it, such as skipping hidden triangles or sending only the parts of a texture that changed.
+  - Save the result on the card, so that it covers every game in DOS and Windows; `GLIDEISA.CFG` covers only one game's folder. Save which processor and speed it was measured on, and measure again if they differ.
+  - The limit changes from game to game, so the result is a starting point. The driver could then adjust from how long it waits for the bus or the Pi.
 - **Rev B must use all three 5 V contacts (B3, B29, D16), and share the load between them.** The design on the `rev-b` branch joins all three, but B29 and D16 reach the Pi through 70 and 118 mm of 0.6 mm track, against 47 mm of 1.5 mm for B3. So B3 would still carry more than half (an estimate from the copper, for a bare board with nothing measured).
   Before ordering: widen those two to 1.5 mm or more, or give 5 V an area of copper, and add a check to `verify.py` that fails if a 5 V contact is not joined.
 
