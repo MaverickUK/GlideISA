@@ -6,7 +6,7 @@ static const choice_t onoff[] = { { "Off", "0" }, { "On", "1" } }, offon[] = { {
     aa[] = { { "Off", "0" }, { "FXAA filter", "FXAA" }, { "4x multisampling", "MSAA" }, { "4x T-Buffer", "TBUFFER" } }, scale[] = { { "The game's own", "1" }, { "800 x 600", "800" }, { "1024 x 768", "1024" }, { "Double", "2" } },
     filter[] = { { "Game's choice", "GAME" }, { "Sharp pixels", "POINT" }, { "Bilinear", "BILINEAR" }, { "Trilinear", "TRILINEAR" } }, sharp[] = { { "Normal", "0" }, { "Sharper", "1" }, { "Sharp", "2" }, { "Sharpest", "3" } },
     color[] = { { "32-bit", "32" }, { "16-bit", "16" } }, outf[] = { { "None", "0" }, { "Voodoo 1 and 2", "1" }, { "Voodoo 3 (22-bit)", "2" } },
-    style[] = { { "Normal", "NORMAL" }, { "Black and white", "MONO" }, { "Green monitor", "GREEN" }, { "Amber monitor", "AMBER" }, { "Cel shaded", "CEL" } },
+    style[] = { { "Normal", "NORMAL" }, { "Black and white", "MONO" }, { "Green monitor", "GREEN" }, { "Amber monitor", "AMBER" }, { "Cel shaded", "CEL" }, { "VGA, 256 colours", "VGA" }, { "EGA, 16 colours", "EGA" }, { "CGA, 4 colours", "CGA" } },
     gamma_[] = { { "Game's choice", "0" }, { "1.0", "1.0" }, { "1.1", "1.1" }, { "1.2", "1.2" }, { "1.3", "1.3" }, { "1.4", "1.4" }, { "1.5", "1.5" }, { "1.6", "1.6" }, { "1.7", "1.7" }, { "1.8", "1.8" }, { "1.9", "1.9" }, { "2.0", "2.0" } },
     stats[] = { { "Nothing", "0" }, { "Frame rate", "1" }, { "Everything", "2" } }, port[] = { { "Find it", "0" }, { "300", "300" }, { "320", "320" }, { "340", "340" }, { "240", "240" } },
     board[] = { { "Voodoo Graphics", "SST1" }, { "Voodoo Rush", "RUSH" } }, tmus[] = { { "2, as Voodoo 2", "2" }, { "1, as Voodoo 1", "1" } },

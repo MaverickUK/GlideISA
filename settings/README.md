@@ -40,6 +40,7 @@ All are off unless chosen, and then the picture is what it was before driver 0.1
 | `BLUR=1` to `3`, `DOF=1` to `3` | Motion blur, depth of field |
 | `BLOOM=1` to `3`, `VIBRANCE=1` to `3` | Glow around bright things, stronger colours |
 | `STYLE=MONO`, `GREEN`, `AMBER` or `CEL` | Black and white, a green or amber monitor, or a drawn look with outlines |
+| `STYLE=VGA`, `EGA` or `CGA` | As an older card would show it: 640 x 480 with 256 colours, or 320 x 240 big pixels with 16 or 4 (renderer 0.40 or later) |
 | `STATS=1` or `2` | Frame rate, or everything, in the corner of the picture. Everything also lists the effects that are switched on (renderer 0.17). An effect can be on and have nothing to work with in a game |
 
 The other settings are in the [DOS driver's list](../driver/dos/README.md).

@@ -392,6 +392,16 @@ static void t_effects(void) {
     for (int i = 0; i < 3; i++) { begin("picture styles"); look((uint32_t)GS_LOOK_PUT(st[i].style, GS_LOOK_STYLE)); gs_clear(&g, 0xff804a80, 0xffff); grab(); want(9, 9, st[i].want, 1.6f); }
     begin("cel shading"); look((uint32_t)GS_LOOK_PUT(4, GS_LOOK_STYLE)); gs_clear(&g, 0xff000000, 0xffff); for (int x = 0; x < W; x++) { uint32_t v = (uint32_t)x * 4; rect((float)x, 0, x + 1.0f, H, 0xff000000 | v * 0x10101, 1, 0, 0, 0); } rect(20, 20, 40, 30, ~0u, 1, 0, 0, 0); grab();
     { int n = 1; for (int x = 1; x < W; x++) n += px[(5 * W + x) * 4] != px[(5 * W + x - 1) * 4]; ok(n >= 3 && n <= 6, "a smooth ramp should become a few bands"); } want(20, 25, 0, 2); ok(px[(25 * W + 30) * 4] > 230, "the middle of the white square is not white");
+    static const struct { int style, most; const char *name; } old[] = { { 5, 256, "VGA" }, { 6, 16, "EGA" }, { 7, 4, "CGA" } };
+    for (int i = 0; i < 3; i++) {        // every mix of red and green with a little blue: no more colours than the card had, and black and white stay
+        begin(old[i].name); look((uint32_t)(GS_LOOK_PUT(old[i].style, GS_LOOK_STYLE) | GS_LOOK_PUT(1, GS_LOOK_16BIT))); gs_clear(&g, 0xff000000, 0xffff);
+        for (int y = 0; y < H; y += 2) for (int x = 0; x < W; x += 2) rect((float)x, (float)y, x + 2.0f, y + 2.0f, 0xff000000 | (uint32_t)(x * 255 / W) << 16 | (uint32_t)(y * 255 / H) << 8 | (uint32_t)((x ^ y) & 63), 1, 0, 0, 0);
+        rect(0, 0, 8, 8, 0xff000000, 1, 0, 0, 0); rect(W - 8, H - 8, W, H, ~0u, 1, 0, 0, 0); grab(); uint32_t seen[300]; int n = 0;
+        for (int k = 0; k < W * H && n < 300; k++) { uint32_t v = px[k * 4] | (uint32_t)px[k * 4 + 1] << 8 | (uint32_t)px[k * 4 + 2] << 16; int j = 0; while (j < n && seen[j] != v) j++; if (j == n) seen[n++] = v; }
+        ok(n <= old[i].most && n > old[i].most / 8, "not that card's number of colours"); if (fails) printf("    %d colours\n", n); want(2, 2, 0, 0); want(W - 3, H - 3, 0xffffff, 0);
+    }
+    begin("fog after an old card's colours"); look((uint32_t)GS_LOOK_PUT(5, GS_LOOK_STYLE)); { static const uint32_t none[16]; gs_cmd(&g, GS_FOGTABLE, 0, 16); memcpy(gs_room(&g, 16), none, 64); }       // their table once took the fog's place
+    for (int i = 0; i < 2; i++) { gs_clear(&g, 0xff000000, 0xffff); gs_state(&g, GS_R_FOGMODE, 2); gs_state(&g, GS_R_FOGCOLOR, ~0u); rect(0, 0, W, H, 0xff000000, 1, 0, 0, 0); grab(); want(9, 9, 0, 0); }
     begin("texture filters"); static uint16_t t[2 * 64 * 64]; for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) t[y * 64 + x] = (x ^ y) & 1 ? 0xffff : 0; for (int f = 0; f < 4; f++) {
         g.n = 0; gs_hello(&g, W, H); look((uint32_t)GS_LOOK_PUT(f, GS_LOOK_FILTER)); gs_mem(&g, GS_TEXMEM, 0x10000, t, 64 * 64 * 2); gs_state(&g, GS_R_TEXADDR, 0x10000); gs_state(&g, GS_R_TEXFORMAT, gs_texfmt(10, 2, 2, 3)); gs_state(&g, GS_R_TEXMODE, f == 1 ? 3 : 0); gs_state(&g, GS_R_COLORCOMBINE, gs_combine(3, 8, 0, 1, 0));
         rect(0, 0, W, H, ~0u, 1, 0, 9.3f, 7.1f); grab(); int mid = 0; for (int i = 0; i < W * H; i++) mid += px[i * 4] > 40 && px[i * 4] < 215; ok(f < 2 ? !mid : mid > 500, f < 2 ? "blended, but should be sharp" : "sharp, but should be blended"); }

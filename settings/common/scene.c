@@ -205,6 +205,41 @@ static void voodoo(const u8 *c, int x, int y, int *o) {
     static const u8 m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }; int d = m[(y & 3) * 4 + (x & 3)], i;
     for (i = 0; i < 3; i++) { int v = c[i]; o[i] = !LOOK(GS_LOOK_DITHER) ? v >> (i == 1 ? 2 : 3) : i == 1 ? ((v << 2) - (v >> 4) + (v >> 6) + d) >> 4 : ((v << 1) - (v >> 4) + (v >> 7) + d) >> 4; }
 }
+/* VGA, EGA and CGA: as old_card() in the Pi's post.c. The nearest colours are looked for as they are needed: a slow PC would wait for all 32768. */
+static u8 old_pal[256][3], old_near[32768], old_known[32768], old_lift[256]; static int old_n, old_style;
+static void old_colours(int style) {
+    static const u8 cga[4][3] = { { 0, 0, 0 }, { 85, 255, 255 }, { 255, 85, 255 }, { 255, 255, 255 } }; int n = 0, c, h, k, s;
+    if (style == 7) { memcpy(old_pal, cga, sizeof cga); n = 4; }
+    else if (style == 6) { for (; n < 16; n++) for (c = 0; c < 3; c++) old_pal[n][c] = (u8)((n >> (2 - c) & 1) * 170 + (n >> 3) * 85); old_pal[6][1] = 85; }
+    else {
+        for (; n < 16; n++) old_pal[n][0] = old_pal[n][1] = old_pal[n][2] = (u8)((n * 63 + 7) / 15 * 255 / 63);
+        for (h = 0; h < 12; h++) for (s = 0; s < 2; s++) for (k = 1; k <= 10; k++, n++) for (c = 0; c < 3; c++) {
+            float top = (float)pow(k / 10.0, 1.35), full = (float)fabs(fmod(h / 2.0 + c * 4 + 3, 6) - 3) - 1; full = full < 0 ? 0 : full > 1 ? 1 : full;
+            old_pal[n][c] = (u8)((int)(top * (1 - (s ? 0.9f : 0.35f) * (1 - full)) * 63 + 0.5f) * 255 / 63);
+        }
+    }
+    for (k = 0; k < 256; k++) old_lift[k] = (u8)(255 * pow(k / 255.0, style == 5 ? 0.9 : 0.55) + 0.5);
+    memset(old_known, 0, sizeof old_known); old_n = n; old_style = style;
+}
+static void old_row(int y, int style) {
+    static const u8 m[16] = { 0, 12, 3, 15, 8, 4, 11, 7, 2, 14, 1, 13, 10, 6, 9, 5 };
+    int cell = style == 5 ? 1 : 2, x, c, k, even = style == 5 ? 2 : 0; float dots = style == 5 ? 15.3f : style == 6 ? 89.0f : 153.0f, strong = style == 5 ? 1.1f : 3.5f;
+    if (style != old_style) old_colours(style);
+    for (x = 0; x < W; x++) {
+        int X = x / cell, Y = y / cell, v[3], at = 0; const u8 *t = trail[Y * cell] + X * cell * 3; float in[3], l, d = (m[(Y & 3) * 4 + (X & 3)] / 15.0f - 0.5f) * dots;
+        for (c = 0; c < 3; c++) in[c] = t[c];
+        l = luma(in); for (c = 0; c < 3; c++) { v[c] = (clip8(old_lift[clip8(l + (in[c] - l) * strong)] + d) * 31 + 127) / 255; at = at << 5 | v[c]; }
+        if (!old_known[at]) {
+            long least = 0x7fffffffL;
+            for (k = 0; k < old_n; k++) {
+                long r = v[0] * 255 / 31 - old_pal[k][0], g = v[1] * 255 / 31 - old_pal[k][1], b = v[2] * 255 / 31 - old_pal[k][2], q = (r * 77 + g * 150 + b * 29) / 256, far_ = 2 * r * r + 3 * g * g + 2 * b * b + even * q * q;
+                if (far_ < least) { least = far_; old_near[at] = (u8)k; }
+            }
+            old_known[at] = 1;
+        }
+        for (c = 0; c < 3; c++) out[y][x * 3 + c] = bright[old_pal[old_near[at]][c]];
+    }
+}
 static void mix_row(int y) {                       /* raw to trail: everything but the 16 bits */
     static const float keep[4] = { 0, 0.35f, 0.55f, 0.72f }, shine[4] = { 0, 0.8f, 1.4f, 2.4f };
     int x, c, bloom = (int)LOOK(GS_LOOK_BLOOM), vib = (int)LOOK(GS_LOOK_VIB), style = (int)LOOK(GS_LOOK_STYLE); float k = have_trail ? keep[LOOK(GS_LOOK_BLUR)] : 0; u8 *t = trail[y];
@@ -226,13 +261,14 @@ static void mix_row(int y) {                       /* raw to trail: everything b
             hi = o[0] > o[1] ? o[0] : o[1]; if (o[2] > hi) hi = o[2];
             band = ((int)(hi / 64) + 0.75f) * 64; if (band > 255) band = 255; l = luma(o); if (hi < 5) hi = 5;
             for (c = 0; c < 3; c++) { float v = l + (o[c] - l) * 1.35f; v = v < 0 ? 0 : v > 255 ? 255 : v; o[c] = v * band / hi; if (o[c] > 255) o[c] = 255; o[c] *= 1 - ink; }
-        } else if (style) { static const float tint[4][3] = { { 0 }, { 1, 1, 1 }, { 0.25f, 1, 0.35f }, { 1, 0.7f, 0.15f } }; l = luma(o); for (c = 0; c < 3; c++) o[c] = l * tint[style][c]; }
+        } else if (style && style < 4) { static const float tint[4][3] = { { 0 }, { 1, 1, 1 }, { 0.25f, 1, 0.35f }, { 1, 0.7f, 0.15f } }; l = luma(o); for (c = 0; c < 3; c++) o[c] = l * tint[style][c]; }
         for (c = 0; c < 3; c++) t[c] = clip8(k > 0 ? o[c] + (t[c] - o[c]) * k : o[c]);
     }
 }
 static void finish_row(int y) {                    /* trail to out */
     static const signed char near_[3][3][2] = { { { 0, 0 } }, { { -1, 0 }, { 1, 0 }, { 2, 0 } }, { { 1, 0 }, { 0, 1 }, { 1, 1 } } };
     int x, i, k, filter = (int)LOOK(GS_LOOK_OUT); u8 *o = out[y];
+    if (LOOK(GS_LOOK_STYLE) >= 5) { old_row(y, (int)LOOK(GS_LOOK_STYLE)); return; }
     for (x = 0; x < W; x++, o += 3) {
         const u8 *t = trail[y] + x * 3; int c[3], q[3];
         if (!LOOK(GS_LOOK_16BIT)) { for (i = 0; i < 3; i++) o[i] = bright[t[i]]; continue; }

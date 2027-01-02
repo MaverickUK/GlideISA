@@ -48,9 +48,10 @@ Tried under Wine with the virtual card, where the notes say so. Names are from V
 | Die by the Sword | **The demo runs**: the tutorial, about 17 KB a frame |
 | Half-Life: Uplink | **The demo runs**, on 3dfx's mini OpenGL or ours, and looks right. About 55 KB a frame. The game itself is heavy: expect it to be playable, not smooth, on a Pentium 200 |
 | Heretic II | The demo's menus draw. No level tried yet: the demo refuses to load one under Wine, even without our driver |
-| Unreal Tournament | **The demo runs**: a bot match, about 20 KB a frame. The game wants a much faster PC than a Pentium 200 |
+| Unreal Tournament | **The demo runs**: a bot match, about 20 KB a frame. The full game's city fly-by runs too, at 37. In the full game, set `GameRenderDevice` in `UnrealTournament.ini` to `GlideDrv.GlideRenderDevice`. The game wants a much faster PC than a Pentium 200 |
 | Formula 1 (1997) | The 3dfx demo's menu draws. No race tried yet |
-| Need for Speed III, Unreal, FreeSpace | Not tried. Expected to be heavy for ISA, Unreal most of all |
+| Unreal | **Runs**: the castle fly-by and the first two levels. Put our `glide2x.dll` in its `System` folder in place of GOG's, and choose 3dfx. Heavy: fire and water are textures that change all the time. The game wants a faster PC than a Pentium 200 |
+| Need for Speed III, FreeSpace | Not tried. Expected to be heavy for ISA |
 | POD | Works with our `glide.dll` ([tested](compatibility.md)). Patched to POD Gold it uses `glide2x.dll` ([source](https://www.vogons.org/viewtopic.php?p=275198)) |
 | Quake II | Uses OpenGL. The test release runs with 3dfx's own `3dfxgl.dll` on top of our `glide2x.dll`. The 3.14 demo runs under Wine with our own `opengl32.dll` too: `+set vid_ref gl +set gl_driver opengl32`, about 25 KB a frame |
 

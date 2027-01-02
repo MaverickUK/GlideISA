@@ -303,7 +303,7 @@ def look(text, op=0x13):
         i += 4 + 4 * (h & 0xffff)
     return got
 looks = {'LOG=1': None, 'AA=0 SCALE=1 COLOR=32 STYLE=0': None, 'AUTHENTIC=1': 0x700, 'authentic=on aa=4 bloom=3 dither=0': 0x500, 'AUTHENTIC=1 OUTFILTER=2 STATS=1': 0x100b00, 'COLOR=16': 0x100, 'COLOR=16 DITHER=1 OUTFILTER=VOODOO3': 0xb00, 'DITHER=1': None,
-         'AA=4': 2, 'AA=MSAA': 2, 'AA=FXAA': 1, 'aa=tbuffer': 3, 'AA=NONSENSE': None, 'AA=FX': None, 'SCALE=2': 0x6000000, 'SCALE=800': 0x2000000, 'SCALE=1024': 0x4000000, 'SCALE=1': None, 'FILTER=TRILINEAR': 0x30, 'FILTER=POINT SHARP=3': 0xd0, 'BLUR=HIGH DOF=2 BLOOM=1 VIBRANCE=3': 0xdb000, 'STATS=2': 0x200000, 'STYLE=CEL': 0x1000000, 'STYLE=1': 0x400000}
+         'AA=4': 2, 'AA=MSAA': 2, 'AA=FXAA': 1, 'aa=tbuffer': 3, 'AA=NONSENSE': None, 'AA=FX': None, 'SCALE=2': 0x6000000, 'SCALE=800': 0x2000000, 'SCALE=1024': 0x4000000, 'SCALE=1': None, 'FILTER=TRILINEAR': 0x30, 'FILTER=POINT SHARP=3': 0xd0, 'BLUR=HIGH DOF=2 BLOOM=1 VIBRANCE=3': 0xdb000, 'STATS=2': 0x200000, 'STYLE=CEL': 0x1000000, 'STYLE=1': 0x400000, 'STYLE=VGA': 0x1400000, 'style=ega': 0x1800000, 'STYLE=CGA': 0x1c00000, 'STYLE=7': 0x1c00000, 'STYLE=8': None}
 for text, want in looks.items(): assert look(text) == want, (text, look(text), want)
 for text, want in {'LOG=1': 1, 'INTRO=OFF': None, 'intro=0 AA=4': None, 'INTRO=FIRST AA=4': 2, 'INTRO=1': 1, 'INTRO=2': 2, 'INTRO=9': 1, 'AUTHENTIC=1': 1}.items(): assert look(text, 0x14) == want, (text, look(text, 0x14), want)
 G = 1 << 16

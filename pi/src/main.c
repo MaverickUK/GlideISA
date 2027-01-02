@@ -158,7 +158,7 @@ static void bench(void) {
 static bool set_look(const char *t) {
     static const struct { const char *name; int shift, bits; } n[] = { { "AA", GS_LOOK_AA }, { "SCALE", GS_LOOK_DOUBLE }, { "SIZE", GS_LOOK_SIZE }, { "FILTER", GS_LOOK_FILTER }, { "SHARP", GS_LOOK_SHARP }, { "COLOR", GS_LOOK_16BIT },
         { "DITHER", GS_LOOK_DITHER }, { "OUTFILTER", GS_LOOK_OUT }, { "BLUR", GS_LOOK_BLUR }, { "DOF", GS_LOOK_DOF }, { "BLOOM", GS_LOOK_BLOOM }, { "VIBRANCE", GS_LOOK_VIB }, { "STATS", GS_LOOK_STATS }, { "STYLE", GS_LOOK_STYLE } };
-    static const struct { const char *word; int v; } words[] = { { "FXAA", 1 }, { "MSAA", 2 }, { "4", 2 }, { "TBUFFER", 3 }, { "GAME", 0 }, { "POINT", 1 }, { "BILINEAR", 2 }, { "TRILINEAR", 3 }, { "16", 1 }, { "32", 0 }, { "MONO", 1 }, { "GREEN", 2 }, { "AMBER", 3 }, { "CEL", 4 } };
+    static const struct { const char *word; int v; } words[] = { { "FXAA", 1 }, { "MSAA", 2 }, { "4", 2 }, { "TBUFFER", 3 }, { "GAME", 0 }, { "POINT", 1 }, { "BILINEAR", 2 }, { "TRILINEAR", 3 }, { "16", 1 }, { "32", 0 }, { "MONO", 1 }, { "GREEN", 2 }, { "AMBER", 3 }, { "CEL", 4 }, { "VGA", 5 }, { "EGA", 6 }, { "CGA", 7 } };
     char copy[300], *save = NULL; snprintf(copy, sizeof copy, "%s", t);
     for (char *w = strtok_r(copy, ", ", &save); w; w = strtok_r(NULL, ", ", &save)) {
         char *v = strchr(w, '='); if (!v) return false;
@@ -176,7 +176,7 @@ static bool set_look(const char *t) {
 }
 // What each setting costs on this GPU: a busy frame, drawn over and over with one thing changed at a time.
 static void bench_looks(void) {
-    static const char *const l[] = { "STATS=0", "AUTHENTIC=1", "COLOR=16,DITHER=1,OUTFILTER=2", "AA=FXAA", "AA=MSAA", "AA=TBUFFER", "SCALE=2", "FILTER=TRILINEAR", "BLOOM=2", "BLUR=2", "DOF=2", "VIBRANCE=2", "STYLE=MONO", "STYLE=CEL", "STATS=2",
+    static const char *const l[] = { "STATS=0", "AUTHENTIC=1", "COLOR=16,DITHER=1,OUTFILTER=2", "AA=FXAA", "AA=MSAA", "AA=TBUFFER", "SCALE=2", "FILTER=TRILINEAR", "BLOOM=2", "BLUR=2", "DOF=2", "VIBRANCE=2", "STYLE=MONO", "STYLE=CEL", "STYLE=VGA", "STYLE=CGA", "STATS=2",
         "AA=MSAA,FILTER=TRILINEAR,BLOOM=1,VIBRANCE=1", "SCALE=2,FILTER=TRILINEAR" };
     printf("renderer: %s\n%-46s %10s %10s\n", glGetString(GL_RENDERER), "the demo scene at 640x480", "frames/s", "ms");
     gs_t g = { 0 };

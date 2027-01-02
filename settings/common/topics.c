@@ -117,10 +117,11 @@ const topic_t topics[TOPICS] = {
   { "Picture style",
      "The Pi runs a small program for every pixel of the finished picture. Black and white, and the green and amber "
      "monitors, keep only the brightness. Cel shading cuts each colour down to a few flat bands and draws ink where "
-     "the brightness or the distance jumps.",
+     "the brightness or the distance jumps. VGA, EGA and CGA allow only 256, 16 or 4 colours, mixed with dots.",
      "Single-colour monitors were normal on PCs until the late 1980s: green, amber or white, whatever the program "
-     "sent. Cel shading made its name in 2000 with Jet Set Radio on the Dreamcast.",
-     "Works in every game. Cel shading suits simple textures best. Very detailed ones can make its ink lines messy." },
+     "sent. IBM's colour cards were CGA (1981), EGA (1984) and VGA (1987). Cel shading made its name in 2000 with "
+     "Jet Set Radio on the Dreamcast.",
+     "Works in every game. Cel shading suits simple textures best. EGA and CGA make small text hard to read." },
   { "Brightness (gamma)",
      "Gamma brightens dark shades more than light ones, so corridors open up while white stays white. The curve "
      "shows what goes in along the bottom and what comes out up the side.",

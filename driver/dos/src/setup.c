@@ -54,7 +54,7 @@ static u32 read_look(const char *t) {
     aa = choice(t, "AA", "OFF FXAA MSAA TBUFFER", 0);
     return look | GS_LOOK_PUT(aa == 4 ? 2 : aa, GS_LOOK_AA) | GS_LOOK_PUT(size, GS_LOOK_SIZE) | GS_LOOK_PUT(choice(t, "FILTER", "GAME POINT BILINEAR TRILINEAR", 0), GS_LOOK_FILTER)
         | GS_LOOK_PUT(choice(t, "SHARP", level, 0), GS_LOOK_SHARP) | GS_LOOK_PUT(choice(t, "BLUR", level, 0), GS_LOOK_BLUR) | GS_LOOK_PUT(choice(t, "DOF", level, 0), GS_LOOK_DOF)
-        | GS_LOOK_PUT(choice(t, "BLOOM", level, 0), GS_LOOK_BLOOM) | GS_LOOK_PUT(choice(t, "VIBRANCE", level, 0), GS_LOOK_VIB) | GS_LOOK_PUT(choice(t, "STYLE", "NORMAL MONO GREEN AMBER CEL", 0), GS_LOOK_STYLE);
+        | GS_LOOK_PUT(choice(t, "BLOOM", level, 0), GS_LOOK_BLOOM) | GS_LOOK_PUT(choice(t, "VIBRANCE", level, 0), GS_LOOK_VIB) | GS_LOOK_PUT(choice(t, "STYLE", "NORMAL MONO GREEN AMBER CEL VGA EGA CGA", 0), GS_LOOK_STYLE);
 }
 /* A speed for the Pi in MHz, as the stream wants it: 0 = normal, and never more than the most it may be. */
 static u32 mhz(const char *t, const char *name, u32 normal, u32 most) {

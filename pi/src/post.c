@@ -3,6 +3,7 @@
 #include "post.h"
 #include "lab.h"
 #include <GLES2/gl2.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -12,13 +13,14 @@ typedef struct { GLuint tex, fbo; int w, h; } target_t;
 static target_t work[2], small[2], done;
 static int now_;                                         // work[now_] is the newest
 static bool have_last;
-static GLuint mix_prog, bright_prog, blur_prog, bits_prog, out_prog, stats_tex, badge_tex[2];
+static GLuint mix_prog, bright_prog, blur_prog, bits_prog, out_prog, stats_tex, badge_tex[2], old_prog, old_lut;
+static unsigned old_style;
 static uint32_t mix_key = ~0u, out_key = ~0u;
 
 void post_forget(void) { have_last = false; }
 void post_lost(void) {
     memset(work, 0, sizeof work); memset(small, 0, sizeof small); memset(&done, 0, sizeof done);
-    mix_prog = bright_prog = blur_prog = bits_prog = out_prog = stats_tex = badge_tex[0] = badge_tex[1] = 0; mix_key = out_key = ~0u; have_last = false;
+    mix_prog = bright_prog = blur_prog = bits_prog = out_prog = stats_tex = badge_tex[0] = badge_tex[1] = 0; mix_key = out_key = ~0u; have_last = false; old_prog = old_lut = 0;
 }
 bool post_wanted(uint32_t l) {
     unsigned aa = GS_LOOK_GET(l, GS_LOOK_AA);
@@ -121,6 +123,57 @@ static const char fs_out[] = HEAD
 
 static GLuint build(const char *defs, const char *fs) { static char s[9000]; snprintf(s, sizeof s, "%s%s", defs, fs); return post_program(vs, s); }
 
+// VGA, EGA and CGA: bigger pixels for the last two, a pattern of dots, and then the nearest colour that card had. u_lut has it for 32 steps of red, green and blue.
+static const char fs_old[] = HEAD "uniform sampler2D u_lut; uniform vec2 u_cells; uniform float u_dots, u_lift, u_strong;\n"
+    "void main() {\n vec2 cell = floor(v_uv * u_cells), q = mod(cell, 4.0), hi = floor(q * 0.5), lo = q - hi * 2.0;\n"
+    " float d = 8.0 * abs(lo.x - lo.y) + 4.0 * lo.y + 2.0 * abs(hi.x - hi.y) + hi.y;\n"
+    " vec3 c = texture2D(u_tex, (cell + 0.5) / u_cells).rgb;\n"
+    " c = pow(clamp(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, u_strong), 0.0, 1.0), vec3(u_lift)) + (d / 15.0 - 0.5) * u_dots;\n"
+    " c = floor(clamp(c, 0.0, 1.0) * 31.0 + 0.5);\n"
+    " gl_FragColor = vec4(texture2D(u_lut, vec2((c.b * 32.0 + c.r + 0.5) / 1024.0, (c.g + 0.5) / 32.0)).rgb, 1.0);\n}\n";
+enum { VGA = 5, EGA, CGA };
+static int old_palette(unsigned style, uint8_t pal[256][3]) {
+    static const uint8_t cga[4][3] = { { 0, 0, 0 }, { 85, 255, 255 }, { 255, 85, 255 }, { 255, 255, 255 } };
+    int n = 0;
+    if (style == CGA) { memcpy(pal, cga, sizeof cga); return 4; }
+    if (style == EGA) { for (n = 0; n < 16; n++) for (int c = 0; c < 3; c++) pal[n][c] = (uint8_t)((n >> (2 - c) & 1) * 170 + (n >> 3) * 85); pal[6][1] = 85; return 16; }       // number 6 was brown, not dark yellow
+    // A game chose its own 256, mostly ramps from dark to light. This is one set for all: 16 greys, then 12 hues, each pale and strong, in 10 steps. The card had 6 bits for each of red, green and blue.
+    for (; n < 16; n++) pal[n][0] = pal[n][1] = pal[n][2] = (uint8_t)((n * 63 + 7) / 15 * 255 / 63);
+    for (int hue = 0; hue < 12; hue++) for (int strong = 0; strong < 2; strong++) for (int k = 1; k <= 10; k++, n++) {
+        float top = powf((float)k / 10, 1.35f), sat = strong ? 0.9f : 0.35f;
+        for (int c = 0; c < 3; c++) {
+            float away = fabsf(fmodf((float)hue / 2 + (float)(c * 4) + 3, 6) - 3) - 1, full = away < 0 ? 0 : away > 1 ? 1 : away;      // how much of this one is in the hue
+            pal[n][c] = (uint8_t)((int)(top * (1 - sat * (1 - full)) * 63 + 0.5f) * 255 / 63);
+        }
+    }
+    return n;
+}
+static unsigned old_card(unsigned style, unsigned src, int w, int h) {
+    static target_t last; static uint8_t lut[32][1024][3];
+    if (!old_prog) { old_prog = build("", fs_old); memset(&last, 0, sizeof last); glGenTextures(1, &old_lut); old_style = 0; }
+    if (old_style != style) {
+        uint8_t pal[256][3]; int n = old_palette(style, pal), even = style == VGA ? 2 : 0;      // how much more the brightness counts
+        for (int g = 0; g < 32; g++) for (int x = 0; x < 1024; x++) {
+            int r = (x & 31) * 255 / 31, gg = g * 255 / 31, b = (x >> 5) * 255 / 31, best = 0, least = 1 << 30;
+            for (int i = 0; i < n; i++) {
+                int dr = r - pal[i][0], dg = gg - pal[i][1], db = b - pal[i][2], l = (dr * 77 + dg * 150 + db * 29) / 256, far = 2 * dr * dr + 3 * dg * dg + 2 * db * db + even * l * l;
+                if (far < least) { least = far; best = i; }
+            }
+            memcpy(lut[g][x], pal[best], 3);
+        }
+        input(3, old_lut, false); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 32, 0, GL_RGB, GL_UNSIGNED_BYTE, lut); glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        old_style = style;
+    }
+    // EGA and CGA games had 200 lines. 240 go evenly into 480, and the dots stay even.
+    int cw = style == VGA ? w < 640 ? w : 640 : 320, ch = style == VGA ? h < 480 ? h : 480 : 240;
+    target(&last, w, h); glUseProgram(old_prog); u1i(old_prog, "u_tex", 0); u1i(old_prog, "u_lut", 3); u2f(old_prog, "u_cells", (float)cw, (float)ch);
+    // With few colours, the picture is made brighter and its colours stronger first: dark scenes would come out black and grey.
+    u1f(old_prog, "u_dots", style == VGA ? 0.06f : style == EGA ? 0.35f : 0.6f); u1f(old_prog, "u_lift", style == VGA ? 0.9f : 0.55f); u1f(old_prog, "u_strong", style == VGA ? 1.1f : 3.5f);
+    input(3, old_lut, false); input(0, src, true); post_quad(0, 2); done = last; return last.tex;
+}
+
+
 unsigned post_frame(uint32_t l, unsigned src, int w, int h, bool four) {
     unsigned aa = GS_LOOK_GET(l, GS_LOOK_AA), dof = GS_LOOK_GET(l, GS_LOOK_DOF), bloom = GS_LOOK_GET(l, GS_LOOK_BLOOM), vib = GS_LOOK_GET(l, GS_LOOK_VIB), blur = GS_LOOK_GET(l, GS_LOOK_BLUR);
     static const float trail[4] = { 0, 0.35f, 0.55f, 0.72f }, glow[4] = { 0, 0.5f, 0.9f, 1.5f }, wide[4] = { 0, 1.0f, 1.8f, 2.8f };
@@ -155,6 +208,7 @@ unsigned post_frame(uint32_t l, unsigned src, int w, int h, bool four) {
     post_quad(0, 2);
     now_ = to; have_last = true;
     }
+    if (style >= VGA) return old_card(style, work[to].tex, w, h);        // before 16 bit, which would change its colours
     if (!GS_LOOK_GET(l, GS_LOOK_16BIT)) { done = work[to]; return work[to].tex; }
     static target_t last, exact;                         // pictures of their own, so that the trail keeps its 24 bits
     unsigned filter = GS_LOOK_GET(l, GS_LOOK_OUT);
@@ -201,7 +255,7 @@ const char *post_note = "";
 // What is switched on, as the settings have it. That a game leaves nothing for an effect to work with does not show here.
 int post_effects(uint32_t l, char out[][COLS + 1]) {
     static const char *aa[] = { 0, "FXAA", "4X MULTISAMPLE", "T-BUFFER" }, *filter[] = { 0, "FILTER PIXELS", "FILTER BILINEAR", "FILTER TRILINEAR" }, *from[] = { 0, "VOODOO 1/2 FILTER", "VOODOO 3 FILTER" },
-        *style[] = { 0, "BLACK AND WHITE", "GREEN MONITOR", "AMBER MONITOR", "CEL SHADING" }, *how[] = { 0, "LOW", "MEDIUM", "HIGH" };
+        *style[] = { 0, "BLACK AND WHITE", "GREEN MONITOR", "AMBER MONITOR", "CEL SHADING", "VGA 256 COLOURS", "EGA 16 COLOURS", "CGA 4 COLOURS" }, *how[] = { 0, "LOW", "MEDIUM", "HIGH" };
     unsigned a = GS_LOOK_GET(l, GS_LOOK_AA), f = GS_LOOK_GET(l, GS_LOOK_FILTER), o = GS_LOOK_GET(l, GS_LOOK_OUT), st = GS_LOOK_GET(l, GS_LOOK_STYLE), sharp = GS_LOOK_GET(l, GS_LOOK_SHARP); int n = 0;
     #define LINE(...) snprintf(out[n++], COLS + 1, __VA_ARGS__)
     if (a && a < 4) LINE("%s", aa[a]);
@@ -210,7 +264,7 @@ int post_effects(uint32_t l, char out[][COLS + 1]) {
     if (f) LINE("%s", filter[f]);
     if (sharp) LINE("SHARP TEXTURES %u", sharp);
     if (GS_LOOK_GET(l, GS_LOOK_16BIT)) { LINE(GS_LOOK_GET(l, GS_LOOK_DITHER) ? "16 BIT DITHERED" : "16 BIT"); if (o && o < 3) LINE("%s", from[o]); }
-    if (st && st < 5) LINE("%s", style[st]);
+    if (st) LINE("%s", style[st]);
     const struct { const char *name; unsigned v; } levels[] = { { "VIBRANCE", GS_LOOK_GET(l, GS_LOOK_VIB) }, { "DEPTH OF FIELD", GS_LOOK_GET(l, GS_LOOK_DOF) }, { "BLOOM", GS_LOOK_GET(l, GS_LOOK_BLOOM) }, { "MOTION BLUR", GS_LOOK_GET(l, GS_LOOK_BLUR) },
         { "BUMP MAPPING", (unsigned)lab.bump }, { "DETAIL TEXTURES", (unsigned)lab.detail }, { "AMBIENT OCCLUSION", a > 1 ? 0 : (unsigned)lab.ao } };        // the last not with these two: set_size()
     for (unsigned i = 0; i < sizeof levels / sizeof *levels; i++) if (levels[i].v) LINE("%s %s", levels[i].name, how[levels[i].v & 3]);

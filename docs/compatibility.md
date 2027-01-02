@@ -26,6 +26,8 @@ Nothing has run on real hardware yet. 29 December 2026, driver 0.15, renderer 0.
 | Quake II test release, with 3dfx's `3dfxgl.dll` | | yes: a recorded demo, 35 KB a frame (busiest tenth 70) | console screen matches by eye; the levels look right but were not compared at the same spot |
 | Half-Life: Uplink demo | | yes, unmodified: the first rooms, with 3dfx's own `3dfxgl.dll` (about 60 KB a frame) and with our `opengl32.dll` (about 53) | not with a software Voodoo. The two drivers give the same picture of the first room: 92 of 307,200 pixels are off by more than 6% |
 | Heretic II demo, with its own `3dfxGL_Ht2.dll` | | menus only, 45 KB a frame. Starting a level says "Unauthorized access not permitted!", and the untouched demo says the same without our driver or card. It has to be tried on a real Windows 95 or 98 PC | no |
+| Unreal Gold (GOG) | | yes: the castle fly-by, 1,387 frames, and a minute in each of Vortex Rikers and Nyleve's Falls. Sound off | not compared; looks right |
+| Unreal Tournament, full game | | yes: the city fly-by, 2,230 frames, one full circuit. Sound off | not compared; looks right |
 | Unreal Tournament demo | | yes: a bot match, 20 KB a frame (43) | not compared; looks right |
 | Die by the Sword demo | | yes, unmodified: the tutorial | not compared; looks right |
 | Formula 1 demo | | menu only | by eye: menu matches |

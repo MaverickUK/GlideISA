@@ -132,7 +132,8 @@ Levels and artwork: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake) c
 | Tomb Raider II | Demos (Great Wall, Venice), Direct3D | Windows | ✅ Plays, looks right | Not yet | 16 |
 | Turok: Dinosaur Hunter | Demo | Windows | ✅ Plays, looks right | Not yet | 26 |
 | Ultim@te Race Pro | Demo, Direct3D | Windows | 🟡 Film and menus draw; no race tried yet | Not yet | – |
-| Unreal Tournament | Demo | Windows | ✅ Bot match runs, looks right. Needs a faster PC | Not yet | 20 |
+| Unreal | Full game (Unreal Gold from GOG), its own Glide mode | Windows | ✅ The castle fly-by and the first two levels draw and look right, for a minute or so each. Needs a faster PC to be smooth | Not yet | 29 in the fly-by, 148 in its busiest tenth; 24 to 32 in the levels |
+| Unreal Tournament | Demo; full game, its own Glide mode | Windows | ✅ The demo's bot match and the full game's city fly-by run and look right. Needs a faster PC | Not yet | 20 in the bot match; 37 in the fly-by, about 126 in its busiest tenth |
 | Carmageddon Splat Pack | Demo | DOS | ❌ Glide is built in, so our driver cannot take over | Will not work | – |
 
 **Tomb Raider needs the later "Voodoo Rush" 3dfx patch.** The first 3dfx version, which is also the 3dfx demo, has Glide built in and cannot use our driver. We ran the patch with the demo's level, converted for it.

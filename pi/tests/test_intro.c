@@ -40,7 +40,7 @@ int main(void) {
     const char *gpu = (const char *)glGetString(GL_RENDERER); bool software = strstr(gpu, "llvmpipe") || strstr(gpu, "softpipe");
     intro_time = clock_; render_intro = intro_command;
     static const struct { const char *name; uint32_t look; } looks[] = { { "plain", 0 }, { "T-buffer and bloom", (uint32_t)(GS_LOOK_PUT(3, GS_LOOK_AA) | GS_LOOK_PUT(2, GS_LOOK_BLOOM)) }, { "motion blur", (uint32_t)GS_LOOK_PUT(2, GS_LOOK_BLUR) },
-        { "16-bit colour", (uint32_t)(GS_LOOK_PUT(1, GS_LOOK_16BIT) | GS_LOOK_PUT(1, GS_LOOK_DITHER) | GS_LOOK_PUT(1, GS_LOOK_OUT)) }, { "cel shading", (uint32_t)GS_LOOK_PUT(4, GS_LOOK_STYLE) }, { "4 samples", (uint32_t)GS_LOOK_PUT(2, GS_LOOK_AA) } };
+        { "16-bit colour", (uint32_t)(GS_LOOK_PUT(1, GS_LOOK_16BIT) | GS_LOOK_PUT(1, GS_LOOK_DITHER) | GS_LOOK_PUT(1, GS_LOOK_OUT)) }, { "cel shading", (uint32_t)GS_LOOK_PUT(4, GS_LOOK_STYLE) }, { "VGA", (uint32_t)GS_LOOK_PUT(5, GS_LOOK_STYLE) }, { "4 samples", (uint32_t)GS_LOOK_PUT(2, GS_LOOK_AA) } };
     for (unsigned i = 0; i < sizeof looks / sizeof *looks; i++) for (int frames = 1; frames < 4; frames += 2) {
         what = looks[i].name; t += 100; ok(play(looks[i].look, 0, frames, 0) == 0, "played without being asked");
         t += 100; double from = t; unsigned n = play(looks[i].look, 1, frames, 1);

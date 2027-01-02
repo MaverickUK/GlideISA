@@ -9,7 +9,8 @@ TOUR = [("Nothing added", {}), ("Statistics on (on the monitor only)", {"STATS":
     ("Texture filter: pixels", {"FILTER": 1}), ("Sharper textures", {"SHARP": 3}), ("Like a Voodoo: 16-bit, dithered, filtered", {"COLOR": 1, "DITHER": 1, "OUTFILTER": 1}),
     ("Digital vibrance", {"VIBRANCE": 3}), ("Depth of field", {"DOF": 3}), ("Bloom", {"BLOOM": 3}), ("Motion blur", {"BLUR": 3}),
     ("Bump mapping", {"BUMP": 3}), ("Detail textures", {"DETAIL": 3}), ("Ambient occlusion", {"AO": 3}), ("Frame generation (slow)", {"BETWEEN": 1}),
-    ("Cel shading", {"STYLE": 4}), ("Black and white", {"STYLE": 1}), ("Green monitor", {"STYLE": 2}), ("Amber monitor", {"STYLE": 3})]
+    ("Cel shading", {"STYLE": 4}), ("Black and white", {"STYLE": 1}), ("Green monitor", {"STYLE": 2}), ("Amber monitor", {"STYLE": 3}),
+    ("VGA, 256 colours", {"STYLE": 5}), ("EGA, 16 colours", {"STYLE": 6}), ("CGA, 4 colours", {"STYLE": 7})]
 def ask(path, post=False):
     r = urllib.request.Request(f"http://{host}:8080/{path}", method="POST" if post else "GET", headers={"X-Glide": "1"})
     return urllib.request.urlopen(r, timeout=4).read()

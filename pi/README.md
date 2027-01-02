@@ -47,6 +47,8 @@ If Linux freezes, the Pi's watchdog restarts it after about a minute. [What was 
 The card's PI_READY goes high once the renderer is running. If the renderer restarts, it ignores the card until the PC driver resets it.
 `--record FILE` saves everything the card sends, and `--play FILE` draws it again on any Linux machine. That is the way to report a drawing bug.
 
+New in 0.40: three more picture styles, as if the game ran on an older card: `STYLE=VGA` (640 x 480 with 256 colours), `EGA` (16) and `CGA` (4).
+
 New in 0.39: starting the renderer for the card could stop the Pi's own firmware until a restart, about ten minutes or more after the last such start. It now asks the firmware for memory only once ([how it was found](../docs/status.md#the-pis-firmware-stops-answering)).
 New in 0.38: a game that changes texture all the time is drawn with far fewer drawing calls: its small textures go together on one sheet. Need for Speed II SE went from 31 to 82 frames a second on a Zero 2 W. It starts by itself where it helps; `--no-sheet` turns it off, to compare.
 New in 0.37: the web page's Debug tab can record a game and has a log of the last frames ([below](#finding-out-what-a-game-did)).
