@@ -32,6 +32,7 @@ Every change that made games faster, oldest first. The aim: a steady 30 frames a
 | | | Half-Life: Uplink | 100% | 93% | Count |
 | | | Carmageddon 2, the same busy frame | 33.3 ms | 30.9 | Model |
 | 2 Jan | Lights at half size, three to a surface, only what can be seen, and a few shadows redrawn at a time | Doom mock-up, demo 2, first 5 seconds | 169 ms a frame, each step timed alone | 44.5 | Pi |
+| 2 Jan | Empty edges of pictures cut off; the room's own light worked out at half size; lamps reach less far; two lights to a guard; fewer reads for the glow; no reading back of old pictures; no floors in shadows | Wolfenstein mock-up, live, the slowest and fastest five seconds | 23 to 32 frames a second (demos 1 to 3) | 29.5 to 59 (all four) | Pi |
 
 The details, checks and limits of each are in [status.md](status.md), mostly under [What it costs the processor](status.md#what-it-costs-the-processor).
 

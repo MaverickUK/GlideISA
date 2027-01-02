@@ -4,13 +4,7 @@
 //   doomsim -iwad doom.wad -live                  on the monitor, in real time: Doom's own loop of title pictures and demos
 //   doomsim -iwad doom.wad -timedemo demo1 -lit 1 -from 100 -to 200 -out /tmp/f      -> /tmp/f_00100.ppm (ours) and /tmp/o_00100.ppm (the original)
 // GPL-2.0-or-later, as it becomes part of Doom.
-#include <GLES2/gl2.h>
-#include <math.h>
-#include <time.h>
-#include <unistd.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include <strings.h>
 #undef true
 #undef false
 #include "doomstat.h"
@@ -23,38 +17,12 @@
 #include "z_zone.h"
 #include "i_video.h"
 #include "doomgeneric.h"
-#include "tune.h"
-_Bool offscreen_open(int w, int h, unsigned *fbo); _Bool kms_open(int a, int b, int *w, int *h); void kms_present(int n); void *output_proc(const char *n);
+#include "../../lit/lit.h"
 extern int skyflatnum, skytexture, numflats, leveltime;
-#define W 640
-#define H 480
-#define VH 403                                           // the 3D picture, above the status bar: 168 of 200 lines
-#define NL 8
-#define FACE 128                                         // a shadow picture: six of these for each light
-#define MOST 6                                           // lights on one surface: the strongest. The page chooses how many, 3 to start with
 #define F(x) ((float)(x) / 65536.0f)
-typedef struct { float x, y, z; } v3;
-static v3 V(float x, float y, float z) { return (v3){ x, y, z }; }
-static v3 add(v3 a, v3 b, float k) { return V(a.x + b.x * k, a.y + b.y * k, a.z + b.z * k); }
-static float dot(v3 a, v3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-
 // ------------------------------------------------------------ textures
-typedef struct { GLuint id, bump; int w, h, left, top; float glow; } tex_t;
 static tex_t *walls, *flats, *pics; static uint32_t pal[256]; static int nwall;
 static char (*wallname)[9];
-static int smooth_;
-static GLuint upload(const uint32_t *px, int w, int h, int clamp) {
-    GLuint t; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    if (!clamp) glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth_ ? GL_LINEAR : GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, clamp ? GL_LINEAR : GL_NEAREST_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT); return t;
-}
-static GLuint bumps(const uint32_t *px, int w, int h) {                 // how the brightness changes across and down, worked out once instead of at every pixel
-    uint32_t *o = malloc((size_t)(w * h) * 4); float *l = malloc((size_t)(w * h) * sizeof *l);
-    for (int i = 0; i < w * h; i++) l[i] = ((float)(px[i] & 255) * .3f + (float)(px[i] >> 8 & 255) * .59f + (float)(px[i] >> 16 & 255) * .11f) / 255;
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float a = l[y * w + (x + 1) % w] - l[y * w + (x + w - 1) % w], b = l[(y + 1) % h * w + x] - l[(y + h - 1) % h * w + x]; o[y * w + x] = 0xff000000u | (uint32_t)(128.5f + a * 127) | (uint32_t)(128.5f + b * 127) << 8; }
-    GLuint t = upload(o, w, h, 0); free(o); free(l); return t;
-}
 static short s16(const byte *p) { return (short)(p[0] | p[1] << 8); }
 static int s32(const byte *p) { return (int)((unsigned)p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 | (unsigned)p[3] << 24); }
 static void patch_into(uint32_t *px, int w, int h, const byte *p, int ox, int oy) {
@@ -118,11 +86,6 @@ static void carve(int nr, float (*p)[2], int n) {
 }
 
 // ------------------------------------------------------------ lights
-typedef struct { v3 at, rgb; float reach; const void *key; const mobj_t *own; int now; sector_t *by; int sort; } light_t;
-static light_t fixed_[2048], all[4096]; static int nfixed, nall;
-static struct { light_t l; float w; int on; } slot[NL];
-static int sort_;                                       // the kind of light to add next, for the page
-static void light(light_t *a, int *n, int max, v3 at, v3 rgb, float k, float reach, const void *key, const mobj_t *own, int now, sector_t *by) { if (*n < max) a[(*n)++] = (light_t){ at, V(rgb.x * k, rgb.y * k, rgb.z * k), reach, key, own, now, by, sort_ }; }
 static void find_fixed(void) {
     nfixed = 0;
     typedef struct { float x, y, a; } cell; static cell c[64][64];
@@ -160,37 +123,15 @@ static void thing_light(mobj_t *m) {
         sort_ = i < 3 ? K_LAMP : i < 14 ? K_TORCH : i < 25 || i == 32 ? K_FIRE : i < 32 || i == 35 ? K_ITEM : K_GUN;      // by the order of the table
         light(all, &nall, 4096, V(F(m->x), F(m->y), F(m->z) + T[i].up), V(T[i].r, T[i].g, T[i].b), k, T[i].reach, m, m, quick, NULL); return; }
 }
-static v3 eye, fwd, side; static float ca, sa;
-static int drawn_lights;
 static void pick_lights(void) {
     nall = 0;
-    for (int i = 0; i < nfixed; i++) { light_t l = fixed_[i]; float b = (float)l.by->lightlevel / 255; l.at.z += l.now == 2 ? (F(l.by->floorheight) + F(l.by->ceilingheight)) / 2 : l.at.z < 0 ? F(l.by->ceilingheight) : F(l.by->floorheight); l.now = 0; l.rgb = V(l.rgb.x * b, l.rgb.y * b, l.rgb.z * b); all[nall++] = l; }
+    for (int i = 0; i < nfixed; i++) { light_t l = fixed_[i]; const sector_t *by = l.by; float b = (float)by->lightlevel / 255; l.at.z += l.now == 2 ? (F(by->floorheight) + F(by->ceilingheight)) / 2 : l.at.z < 0 ? F(by->ceilingheight) : F(by->floorheight); l.now = 0; l.rgb = V(l.rgb.x * b, l.rgb.y * b, l.rgb.z * b); all[nall++] = l; }
     for (thinker_t *t = thinkercap.next; t != &thinkercap; t = t->next) if (t->function.acp1 == (actionf_p1)P_MobjThinker) thing_light((mobj_t *)t);
     player_t *p = &players[displayplayer]; static const int key = 0;
     sort_ = K_GUN; if (p->extralight) light(all, &nall, 4096, add(add(eye, fwd, 26), V(0, 0, 1), -10), V(1, .78f, .42f), 1.7f * (float)p->extralight, 420, &key, p->mo, 1, NULL);
-    for (int i = 0; i < nall; i++) { v3 *c = &all[i].rgb; float k = tune[T_KINDS] >> all[i].sort & 1 ? (float)tune[T_BRIGHT] / 100 : 0, grey = (c->x + c->y + c->z) / 3, q = (float)tune[T_COLOUR] / 100;
-        *c = V(fmaxf(grey + (c->x - grey) * q, 0) * k, fmaxf(grey + (c->y - grey) * q, 0) * k, fmaxf(grey + (c->z - grey) * q, 0) * k); }
-    static float score[4096]; static char want[4096]; memset(want, 0, sizeof want);
-    for (int i = 0; i < nall; i++) { v3 d = add(all[i].at, eye, -1); float a = dot(d, fwd), b = fabsf(dot(d, side)), r = all[i].reach, off = fmaxf(-a, (b - a) * 0.707f), l = sqrtf(dot(d, d)); score[i] = off > r * 0.8f ? 0 : fmaxf(all[i].rgb.x, all[i].rgb.y) * r / (l + 90) * (all[i].now ? 4 : 1); }
-    for (int k = 0; k < NL; k++) { int b = -1; for (int i = 0; i < nall; i++) if (!want[i] && score[i] > 0.02f && (b < 0 || score[i] > score[b])) b = i; if (b >= 0) want[b] = 1; }
-    for (int s = 0; s < NL; s++) { int f = -1; if (slot[s].w > 0 || slot[s].on) for (int i = 0; i < nall; i++) if (all[i].key == slot[s].l.key) { f = i; break; }
-        slot[s].on = f >= 0 && want[f]; if (f >= 0) { slot[s].l = all[f]; want[f] = 0; } else if (slot[s].w > 0) slot[s].w -= 0.34f;
-        slot[s].w = f < 0 ? fmaxf(slot[s].w, 0) : slot[s].on ? fminf(slot[s].w + 0.12f, 1) : fmaxf(slot[s].w - 0.12f, 0); }
-    for (int i = 0; i < nall; i++) if (want[i]) { int s = -1; for (int k = 0; k < NL; k++) if (slot[k].w <= 0) { s = k; break; }
-        if (s < 0 && all[i].now) for (int k = 0; k < NL; k++) if (!slot[k].l.now && (s < 0 || slot[k].w < slot[s].w)) s = k;
-        if (s >= 0) { slot[s].l = all[i]; slot[s].on = 1; slot[s].w = all[i].now ? 1 : 0.12f; } }
+    choose_lights();
 }
 
-// ------------------------------------------------------------ what is drawn this frame
-typedef struct { float p[3], uv[2], n[3], e[4]; } vtx_t;   // e: the room's light, glow, height above the floor, and below the ceiling
-typedef struct { tex_t *t; int first, n, kind; v3 lo, hi, mid, nrm; const mobj_t *own; float glow; } draw_t;     // kind: 0 solid, 1 with holes, 2 a thing, 3 sky, 4 a thing nearly not there
-static vtx_t *vx; static int nvx, mvx; static draw_t *dr; static int ndr, mdr;
-static void begin(tex_t *t, int kind) { if (ndr == mdr) dr = realloc(dr, sizeof *dr * (size_t)(mdr = mdr * 2 + 256)); dr[ndr++] = (draw_t){ t, nvx, 0, kind, V(1e9f, 1e9f, 1e9f), V(-1e9f, -1e9f, -1e9f), V(0, 0, 0), V(0, 0, 0), NULL, 0 }; }
-static void put(v3 p, float u, float v, v3 n, float l, float glow, float lo, float hi) {
-    if (nvx == mvx) vx = realloc(vx, sizeof *vx * (size_t)(mvx = mvx * 2 + 4096));
-    vx[nvx++] = (vtx_t){ { p.x, p.y, p.z }, { u, v }, { n.x, n.y, n.z }, { l, glow, p.z - lo, hi - p.z } }; draw_t *d = &dr[ndr - 1]; d->n++; d->nrm = n;
-    d->lo = V(fminf(d->lo.x, p.x), fminf(d->lo.y, p.y), fminf(d->lo.z, p.z)); d->hi = V(fmaxf(d->hi.x, p.x), fmaxf(d->hi.y, p.y), fmaxf(d->hi.z, p.z));
-}
 static void quad(tex_t *t, int kind, line_t *l, int back, float z0, float z1, float vtop, float ou, sector_t *s, float lo, float hi) {        // vtop: the height where the texture starts
     if (z1 <= z0) return;
     vertex_t *a = back ? l->v2 : l->v1, *b = back ? l->v1 : l->v2; float ax = F(a->x), ay = F(a->y), bx = F(b->x), by = F(b->y), len = hypotf(bx - ax, by - ay); if (len < 0.01f) return;
@@ -232,77 +173,8 @@ static void thing(mobj_t *m, v3 from, v3 away, int kind) {                   // 
     static const int o[6] = { 0, 1, 2, 0, 2, 3 }; for (int i = 0; i < 6; i++) put(q[o[i]], uu[o[i]], vv[o[i]], V(-away.x / l, -away.y / l, 0), L, (float)full, z, 1e4f);
 }
 
-// ------------------------------------------------------------ shaders
-static GLuint shader(const char *vs, const char *fs) {
-    GLuint p = glCreateProgram(); const char *src[2] = { vs, fs };
-    for (int i = 0; i < 2; i++) { GLuint s = glCreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER); glShaderSource(s, 1, &src[i], NULL); glCompileShader(s); GLint ok; glGetShaderiv(s, GL_COMPILE_STATUS, &ok); if (!ok) { char b[2000]; glGetShaderInfoLog(s, 2000, NULL, b); fprintf(stderr, "%s\n%s", i ? "fragment" : "vertex", b); exit(1); } glAttachShader(p, s); }
-    static const char *const a[4] = { "a_p", "a_uv", "a_n", "a_e" }; for (unsigned i = 0; i < 4; i++) glBindAttribLocation(p, i, a[i]);
-    glLinkProgram(p); GLint ok; glGetProgramiv(p, GL_LINK_STATUS, &ok); if (!ok) { char b[2000]; glGetProgramInfoLog(p, 2000, NULL, b); fprintf(stderr, "link %s", b); exit(1); } return p;
-}
-#define PREC "precision highp float;\n"
-static const char vs_main[] = PREC "attribute vec3 a_p, a_n; attribute vec2 a_uv; attribute vec4 a_e; uniform mat4 u_m; varying vec3 v_p, v_n; varying vec2 v_uv; varying vec4 v_e;\n"
-    "void main() { v_p = a_p; v_n = a_n; v_uv = a_uv; v_e = a_e; gl_Position = u_m * vec4(a_p, 1.0); }\n";
-// Compiled once for each number of lights (N) and kind of surface (KIND: 0 solid, 1 with holes, 2 a thing), so that no pixel pays for what does not reach it
-static const char fs_main[] = "varying vec3 v_p, v_n; varying vec2 v_uv; varying vec4 v_e; uniform sampler2D u_tex, u_shade, u_bump, u_light; uniform vec3 u_eye, u_fwd; uniform vec4 u_mid, u_fx; uniform float u_lit, u_res;\n"      // u_fx: shadows, bumps, shine, and the light in the room
-    "#if N > 0\nuniform vec4 u_at[N], u_rgb[N];\n"
-    "float shade(vec3 q, float row) {\n vec3 a = abs(q); float z, f; vec2 p;\n"
-    " if (a.z >= a.x && a.z >= a.y) { z = a.z; f = q.z > 0.0 ? 4.0 : 5.0; p = q.xy; } else if (a.x >= a.y) { z = a.x; f = q.x > 0.0 ? 0.0 : 1.0; p = q.yz; } else { z = a.y; f = q.y > 0.0 ? 2.0 : 3.0; p = q.xz; }\n"
-    " p = clamp((p / z * 0.5 + 0.5) * 128.0, 1.0, 127.0) - 0.5; vec2 g = fract(p); p = floor(p) + 0.5 + vec2(f, row) * 128.0; float d = 1024.0 / 1022.0 - 2048.0 / 1022.0 / z; vec2 k = vec2(1.0 / 768.0, 1.0 / 1024.0);\n"
-    " vec4 e = step(d, vec4(texture2D(u_shade, p * k).r, texture2D(u_shade, (p + vec2(1, 0)) * k).r, texture2D(u_shade, (p + vec2(0, 1)) * k).r, texture2D(u_shade, (p + vec2(1, 1)) * k).r));\n"
-    " return mix(mix(e.x, e.y, g.x), mix(e.z, e.w, g.x), g.y); }\n#endif\n"
-    "void main() {\n vec4 t = texture2D(u_tex, v_uv);\n#if KIND > 0\n if (t.a < 0.5) discard;\n#endif\n"
-    " float z = dot(v_p - u_eye, u_fwd), num = floor(clamp(v_e.x + 0.5, 0.0, 255.0) / 16.0), lev = clamp((15.0 - num) * 4.0 - min(47.0, 2560.0 / max(z, 1.0)) * 0.5, 0.0, 31.0), b = 1.0 - lev / 32.0;\n"
-    "#if KIND > 1\n float full = u_mid.w;\n#else\n float full = 0.0;\n#endif\n#ifndef LIGHT\n"
-    " if (u_lit < 0.5) { gl_FragColor = vec4(t.rgb * max(b, full), 1.0); return; }\n"
-    " vec3 al = t.rgb * t.rgb; float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11)), glow;\n"
-    "#if KIND > 1\n vec3 sum = vec3(0.72, 0.72, 0.80) * b * b * u_fx.w; glow = full * (0.5 + 1.3 * lum);\n#else\n"
-    " vec3 sum = vec3(0.72, 0.72, 0.80) * u_fx.w * b * b * (1.0 - 0.45 * exp(-max(v_e.z, 0.0) / 14.0)) * (1.0 - 0.35 * exp(-max(v_e.w, 0.0) / 14.0)); glow = v_e.y > 1.5 ? 0.55 + lum : v_e.y * smoothstep(0.45, 0.85, lum) * 1.8;\n#endif\n"
-    "#else\n vec3 sum = vec3(0.0);\n#endif\n vec3 shine = vec3(0.0);\n#if N > 0\n"
-    "#if KIND < 2\n vec3 n = v_n, E = normalize(u_eye - v_p), T = abs(n.z) > 0.5 ? vec3(1, 0, 0) : vec3(-n.y, n.x, 0), B = abs(n.z) > 0.5 ? vec3(0, -1, 0) : vec3(0, 0, -1);\n"
-    " vec2 g = (texture2D(u_bump, v_uv).rg * 255.0 - 128.0) / 127.0; n = normalize(n - (T * g.x + B * g.y) * 1.7 * u_fx.y * clamp(1.3 - z / 500.0, 0.0, 1.0));\n vec3 P = v_p;\n#else\n vec3 P = vec3(u_mid.xy, v_p.z);\n#endif\n"
-    " for (int i = 0; i < N; i++) { vec3 d = u_at[i].xyz - P; float r = length(d), x = r / u_at[i].w, k; if (x < 1.0) { vec3 l = d / r;\n"
-    "#if KIND > 1\n  k = 0.55 + 0.3 * dot(v_n, l);\n#else\n  k = max(dot(n, l), 0.0) * step(0.0, dot(v_n, l));\n#endif\n"
-    "  if (k > 0.0) { x = 1.0 - x * x; k *= x * x / (1.0 + r * r / 5200.0);\n"
-    "#if KIND > 1\n  vec3 q = P + vec3(normalize(d.xy + 0.001), 0.0) * min(26.0, r * 0.8);\n#else\n  vec3 q = v_p + v_n * (1.0 + r * 0.035) + l;\n#endif\n"
-    "  if (u_fx.x > 0.5) k *= shade(q - u_at[i].xyz, u_rgb[i].w); sum += u_rgb[i].rgb * k;\n"
-    "#if KIND < 2\n  shine += u_fx.z * u_rgb[i].rgb * k * pow(max(dot(n, normalize(l + E)), 0.0), 28.0);\n#endif\n } } }\n#endif\n"
-    "#ifdef LIGHT\n gl_FragColor = vec4(sqrt(sum * 0.25), sqrt(max(shine.r, max(shine.g, shine.b)) * 0.5)); }\n#else\n"
-    "#if KIND < 2\n vec4 L = texture2D(u_light, gl_FragCoord.xy * u_res * vec2(1.0 / 640.0, 1.0 / 480.0)); L *= L; sum += L.rgb * 4.0; shine = L.a * 2.0 * L.rgb / max(max(L.r, max(L.g, L.b)), 0.001);\n#endif\n"
-    " gl_FragColor = vec4(sqrt((al * (sum + glow) + shine * (0.05 + 0.5 * al)) * 0.25), 1.0); }\n#endif\n";                 // a quarter as bright, so that there is room above white
-static const char vs_shade[] = PREC "attribute vec3 a_p; attribute vec2 a_uv; uniform vec3 u_at, u_x, u_y, u_z; varying vec2 v_uv;\n"
-    "void main() { vec3 q = a_p - u_at; float z = dot(q, u_z); v_uv = a_uv; gl_Position = vec4(dot(q, u_x), dot(q, u_y), z * 1026.0 / 1022.0 - 4096.0 / 1022.0, z); }\n";
-static const char fs_shade[] = PREC "varying vec2 v_uv; uniform sampler2D u_tex; uniform float u_holes; void main() { if (u_holes > 0.5 && texture2D(u_tex, v_uv).a < 0.5) discard; gl_FragColor = vec4(1.0); }\n";
-static const char fs_sky[] = PREC "uniform sampler2D u_tex; uniform float u_turn, u_lit, u_res; uniform vec2 u_at; void main() { vec2 p = (gl_FragCoord.xy - u_at) * u_res; float a = atan((p.x - 320.0) / 320.0); vec3 c = texture2D(u_tex, vec2((a - u_turn) * 0.63662, ((403.0 - p.y) / 2.4 + 16.0) / 128.0)).rgb;\n"
-    " gl_FragColor = vec4(u_lit > 0.5 ? c * 0.42 : c, 1.0); }\n";
-static const char vs_flat[] = PREC "attribute vec3 a_p; attribute vec2 a_uv; varying vec2 v_uv; void main() { v_uv = a_uv; gl_Position = vec4(a_p, 1.0); }\n";
-static const char fs_flat[] = PREC "varying vec2 v_uv; uniform sampler2D u_tex; uniform vec4 u_mul; uniform float u_root; void main() { vec4 t = texture2D(u_tex, v_uv); if (t.a < 0.5) discard; gl_FragColor = vec4(u_root > 0.5 ? sqrt(t.rgb * t.rgb * u_mul.rgb * 0.25) : t.rgb * u_mul.rgb, 1.0); }\n";
-static const char fs_bright[] = PREC "varying vec2 v_uv; uniform sampler2D u_tex; uniform vec2 u_px; void main() { vec3 s = vec3(0.0); for (int i = 0; i < 4; i++) { vec2 o = vec2(mod(float(i), 2.0), floor(float(i) * 0.5)) * 2.0 - 1.0; vec3 c = texture2D(u_tex, v_uv + o * u_px).rgb; c = c * c * 4.0; s += max(c - 0.55, 0.0); } gl_FragColor = vec4(sqrt(s * 0.25 * 0.25), 1.0); }\n";
-static const char fs_blur[] = PREC "varying vec2 v_uv; uniform sampler2D u_tex; uniform vec2 u_px; void main() { vec3 s = vec3(0.0); float w = 0.0; for (int i = -7; i <= 7; i++) { float k = exp(-float(i * i) / 18.0); vec3 c = texture2D(u_tex, v_uv + u_px * float(i)).rgb; s += c * c * k; w += k; } gl_FragColor = vec4(sqrt(s / w), 1.0); }\n";
-static const char fs_over[] = PREC "varying vec2 v_uv; uniform sampler2D u_tex; uniform vec4 u_style; void main() { vec4 t = texture2D(u_tex, v_uv); if (t.a < 0.5) discard; gl_FragColor = vec4(mix(t.rgb, dot(t.rgb, vec3(0.3, 0.59, 0.11)) * u_style.rgb, u_style.a), 1.0); }\n";
-static const char fs_last[] = PREC "varying vec2 v_uv; uniform sampler2D u_tex, u_shade; uniform vec4 u_mul, u_style; uniform float u_inv, u_lit, u_res, u_glow; void main() { vec3 c = texture2D(u_tex, v_uv).rgb; vec2 p = v_uv * u_res, q = p - 0.5;\n"
-    " if (u_lit > 0.5) { vec3 g = texture2D(u_shade, p).rgb; c = c * c * 4.0 + g * g * 4.0 * 0.55 * u_glow; c = c * (1.0 + c * 0.12) / (1.0 + c * 0.55); c *= 1.0 - dot(q, q) * 0.35; c = sqrt(c); }\n"
-    " if (u_inv > 0.5) c = vec3(1.0 - min(dot(c, vec3(0.3, 0.59, 0.11)) * 1.3, 1.0)); c = mix(c, u_mul.rgb, u_mul.a); gl_FragColor = vec4(mix(c, dot(c, vec3(0.3, 0.59, 0.11)) * u_style.rgb, u_style.a), 1.0); }\n";
-static GLuint target(int w, int h, int depth, GLuint *tex, GLuint *dt) {
-    GLuint f; glGenFramebuffers(1, &f); glBindFramebuffer(GL_FRAMEBUFFER, f); glGenTextures(1, tex); glBindTexture(GL_TEXTURE_2D, *tex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *tex, 0);
-    if (depth) { glGenTextures(1, dt); glBindTexture(GL_TEXTURE_2D, *dt); glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, *dt, 0); }
-    if (depth == 2) { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0); if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *tex, 0); }      // shadows need no colour
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { fprintf(stderr, "no target %dx%d\n", w, h); exit(1); } return f;
-}
-static GLuint Ps, Pk, Po, Pf, Pb, Pl, Pe, fscene, tscene, dscene, fshade, tshade, dshade, fsmall[2], tsmall[2], flight, tlight, dlight, fout; static int lit = 1;
-#define U(p, n) glGetUniformLocation(p, n)
-static void attribs(const vtx_t *v) { const float *f = (const float *)v; glVertexAttribPointer(0, 3, GL_FLOAT, 0, sizeof *v, f); glVertexAttribPointer(1, 2, GL_FLOAT, 0, sizeof *v, f + 3); glVertexAttribPointer(2, 3, GL_FLOAT, 0, sizeof *v, f + 5); glVertexAttribPointer(3, 4, GL_FLOAT, 0, sizeof *v, f + 8); for (unsigned i = 0; i < 4; i++) glEnableVertexAttribArray(i); }
-static void rect(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1) { vtx_t q[4] = { { { x0, y0, 0 }, { u0, v0 }, { 0 }, { 0 } }, { { x1, y0, 0 }, { u1, v0 }, { 0 }, { 0 } }, { { x0, y1, 0 }, { u0, v1 }, { 0 }, { 0 } }, { { x1, y1, 0 }, { u1, v1 }, { 0 }, { 0 } } }; attribs(q); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); }
-static void tex0(int unit, GLuint t) { glActiveTexture(GL_TEXTURE0 + (GLenum)unit); glBindTexture(GL_TEXTURE_2D, t); glActiveTexture(GL_TEXTURE0); }
-static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6; }
-static double spent[8], mark_; static int timing;      // 0 the game, 1 the scene, 2 shadows, 3 walls and things, 4 sky and weapon, 5 the last steps
-static void took(int k) { if (timing > 1) glFinish(); double t = now(); spent[k] += t - mark_; mark_ = t; }
-
 // ------------------------------------------------------------ which walls and floors can be seen: Doom's own way, from front to back, until every column is full
-static int *seen, nseen, mseen; static int frame_, *line_at[2]; static char full_[W]; static int left_; static int *room;
-static void see(int d) { if (nseen == mseen) seen = realloc(seen, sizeof *seen * (size_t)(mseen = mseen * 2 + 1024)); seen[nseen++] = d; }
+static int *line_at[2]; static char full_[W]; static int left_; static int *room;
 static int span(float (*p)[2], int n, int solid, int *a, int *b) {                 // the columns that a shape covers
     float lo = 1e9f, hi = -1e9f; int in = 0;
     for (int i = 0; i < n; i++) {
@@ -329,103 +201,17 @@ static void walk(int nr) {
     }
 }
 
-// ------------------------------------------------------------ drawing many pieces in one call
-static GLushort *ix; static int nix, mix; static int ncalls;
-static void index_draw(const draw_t *d) {
-    if (d->first + d->n > 65535) return;
-    if (nix + d->n > mix) ix = realloc(ix, sizeof *ix * (size_t)(mix = (mix + d->n) * 2));
-    for (int i = 0; i < d->n; i++) ix[nix++] = (GLushort)(d->first + i);
-}
-static void flush_index(void) { if (nix) { glDrawElements(GL_TRIANGLES, nix, GL_UNSIGNED_SHORT, ix); ncalls++; } nix = 0; }
-static GLuint vbo; static void (*discard)(GLenum, GLsizei, const GLenum *);
-static void drop_depth(void) { static const GLenum d = GL_DEPTH_ATTACHMENT; if (discard) discard(GL_FRAMEBUFFER, 1, &d); }
-
-// A shadow picture is drawn again only where something in it has changed
-static unsigned face_sig[NL][6]; static const void *face_key[NL]; static int nfaces;
-static struct { int a, b; } cast[NL];                   // the things that can cast a shadow from each light, as draws
-static unsigned mixup(unsigned h, unsigned v) { return (h ^ v) * 16777619u; }
-static unsigned bits(float f) { unsigned u; memcpy(&u, &f, 4); return u; }
 static void casters(mobj_t **m, int nm) {
     for (int i = 0; i < NL; i++) { cast[i].a = ndr; light_t *l = &slot[i].l; float r = l->reach;
         if (slot[i].w > 0) for (int k = 0; k < nm; k++) { v3 d = V(F(m[k]->x) - l->at.x, F(m[k]->y) - l->at.y, F(m[k]->z) - l->at.z); if (m[k] == l->own || dot(d, d) > r * r || hypotf(d.x, d.y) < 14 || m[k]->frame & FF_FULLBRIGHT) continue; thing(m[k], l->at, d, 2); }
         cast[i].b = ndr; }
 }
-static int out_of(const draw_t *d, v3 at, float r) { return d->lo.x > at.x + r || d->hi.x < at.x - r || d->lo.y > at.y + r || d->hi.y < at.y - r || d->lo.z > at.z + r || d->hi.z < at.z - r; }
-static int off_face(const draw_t *d, v3 at, int f) {    // wholly outside this side of the cube?
-    float a[3] = { d->lo.x - at.x, d->lo.y - at.y, d->lo.z - at.z }, b[3] = { d->hi.x - at.x, d->hi.y - at.y, d->hi.z - at.z }; int k = f / 2, s = f & 1; float far = s ? -a[k] : b[k]; if (far <= 0) return 1;
-    for (int j = 0; j < 3; j++) if (j != k && (a[j] > far || b[j] < -far)) return 1;
-    return 0;
-}
-// Shadows follow what moves, but not all in the same frame: a few sides at a time, in turn. A light that moves keeps its last place until its turn comes
-#define SIDES 4
-static v3 drawn_at[NL];
-static void shadows(int level) {
-    static const float ax[6][9] = { { 0,1,0, 0,0,1, 1,0,0 }, { 0,1,0, 0,0,1, -1,0,0 }, { 1,0,0, 0,0,1, 0,1,0 }, { 1,0,0, 0,0,1, 0,-1,0 }, { 1,0,0, 0,1,0, 0,0,1 }, { 1,0,0, 0,1,0, 0,0,-1 } };
-    static GLint ua, ux, uy, uz, uh; static int *near_, mn; if (mn < ndr) near_ = realloc(near_, sizeof *near_ * (size_t)(mn = ndr * 2)); if (!ux) { ua = U(Ps, "u_at"); ux = U(Ps, "u_x"); uy = U(Ps, "u_y"); uz = U(Ps, "u_z"); uh = U(Ps, "u_holes"); }
-    glUseProgram(Ps); glUniform1i(U(Ps, "u_tex"), 0); glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glBindFramebuffer(GL_FRAMEBUFFER, fshade); glEnable(GL_SCISSOR_TEST);
-    static int turn; int left = SIDES; turn++;
-    for (int o = 0; o < NL; o++) {
-        int i = (o + turn) % NL; if (slot[i].w <= 0) continue;
-        light_t *l = &slot[i].l; int fresh = face_key[i] != l->key, moved = !fresh && memcmp(&l->at, &drawn_at[i], sizeof l->at);
-        if (moved && left < SIDES) { l->at = drawn_at[i]; moved = 0; }
-        if (moved || fresh) drawn_at[i] = l->at;
-        int nn = 0, any = 0; for (int k = 0; k < level; k++) if (dr[k].kind != 3 && !out_of(&dr[k], l->at, l->reach)) near_[nn++] = k;
-        for (int k = cast[i].a; k < cast[i].b; k++) near_[nn++] = k;
-        for (int f = 0; f < 6; f++) {
-            unsigned h = mixup(mixup(mixup(2166136261u, bits(l->at.x)), bits(l->at.y)), bits(l->at.z)); nix = 0; int nh = 0; static int holes[4096];
-            for (int k = 0; k < nn; k++) { draw_t *d = &dr[near_[k]]; if (off_face(d, l->at, f)) continue;
-                if (d->own) h = mixup(mixup(mixup(mixup(h, d->t->id), bits(d->lo.x)), bits(d->lo.y)), bits(d->lo.z)); else h = mixup(mixup(mixup(h, (unsigned)near_[k]), bits(d->lo.z)), bits(d->hi.z));
-                if (d->kind) { if (nh < 4096) holes[nh++] = near_[k]; } else index_draw(d); }
-            if (!fresh && (face_sig[i][f] == h || (!moved && left <= 0))) { nix = 0; continue; }
-            left--;
-            face_sig[i][f] = h; any = 1; nfaces++;
-            glViewport(f * FACE, i * FACE, FACE, FACE); glScissor(f * FACE, i * FACE, FACE, FACE); glClear(GL_DEPTH_BUFFER_BIT);
-            glUniform3f(ua, l->at.x, l->at.y, l->at.z); glUniform3fv(ux, 1, ax[f]); glUniform3fv(uy, 1, ax[f] + 3); glUniform3fv(uz, 1, ax[f] + 6);
-            glUniform1f(uh, 0); flush_index(); glUniform1f(uh, 1); for (int k = 0; k < nh; k++) { tex0(0, dr[holes[k]].t->id); index_draw(&dr[holes[k]]); flush_index(); }
-        }
-        face_key[i] = l->key; if (any) glFlush();                     // one light at a time, so that the GPU loads and stores only that light's strip
-    }
-    glDisable(GL_SCISSOR_TEST);
-}
-
-// ------------------------------------------------------------ the main picture
-typedef struct { GLuint p; GLint m, eye, fwd, lit, at, rgb, mid, fx, res; int frame; } prog_t; static prog_t progs[MOST + 1][5];      // kinds 3 and 4: the light alone, on a solid surface and on one with holes
-static prog_t *program(int n, int kind) {
-    prog_t *g = &progs[n][kind]; if (g->p) return g;
-    static char src[9000]; snprintf(src, sizeof src, PREC "#define N %d\n#define KIND %d\n%s%s", n, kind % 3, kind > 2 ? "#define LIGHT\n" : "", fs_main); g->p = shader(vs_main, src); glUseProgram(g->p); glUniform1i(U(g->p, "u_tex"), 0); glUniform1i(U(g->p, "u_shade"), 1); glUniform1i(U(g->p, "u_bump"), 2); glUniform1i(U(g->p, "u_light"), 3);
-    g->m = U(g->p, "u_m"); g->eye = U(g->p, "u_eye"); g->fwd = U(g->p, "u_fwd"); g->lit = U(g->p, "u_lit"); g->at = U(g->p, "u_at"); g->rgb = U(g->p, "u_rgb"); g->mid = U(g->p, "u_mid"); g->fx = U(g->p, "u_fx"); g->res = U(g->p, "u_res"); g->frame = -1; return g;
-}
-static float mtx[16]; static int res_ = 1;               // 2: drawn at half the size each way
-static void use(int mask, int kind) {                   // the program for these lights, with everything it needs
-    static GLuint on; static int was; int n = 0; float at[NL][4], rgb[NL][4];
-    for (int i = 0; i < NL; i++) if (mask >> i & 1) { light_t *l = &slot[i].l; float w = slot[i].w; at[n][0] = l->at.x; at[n][1] = l->at.y; at[n][2] = l->at.z; at[n][3] = l->reach; rgb[n][0] = l->rgb.x * w; rgb[n][1] = l->rgb.y * w; rgb[n][2] = l->rgb.z * w; rgb[n++][3] = (float)i; }
-    prog_t *g = program(n, kind); glUseProgram(g->p);
-    if (g->frame != frame_) { g->frame = frame_; glUniformMatrix4fv(g->m, 1, 0, mtx); glUniform3f(g->eye, eye.x, eye.y, eye.z); glUniform3f(g->fwd, fwd.x, fwd.y, 0); glUniform1f(g->lit, (float)lit); glUniform1f(g->res, (float)res_); glUniform4f(g->fx, (float)tune[T_SHADOWS], (float)tune[T_BUMP] / 100, (float)tune[T_SHINE] / 100, (float)tune[T_ROOM] / 100); }
-    if (n) { glUniform4fv(g->at, n, at[0]); glUniform4fv(g->rgb, n, rgb[0]); } on = g->p; was = mask;
-}
-static int reached(const draw_t *d) {                   // the lights that can reach it, as bits
-    int m = 0, n = 0; float power[NL]; if (!lit) return 0;
-    for (int i = 0; i < NL; i++) { light_t *l = &slot[i].l; if (slot[i].w <= 0) continue;
-        float x = fmaxf(fmaxf(d->lo.x - l->at.x, l->at.x - d->hi.x), 0), y = fmaxf(fmaxf(d->lo.y - l->at.y, l->at.y - d->hi.y), 0), z = fmaxf(fmaxf(d->lo.z - l->at.z, l->at.z - d->hi.z), 0); if (x * x + y * y + z * z >= l->reach * l->reach) continue;
-        if (!d->own) { const float *q = vx[d->first].p; if ((l->at.x - q[0]) * d->nrm.x + (l->at.y - q[1]) * d->nrm.y + (l->at.z - q[2]) * d->nrm.z <= 0) continue; }
-        float e = fmaxf(l->rgb.x, fmaxf(l->rgb.y, l->rgb.z)) * slot[i].w, q = (x * x + y * y + z * z) / (l->reach * l->reach); power[i] = e * (1 - q) * (1 - q) / (1 + q * l->reach * l->reach / 5200); m |= 1 << i; n++; }
-    for (; n > tune[T_MOST] + 1; n--) { int b = -1; for (int i = 0; i < NL; i++) if (m >> i & 1 && (b < 0 || power[i] < power[b])) b = i; m &= ~(1 << b); }
-    return m;
-}
-
-static void style(GLuint p) { static const float c[4][4] = { { 0, 0, 0, 0 }, { 1, 1, 1, 1 }, { .25f, 1.15f, .35f, 1 }, { 1.2f, .75f, .15f, 1 } }; glUniform4fv(U(p, "u_style"), 1, c[tune[T_STYLE] & 3]); }
-
-// Doom's own flat picture on top: the status bar and messages, or all of a title picture
-#define KEY 251                                         // what the 3D view is filled with, and is seen through
-static GLuint tover; static int keyed;
-static void overlay(int over) {
-    static byte was[320 * 200]; static int made, was_over; static uint32_t px[320 * 200]; int top = !over ? 0 : keyed ? 0 : 168;
-    if (!made || was_over != over + 2 * top || memcmp(was, I_VideoBuffer, sizeof was)) {
-        memcpy(was, I_VideoBuffer, sizeof was); was_over = over + 2 * top; for (int i = 0; i < 64000; i++) px[i] = i < top * 320 || (i < 168 * 320 && I_VideoBuffer[i] == KEY && keyed) ? 0 : pal[I_VideoBuffer[i]];
-        if (!made++) { tover = upload(px, 320, 200, 1); } else { tex0(0, tover); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 320, 200, GL_RGBA, GL_UNSIGNED_BYTE, px); } }
-    glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glUseProgram(Po); glUniform1i(U(Po, "u_tex"), 0); style(Po); tex0(0, tover); 
-    static int rows; if (!over || !keyed) rows = over ? 0 : 168; else { rows = 0; for (int y = 0; y < 168; y++) for (int x = 0; x < 320; x += 4) if (memcmp(I_VideoBuffer + y * 320 + x, "\xfb\xfb\xfb\xfb", 4)) { rows = y + 1; break; } }
-    float a = 1 - rows / 100.0f; rect(-1, -1, 1, -.68f, 0, 1, 1, .84f); if (rows) rect(-1, a, 1, 1, 0, rows / 200.0f, 1, 0);
+// Messages and the status bar over our picture, or all of Doom's own. In our picture's place Doom leaves one colour, which is seen through
+#define KEY 251
+static int keyed; static uint32_t flat_now[320 * 200];
+static void flat_picture(int over) {
+    int top = over && !keyed ? 168 : 0; for (int i = 0; i < 64000; i++) flat_now[i] = i < top * 320 || (i < 168 * 320 && I_VideoBuffer[i] == KEY && keyed) ? 0 : pal[I_VideoBuffer[i]];
+    overlay(flat_now, over);
 }
 static void draw(void) {
     player_t *p = &players[displayplayer]; static mobj_t *m[4096]; int nm = 0; took(0); frame_++; ncalls = nfaces = 0;
@@ -433,54 +219,12 @@ static void draw(void) {
     for (thinker_t *t = thinkercap.next; t != &thinkercap; t = t->next) if (t->function.acp1 == (actionf_p1)P_MobjThinker && nm < 4096) { mobj_t *o = (mobj_t *)t; if (!(o->flags & MF_NOSECTOR)) m[nm++] = o; }
     for (int i = 0; i < nm; i++) { if (m[i] == p->mo || room[m[i]->subsector->sector - sectors] != frame_) continue; v3 d = V(F(m[i]->x) - eye.x, F(m[i]->y) - eye.y, 0); float z = dot(d, fwd); if (z < 4 || fabsf(dot(d, side)) > z + 64) continue; thing(m[i], eye, fwd, m[i]->flags & MF_SHADOW ? 4 : 2); }
     int things = ndr; if (lit && tune[T_SHADOWS]) casters(m, nm);
-    if (!vbo) glGenBuffers(1, &vbo); glBindBuffer(GL_ARRAY_BUFFER, vbo); glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof *vx * nvx, vx, GL_STREAM_DRAW); attribs(NULL);
-    took(1);
-    drawn_lights = 0; for (int i = 0; i < NL; i++) drawn_lights += slot[i].w > 0;
-    if (lit && tune[T_SHADOWS]) shadows(level);
-    took(2);
-    glEnable(GL_DEPTH_TEST); tex0(1, dshade);
-    // 90 degrees wide, and pixels 1.2 times as high as wide, as on a 1993 monitor
-    float n = 3, f = 12000, sx = 1, sy = 384 / (VH / 2.0f), A = (f + n) / (f - n), B = -2 * f * n / (f - n), e0 = -dot(side, eye), e1 = -eye.z, e2 = -dot(fwd, eye);
-    float mt[16] = { side.x * sx, 0, fwd.x * A, fwd.x, side.y * sx, 0, fwd.y * A, fwd.y, 0, sy, 0, 0, e0 * sx, e1 * sy, e2 * A + B, e2 }; memcpy(mtx, mt, sizeof mtx);
-    // the same picture and the same lights: one call. Nearest first, so that what is behind costs little
-    static struct { tex_t *t; int mask, kind; } grp[2048]; static int *of, mo; int ng = 0; if (mo < nseen) of = realloc(of, sizeof *of * (size_t)(mo = nseen * 2)); glDisable(GL_BLEND);
-    for (int i = 0; i < nseen; i++) { draw_t *d = &dr[seen[i]]; of[i] = -1; if (d->kind == 3 || !d->n) continue; int k = reached(d), g = 0; while (g < ng && (grp[g].t != d->t || grp[g].mask != k || grp[g].kind != d->kind)) g++; if (g == 2048) g = 2047; else if (g == ng) { grp[g].t = d->t; grp[g].mask = k; grp[g].kind = d->kind; ng++; } of[i] = g; }
-    if (lit) {                                           // what the lights add to walls and floors, at half the size: it is smooth, and costs the most
-        glBindFramebuffer(GL_FRAMEBUFFER, flight); glViewport(0, (H - VH) / 2, W / 2, VH / 2 + 1); glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); tex0(3, 0);
-        for (int kind = 0; kind < 2; kind++) for (int g = 0; g < ng; g++) { if (grp[g].kind != kind) continue; nix = 0; for (int i = 0; i < nseen; i++) if (of[i] == g) index_draw(&dr[seen[i]]); use(grp[g].mask, kind + 3); tex0(0, grp[g].t->id); tex0(2, grp[g].t->bump); flush_index(); }
-        drop_depth(); took(7); }
-    glBindFramebuffer(GL_FRAMEBUFFER, fscene); glViewport(0, (H - VH) / res_, W / res_, (VH + res_ - 1) / res_); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); tex0(3, tlight);
-    for (int kind = 0; kind < 2; kind++) for (int g = 0; g < ng; g++) { if (grp[g].kind != kind) continue; nix = 0; for (int i = 0; i < nseen; i++) if (of[i] == g) index_draw(&dr[seen[i]]); use(0, kind); tex0(0, grp[g].t->id); flush_index(); }
-    for (int kind = 2; kind < 5; kind += 2) for (int i = level; i < things; i++) { draw_t *d = &dr[i]; if (d->kind != kind) continue;
-        if (kind == 4) { glEnable(GL_BLEND); glBlendColor(0, 0, 0, 0.3f); glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA); }
-        int k = reached(d), c = 0; for (int j = 0; j < NL; j++) c += k >> j & 1; use(k, 2); tex0(0, d->t->id); glUniform4f(progs[c][2].mid, d->mid.x, d->mid.y, d->mid.z, d->glow); nix = 0; index_draw(d); flush_index(); }
-    took(3);
-    glDisable(GL_BLEND); glUseProgram(Pk); glUniformMatrix4fv(U(Pk, "u_m"), 1, 0, mtx); glUniform1i(U(Pk, "u_tex"), 0); glUniform1f(U(Pk, "u_turn"), atan2f(sa, ca)); glUniform1f(U(Pk, "u_lit"), (float)lit); glUniform2f(U(Pk, "u_at"), 0, (H - VH) / res_); glUniform1f(U(Pk, "u_res"), (float)res_); tex0(0, wall(skytexture)->id); nix = 0; for (int i = 0; i < nseen; i++) if (dr[seen[i]].kind == 3) index_draw(&dr[seen[i]]);
-    flush_index(); glBindBuffer(GL_ARRAY_BUFFER, 0);
-    // the weapon: lit by what falls on the player
-    glDisable(GL_DEPTH_TEST); glUseProgram(Pf); glUniform1i(U(Pf, "u_tex"), 0); glUniform1f(U(Pf, "u_root"), (float)lit);
-    float lv = (float)(p->mo->subsector->sector->lightlevel / 16), b = 1 - fminf(31, fmaxf(0, (15 - lv) * 4 - 23)) / 32; v3 c = V(b, b, b);
-    if (lit) { float a = (float)tune[T_ROOM] / 100; c = V(.72f * b * b * a, .72f * b * b * a, .8f * b * b * a); for (int i = 0; i < NL; i++) { v3 d = add(add(eye, fwd, 14), slot[i].l.at, -1); float r = sqrtf(dot(d, d)), x = r / slot[i].l.reach; if (slot[i].w > 0 && x < 1 && slot[i].l.own != p->mo) { x = (1 - x * x) * (1 - x * x) / (1 + r * r / 5200) * slot[i].w * 0.5f; c = add(c, slot[i].l.rgb, x); } } if (p->extralight) c = add(c, V(1, .78f, .42f), .5f); }
+    scene_ready(level); paint(level, things); paint_sky(wall(skytexture)->id);
+    sprites_ready();                                     // the weapon: lit by what falls on the player
+    float lv = (float)(p->mo->subsector->sector->lightlevel / 16), b = 1 - fminf(31, fmaxf(0, (15 - lv) * 4 - 23)) / 32; v3 c = light_here(b, p->mo); if (lit && p->extralight) c = add(c, V(1, .78f, .42f), .5f);
     for (int i = 0; i < NUMPSPRITES; i++) { pspdef_t *s = &p->psprites[i]; if (!s->state) continue; spriteframe_t *sf = &sprites[s->state->sprite].spriteframes[s->state->frame & FF_FRAMEMASK]; tex_t *t = pic(firstspritelump + sf->lump[0]); int full = (s->state->frame & FF_FULLBRIGHT) != 0;
-        float x = F(s->sx) - (float)t->left, y = F(s->sy) - (float)t->top - 16, x0 = x / 160 - 1, x1 = (x + (float)t->w) / 160 - 1, y0 = 1 - y / 84, y1 = 1 - (y + (float)t->h) / 84; if (full) glUniform4f(U(Pf, "u_mul"), 1 + lit * .8f, 1 + lit * .8f, 1 + lit * .8f, 1); else glUniform4f(U(Pf, "u_mul"), c.x, c.y, c.z, 1); tex0(0, t->id); rect(x0, y0, x1, y1, 0, 0, 1, 1); }
-    drop_depth(); took(4);
-    // light that spills over, then the finished picture
-    if (lit && tune[T_BLOOM]) { glViewport(0, 0, W / 4, H / 4); glBindFramebuffer(GL_FRAMEBUFFER, fsmall[0]); glUseProgram(Pb); glUniform2f(U(Pb, "u_px"), 1.0f / W, 1.0f / H); tex0(0, tscene); rect(-1, -1, 1, 1, 0, 0, 1.0f / res_, 1.0f / res_); glUseProgram(Pl);
-        for (int i = 0; i < 2; i++) { float w = 2; glBindFramebuffer(GL_FRAMEBUFFER, fsmall[1 - (i & 1)]); tex0(0, tsmall[i & 1]); glUniform2f(U(Pl, "u_px"), i & 1 ? 0 : w * 4 / W, i & 1 ? w * 4 / H : 0); rect(-1, -1, 1, 1, 0, 0, 1, 1); } }
-    glBindFramebuffer(GL_FRAMEBUFFER, fout); glViewport(0, 0, W, H); float red = fminf((float)p->damagecount / 100, .5f), gold = fminf((float)p->bonuscount / 60, .15f);
-    glUseProgram(Pe); glUniform1i(U(Pe, "u_tex"), 0); glUniform1i(U(Pe, "u_shade"), 1); glUniform1f(U(Pe, "u_inv"), p->fixedcolormap == 32); glUniform1f(U(Pe, "u_lit"), (float)lit); glUniform1f(U(Pe, "u_res"), (float)res_); glUniform1f(U(Pe, "u_glow"), (float)tune[T_BLOOM] / 100); style(Pe);
-    tex0(1, tsmall[0]); glUniform4f(U(Pe, "u_mul"), red > 0 ? .9f : .84f, red > 0 ? 0 : .73f, red > 0 ? 0 : .27f, red > 0 ? red : gold);
-    tex0(0, tscene); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, res_ > 1 ? GL_NEAREST : GL_LINEAR); glViewport(0, H - VH, W, VH); rect(-1, -1, 1, 1, 0, (float)((H - VH) / res_) / H, 1.0f / res_, 1.0f / res_); glViewport(0, 0, W, H);
-    if (lit) tex0(1, 0);
-    overlay(1); took(5);
-}
-static void save(int fr, const char *out) {
-    static byte px[W * H * 4], rgb3[W * H * 3]; glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, px); char path[300];
-    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { byte *o = rgb3 + (y * W + x) * 3; memcpy(o, px + ((H - 1 - y) * W + x) * 4, 3); }
-    static FILE *raw; int ra = M_CheckParm("-raw");                        // both pictures side by side, 1280x480, no header
-    if (ra) { if (!raw) raw = fopen(myargv[ra + 1], "wb"); static byte two[W * 2 * 3]; for (int y = 0; y < H; y++) { for (int x = 0; x < W; x++) memcpy(two + x * 3, &pal[I_VideoBuffer[(y * 200 / H) * 320 + x / 2]], 3); memcpy(two + W * 3, rgb3 + y * W * 3, W * 3); fwrite(two, 1, sizeof two, raw); } fflush(raw); return; }
-    sprintf(path, "%s_%05d.ppm", out, fr); FILE *o = fopen(path, "wb"); if (!o) { perror(path); exit(1); } fprintf(o, "P6 %d %d 255\n", W, H); fwrite(rgb3, 1, sizeof rgb3, o); fclose(o);
-    if (M_CheckParm("-both")) { for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) memcpy(rgb3 + (y * W + x) * 3, &pal[I_VideoBuffer[(y * 200 / H) * 320 + x / 2]], 3); sprintf(path, "%s_orig_%05d.ppm", out, fr); o = fopen(path, "wb"); fprintf(o, "P6 %d %d 255\n", W, H); fwrite(rgb3, 1, sizeof rgb3, o); fclose(o); }
+        float x = F(s->sx) - (float)t->left, y = F(s->sy) - (float)t->top - 16, x0 = x / 160 - 1, x1 = (x + (float)t->w) / 160 - 1, y0 = 1 - y / 84, y1 = 1 - (y + (float)t->h) / 84; sprite(t, x0, y0, x1, y1, c, full); }
+    finish(fminf((float)p->damagecount / 100, .5f), fminf((float)p->bonuscount / 60, .15f), p->fixedcolormap == 32, 1); flat_picture(1); took(5);
 }
 
 // What the PC would have to send for this frame, in bytes: the view, things that changed, moving floors and lights, and the status bar where it changed
@@ -493,28 +237,14 @@ static int bytes(void) {
     for (int y = 0; y < 4; y++) for (int x = 0; x < 40; x++) { int d = 0; for (int k = 0; k < 8; k++) d |= memcmp(bar + (y * 8 + k) * 320 + x * 8, I_VideoBuffer + (168 + y * 8 + k) * 320 + x * 8, 8); b += d ? 68 : 0; }
     memcpy(bar, I_VideoBuffer + 168 * 320, sizeof bar); return b;
 }
-static int arg(const char *n, int d) { int i = M_CheckParm((char *)n); return i && i + 1 < myargc ? atoi(myargv[i + 1]) : d; }
-static int live, bench; static double held;              // ms spent paused or in slow motion: the game does not count them
-void DG_Init(void) { live = M_CheckParm("-live") > 0; bench = M_CheckParm("-bench") > 0; }
+void DG_Init(void) {}
 void DG_SleepMs(uint32_t ms) { if (live) usleep(ms * 1000); }
 uint32_t DG_GetTicksMs(void) { static uint32_t t; static double from; if (!live) return t += 3; if (from == 0) from = now(); return (uint32_t)(now() - from - held); }
 int DG_GetKey(int *p, unsigned char *k) { (void)p; (void)k; return 0; }
 void DG_SetWindowTitle(const char *t) { (void)t; }
 // Doom's own drawing of the 3D view is needed only to compare with. Otherwise the view is filled with one colour, and ours shows through it, under the messages
 void __real_R_RenderPlayerView(player_t *p);
-void __wrap_R_RenderPlayerView(player_t *p) { keyed = !M_CheckParm("-both") && !M_CheckParm("-raw"); if (keyed) memset(I_VideoBuffer, KEY, 320 * 168); else __real_R_RenderPlayerView(p); }
-static void start(void) {
-    unsigned f = 0; int w, h; if (live ? !kms_open(W, H, &w, &h) : !offscreen_open(W, H, &f)) exit(1);
-    if (live && (w != W || h != H)) { fprintf(stderr, "the display must be %dx%d\n", W, H); exit(1); }
-    fout = f; load_names(); discard = (void (*)(GLenum, GLsizei, const GLenum *))output_proc("glDiscardFramebufferEXT"); timing = arg("-time", 0); if (live) tune_start(arg("-web", 8080), "doom-look.txt");
-    Ps = shader(vs_shade, fs_shade); Pk = shader(vs_main, fs_sky); Pf = shader(vs_flat, fs_flat); Pb = shader(vs_flat, fs_bright); Pl = shader(vs_flat, fs_blur); Pe = shader(vs_flat, fs_last); Po = shader(vs_flat, fs_over);
-    for (int k = 0; k < 2; k++) { program(0, k); for (int n = 0; n <= MOST; n++) program(n, k + 3); } for (int n = 0; n <= MOST; n++) program(n, 2);
-    flight = target(W / 2, H / 2, 1, &tlight, &dlight);
-    fscene = target(W, H, 1, &tscene, &dscene); fshade = target(6 * FACE, NL * FACE, 2, &tshade, &dshade); for (int k = 0; k < 2; k++) fsmall[k] = target(W / 4, H / 4, 0, &tsmall[k], NULL);
-}
-static void filter(void) {                              // blocky or smooth, for everything already loaded
-    smooth_ = tune[T_SMOOTH]; for (int k = 0; k < 3; k++) { tex_t *t = k == 0 ? walls : k == 1 ? flats : pics; int n = k == 2 ? (int)numlumps : 4096; for (int i = 0; i < n; i++) if (t[i].id) { glBindTexture(GL_TEXTURE_2D, t[i].id); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth_ ? GL_LINEAR : GL_NEAREST); } }
-}
+void __wrap_R_RenderPlayerView(player_t *p) { keyed = !both && !raw_; if (keyed) memset(I_VideoBuffer, KEY, 320 * 168); else __real_R_RenderPlayerView(p); }
 // The page can start a demo, or play one again and again. Doom counts through its title pictures and demos: 1, 3, 5 and 6 are the demos
 extern int demosequence; void D_AdvanceDemo(void); void __real_D_DoAdvanceDemo(void); static const int place[5] = { 0, 1, 3, 5, 6 };
 void __wrap_D_DoAdvanceDemo(void) {
@@ -522,39 +252,34 @@ void __wrap_D_DoAdvanceDemo(void) {
     __real_D_DoAdvanceDemo();
 }
 static void new_level(void) {
-    npts = 0; polys = realloc(polys, sizeof *polys * (size_t)numsubsectors); memset(polys, 0, sizeof *polys * (size_t)numsubsectors); float box[4][2] = { { -33000, -33000 }, { -33000, 33000 }, { 33000, 33000 }, { 33000, -33000 } }; carve(numnodes - 1, box, 4); find_fixed(); memset(slot, 0, sizeof slot); memset(face_key, 0, sizeof face_key);
+    npts = 0; polys = realloc(polys, sizeof *polys * (size_t)numsubsectors); memset(polys, 0, sizeof *polys * (size_t)numsubsectors); float box[4][2] = { { -33000, -33000 }, { -33000, 33000 }, { 33000, 33000 }, { 33000, -33000 } }; carve(numnodes - 1, box, 4); find_fixed();
     of_line = realloc(of_line, sizeof *of_line * (size_t)numlines); of_floor = realloc(of_floor, sizeof *of_floor * (size_t)numsubsectors); for (int k = 0; k < 2; k++) { free(line_at[k]); line_at[k] = calloc((size_t)numlines, sizeof(int)); }
-    free(room); room = calloc((size_t)numsectors, sizeof *room); frame_ = 1; for (int n = 0; n <= MOST; n++) for (int k = 0; k < 5; k++) progs[n][k].frame = -1;
+    free(room); room = calloc((size_t)numsectors, sizeof *room); forget_lights();
     for (thinker_t *t = thinkercap.next; t != &thinkercap; t = t->next) if (t->function.acp1 == (actionf_p1)P_MobjThinker) { spritedef_t *d = &sprites[((mobj_t *)t)->sprite]; for (int i = 0; i < d->numframes; i++) for (int k = 0; k < (d->spriteframes[i].rotate ? 8 : 1); k++) pic(firstspritelump + d->spriteframes[i].lump[k]); }
     fprintf(stderr, "E%dM%d: %d lines, %d floors, %d fixed lights\n", gameepisode, gamemap, numlines, numsubsectors, nfixed);
 }
 void DG_DrawFrame(void) {
-    static int fr = -1, level = -1, from, to, step, last_time, shown, slow, calls, faces; static const char *out; static double since, worst, before;
-    player_t *p = &players[displayplayer]; int playing = gamestate == GS_LEVEL && p->mo && leveltime;
-    static int ready; if (!playing && !live) return;
-    if (!ready++) { from = arg("-from", 0); to = arg("-to", 1 << 30); step = arg("-step", 1); lit = arg("-lit", 1); int i = M_CheckParm("-out"); out = i ? myargv[i + 1] : "f"; level = -1; start(); since = before = mark_ = now(); }
+    static int fr = -1, level = -1, last_time, ready; player_t *p = &players[displayplayer]; int playing = gamestate == GS_LEVEL && p->mo && leveltime;
+    if (!playing && !live) return;
+    if (!ready++) { lit_start("doom-look.txt"); load_names(); mark_ = now(); }
     if (playing) {
-        fr++;
-        if (level != gameepisode * 100 + gamemap || leveltime < last_time) { level = gameepisode * 100 + gamemap; new_level(); }
-        last_time = leveltime; if (M_CheckParm("-count")) { printf("%d %d %d\n", fr, bytes(), p->extralight); }
+        fr++; if (level != gameepisode * 100 + gamemap || leveltime < last_time) { level = gameepisode * 100 + gamemap; new_level(); }
+        last_time = leveltime; if (M_CheckParm("-count")) printf("%d %d %d\n", fr, bytes(), p->extralight);
         float a = (float)((double)p->mo->angle / 4294967296.0 * 2 * M_PI); ca = cosf(a); sa = sinf(a); fwd = V(ca, sa, 0); side = V(sa, -ca, 0); eye = V(F(p->mo->x), F(p->mo->y), F(p->viewz)); pick_lights();
     }
     if (live && tune_jump) D_AdvanceDemo();
-    double hold = now(); int again = 0;
-    while (live || bench) {
-        if (live) { lit = tune[T_LIT]; res_ = 1 + tune[T_SIZE]; if (smooth_ != tune[T_SMOOTH]) filter(); if (again && playing) pick_lights(); }
-        if (playing && !automapactive) { draw(); calls += ncalls; faces += nfaces; } else { glBindFramebuffer(GL_FRAMEBUFFER, fout); glViewport(0, 0, W, H); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); keyed = gamestate != GS_LEVEL ? 0 : keyed; overlay(0); }
-        if (live && tune_wants_picture()) { static byte px[W * H * 4]; glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, px); tune_picture(px, W, H); }
-        if (live) kms_present(1); else glFinish();
-        double t = now(), d = t - before; static double said; static int drawn; drawn++; if (live && t - said > 1000) { char what[40] = "Title picture"; if (playing) sprintf(what, "Demo %d: E%dM%d", demosequence == 1 ? 1 : demosequence == 3 ? 2 : demosequence == 5 ? 3 : 4, gameepisode, gamemap); tune_now(1000 * drawn / (t - said), what); said = t; drawn = 0; }
-        before = t; if (d > worst) worst = d;
-        slow += d > 34; took(6); shown++;
-        if (shown == 175) { if (bench || live) fprintf(stderr, "%d frames, %.1f ms each (%.1f a second), worst %.0f, over 34 ms: %d. Game %.1f, scene %.1f, shadows %.1f (%.1f sides), walls and things %.1f (%.0f calls), lights %.1f, sky and weapon %.1f, last steps %.1f, wait %.1f\n", shown, (t - since) / shown, 1000 * shown / (t - since), worst, slow, spent[0] / shown, spent[1] / shown, spent[2] / shown, (double)faces / shown, spent[3] / shown, (double)calls / shown, spent[7] / shown, spent[4] / shown, spent[5] / shown, spent[6] / shown); shown = slow = calls = faces = 0; worst = 0; since = t; memset(spent, 0, sizeof spent); }
-        // paused or in slow motion: draw the same moment again, so that changes on the page still show
-        static const int part[4] = { 0, 4, 2, 1 }; int k = part[tune[T_SPEED] & 3]; if (!live || !playing || tune_jump || k == 1 || (k && t - hold >= (k - 1) * 28.6)) { if (again) held += t - hold; break; }
-        again = 1;
-    }
-    if (!live && !bench && fr >= from && fr <= to && (fr - from) % step == 0 && !M_CheckParm("-count")) { draw(); save(fr, out); if (glGetError()) fprintf(stderr, "GL error in frame %d\n", fr); }
-    if (fr >= to) exit(0);
+    if (live || bench) {
+        char what[40] = "Title picture"; if (playing) sprintf(what, "Demo %d: E%dM%d", demosequence == 1 ? 1 : demosequence == 3 ? 2 : demosequence == 5 ? 3 : 4, gameepisode, gamemap);
+        double began = now(); int more = 0;
+        for (;;) {
+            if (live) { lit = tune[T_LIT]; res_ = 1 + tune[T_SIZE]; filter(); if (more) pick_lights(); }
+            if (playing && !automapactive) draw(); else { blank(); if (gamestate != GS_LEVEL) keyed = 0; flat_picture(0); }
+            show(what); if (!playing || !again(began)) break;
+            more = 1;
+        }
+        if (more) held += now() - began;
+    } else if (fr >= from_ && fr <= to_ && (fr - from_) % step_ == 0 && !M_CheckParm("-count")) { draw(); static uint32_t orig[64000]; for (int i = 0; i < 64000; i++) orig[i] = pal[I_VideoBuffer[i]]; save(fr, orig); }
+    if (fr >= to_) exit(0);
 }
-int main(int c, char **v) { doomgeneric_Create(c, v); for (;;) doomgeneric_Tick(); }
+const tune_game_t tune_game = { "Doom", "Doom, 1993", "Lamps|Slime and lava|Torches and candles|Fireballs and explosions|Gunfire|Items", 4 };
+int main(int c, char **v) { option(c, v); doomgeneric_Create(c, v); for (;;) doomgeneric_Tick(); }

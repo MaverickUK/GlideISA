@@ -1,6 +1,6 @@
 # Doom with lights and shadows: a mock-up
 
-Shows how Doom could look if the Pi drew it. Doom's own engine plays a recorded demo, and the same moment is drawn again at 640x480 with OpenGL ES 2, as on the Pi.
+Shows how Doom could look if the Pi drew it. Doom's own engine plays a recorded demo, and the same moment is drawn again at 640x480 with OpenGL ES 2, as on the Pi. The drawing is in [games/lit](../lit), shared with the [Wolfenstein mock-up](../wolfenstein).
 
 - Lamps, torches, fireballs, explosions, gunfire, slime and lava light the room, up to eight at a time and three on any one surface.
 - Walls and monsters cast shadows. Walls and floors have bumps and shine.

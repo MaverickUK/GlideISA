@@ -9,6 +9,7 @@ pi/tests/test_trace
 hardware/kicad/fp-info-cache
 games/quake/build/
 games/doom/build/
+games/wolfenstein/build/
 pi/cut
 pi/scenes/
 pi/glide_report.txt

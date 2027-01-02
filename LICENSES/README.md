@@ -9,6 +9,7 @@ Copyright (c) 2026 Peter Bridger, except where noted.
 | `tools/dosbox/`, because it becomes part of DOSBox | [GPL-2.0-or-later](GPL-2.0.txt) |
 | `games/quake/`, because it becomes part of id's Quake | [GPL-2.0-or-later](GPL-2.0.txt) |
 | `games/doom/`, because it becomes part of id's Doom | [GPL-2.0-or-later](GPL-2.0.txt) |
+| `games/lit/` and `games/wolfenstein/`, which are built together with those engines | [GPL-2.0-or-later](GPL-2.0.txt) |
 
 ## Made by others
 | What | Whose | Terms |

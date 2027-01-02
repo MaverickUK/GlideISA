@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Doom on Glide ISA</title><link rel="icon" href="/favicon.ico">
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Glide ISA</title><link rel="icon" href="/favicon.ico">
 <style>
 :root{--deep:#04160d;--pine:#0b5a33;--line:#1d3f2d;--gold:#e0b04a;--cream:#f4f3ea;--sage:#93b8a4}
 *{box-sizing:border-box}body{margin:0;background:var(--deep);color:var(--cream);font:16px/1.4 Helvetica,Arial,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
@@ -14,21 +14,21 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--gold);displ
 button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#1b1503;font-weight:700}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
 .act{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}#msg{color:var(--gold);font-size:14px;min-height:1.4em;margin:8px 0 0}
 </style></head><body>
-<header><h1>Doom on Glide ISA</h1><span id="on" role="status"></span></header>
+<header><h1 id="name">Glide ISA</h1><span id="on" role="status"></span></header>
 <main><div id="live"><img id="pic" alt="What is on the monitor now"><dl><div><dt>Frames a second</dt><dd id="fps">-</dd></div><div><dt>Pi temperature</dt><dd id="temp">-</dd></div></dl>
-<div class="act"><button id="reset">Reset settings</button><a class="b" href="/screenshot" download="doom.bmp">Screenshot</a></div><p id="msg" role="alert"></p></div>
+<div class="act"><button id="reset">Reset settings</button><a class="b" href="/screenshot" download="screenshot.bmp">Screenshot</a></div><p id="msg" role="alert"></p></div>
 <div id="all"></div></main>
 <script>
 const $=i=>document.getElementById(i),make=(t,p,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;p.append(e);return e};let built=false,held={};const rows={};
 async function post(p){try{const r=await fetch(p,{method:'POST',headers:{'X-Glide':'1'}});$('msg').textContent=r.ok?'':'The Pi did not accept that.'}catch{$('msg').textContent='The Pi is not answering.'}}
 let busy={},next={};async function set(n,v){held[n]=Date.now();next[n]=v;if(busy[n])return;busy[n]=true;while(n in next){const x=next[n];delete next[n];await post('/set/'+n+'/'+x)}busy[n]=false;held[n]=Date.now()}
-function build(items){const box={};for(const g of ['Game','Lights','Surfaces','Picture']){const s=make('section',$('all'));make('h2',s,g);box[g]=s}
- const d=make('div',box.Game);d.className='row';make('span',d,'Play now');const ds=make('div',d);ds.className='set';for(let i=1;i<5;i++)make('button',ds,'Demo '+i).onclick=()=>post('/demo/'+i);
+function build(items,demos){const box={};for(const g of ['Game','Lights','Surfaces','Picture']){const s=make('section',$('all'));make('h2',s,g);box[g]=s}
+ const d=make('div',box.Game);d.className='row';make('span',d,'Play now');const ds=make('div',d);ds.className='set';for(let i=1;i<=demos;i++)make('button',ds,'Demo '+i).onclick=()=>post('/demo/'+i);
  for(const it of items){const r=make('div',box[it.group]);r.className='row';
   if(it.how=='s'){const l=make('label',r),o=(make('span',l,it.title),make('output',l)),s=make('input',r);s.type='range';s.min=0;s.max=it.most;s.step=5;s.id=it.name;l.htmlFor=it.name;s.oninput=()=>{o.textContent=s.value+'%';set(it.name,+s.value)};rows[it.name]=v=>{s.value=v;o.textContent=v+'%'}}
   else{const t=make('span',r,it.title),b=make('div',r);b.className='set';b.setAttribute('role','group');b.setAttribute('aria-label',it.title);let now=0;const show=v=>{now=v;[...b.children].forEach((e,i)=>e.setAttribute('aria-pressed',it.how=='m'?!!(v>>i&1):v==i))};it.words.split('|').forEach((w,i)=>make('button',b,w).onclick=()=>{const v=it.how=='m'?now^1<<i:i;show(v);set(it.name,v)});rows[it.name]=show}}
  built=true}
-async function look(){try{const s=await(await fetch('/state')).json();if(!built)build(s.items);for(const it of s.items)if(!(Date.now()-(held[it.name]||0)<1500)&&!busy[it.name])rows[it.name](it.value);$('on').textContent=s.playing;$('fps').textContent=s.fps?s.fps.toFixed(0):'-';$('temp').textContent=s.temp+' °C'}catch{$('on').textContent='The Pi is not answering'}setTimeout(look,1000)}
+async function look(){try{const s=await(await fetch('/state')).json();if(!built){build(s.items,s.demos);$('name').textContent=document.title=s.title+' on Glide ISA'}for(const it of s.items)if(!(Date.now()-(held[it.name]||0)<1500)&&!busy[it.name])rows[it.name](it.value);$('on').textContent=s.playing;$('fps').textContent=s.fps?s.fps.toFixed(0):'-';$('temp').textContent=s.temp+' °C'}catch{$('on').textContent='The Pi is not answering'}setTimeout(look,1000)}
 $('pic').onload=()=>setTimeout(shot,700);$('pic').onerror=()=>setTimeout(shot,2000);function shot(){if(document.hidden)return setTimeout(shot,1000);$('pic').src='/picture?'+Date.now()}
 $('reset').onclick=async()=>{held={};await post('/reset')};look();shot()
 </script></body></html>

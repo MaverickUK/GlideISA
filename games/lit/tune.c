@@ -1,4 +1,4 @@
-// A small web page for the Doom mock-up: one thread, no libraries. Modelled on pi/src/web.c. GPL-2.0-or-later, as the rest of this folder.
+// A small web page for the mock-ups: one thread, no libraries. Modelled on pi/src/web.c. GPL-2.0-or-later, as the rest of this folder.
 #define _GNU_SOURCE
 #include "tune.h"
 #include <arpa/inet.h>
@@ -17,11 +17,11 @@
 
 // how: 's' a slider in percent, 'w' one of the words, 'm' any of the words, each a bit
 static const struct { const char *name, *group, *title; char how; int most, usual; const char *words; } item[T_COUNT] = {
-    [T_LIT] = { "LIT", "Lights", "Lighting", 'w', 1, 1, "Doom, 1993|New" },
+    [T_LIT] = { "LIT", "Lights", "Lighting", 'w', 1, 1, "" },
     [T_BRIGHT] = { "BRIGHT", "Lights", "Strength of the lights", 's', 300, 100, "" },
     [T_ROOM] = { "ROOM", "Lights", "Light in the room without them", 's', 300, 100, "" },
     [T_COLOUR] = { "COLOUR", "Lights", "Strength of their colours", 's', 300, 100, "" },
-    [T_KINDS] = { "KINDS", "Lights", "What gives light", 'm', 63, 63, "Lamps|Slime and lava|Torches and candles|Fireballs and explosions|Gunfire|Items" },
+    [T_KINDS] = { "KINDS", "Lights", "What gives light", 'm', 63, 63, "" },
     [T_SHADOWS] = { "SHADOWS", "Lights", "Shadows", 'w', 1, 1, "Off|On" },
     [T_MOST] = { "MOST", "Lights", "Lights on one surface, at most. More is slower", 'w', 5, 2, "1|2|3|4|5|6" },
     [T_BUMP] = { "BUMP", "Surfaces", "Bumps in walls and floors", 's', 300, 100, "" },
@@ -30,13 +30,15 @@ static const struct { const char *name, *group, *title; char how; int most, usua
     [T_SIZE] = { "SIZE", "Picture", "Drawn at", 'w', 1, 0, "640 x 480|320 x 240" },
     [T_SMOOTH] = { "SMOOTH", "Picture", "Textures", 'w', 1, 0, "Blocky|Smooth" },
     [T_STYLE] = { "STYLE", "Picture", "Picture style", 'w', 3, 0, "Normal|Black and white|Green|Amber" },
+    [T_FLOORS] = { "FLOORS", "Surfaces", "Floors and ceilings", 'w', 1, 1, "Plain|Tiled" },       // only for a game whose floors are plain
     [T_SPEED] = { "SPEED", "Game", "Speed", 'w', 3, 3, "Paused|Quarter|Half|Normal" },
     [T_REPEAT] = { "REPEAT", "Game", "When a demo ends", 'w', 1, 0, "Play the next|Play it again" } };
-volatile int tune[T_COUNT] = { 1, 100, 100, 100, 63, 1, 2, 100, 100, 100, 0, 0, 0, 3, 0 }, tune_jump;
+volatile int tune[T_COUNT] = { 1, 100, 100, 100, 63, 1, 2, 100, 100, 100, 0, 0, 0, 1, 3, 0 }, tune_jump;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t taken = PTHREAD_COND_INITIALIZER;
 static int wanted; static unsigned shots; static unsigned char pic[640 * 480 * 3]; static double fps_, at_; static char playing_[40];      // guarded by lock
 static const char *file_;
 
+static int hidden(int i) { return i == T_FLOORS && !tune_game.floors; }
 static double clock_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
 static int set(const char *name, int v) { for (int i = 0; i < T_COUNT; i++) if (!strcmp(item[i].name, name)) { if (v < 0 || v > item[i].most) return 0; tune[i] = v; return 1; } return 0; }
 static void keep(void) {                                // in a new file first, so that a power cut leaves the old one or the new one
@@ -60,9 +62,9 @@ static void reply(int s, const char *status, const char *type, const void *body,
     for (const char *p = body; n;) { ssize_t did = send(s, p, n, MSG_NOSIGNAL); if (did <= 0) return; p += did; n -= (size_t)did; }
 }
 static void state(int s) {
-    static char b[6000]; int n = 0, temp = 0; FILE *f = fopen("/sys/class/thermal/thermal_zone0/temp", "r"); if (f) { if (fscanf(f, "%d", &temp) != 1) temp = 0; fclose(f); }
-    pthread_mutex_lock(&lock); int live = clock_now() - at_ < 3; n += snprintf(b + n, sizeof b - (size_t)n, "{\"fps\":%.1f,\"playing\":\"%s\",\"temp\":%d,\"items\":[", live ? fps_ : 0, live ? playing_ : "", temp / 1000); pthread_mutex_unlock(&lock);
-    for (int i = 0; i < T_COUNT; i++) n += snprintf(b + n, sizeof b - (size_t)n, "%s{\"name\":\"%s\",\"group\":\"%s\",\"title\":\"%s\",\"how\":\"%c\",\"most\":%d,\"usual\":%d,\"words\":\"%s\",\"value\":%d}", i ? "," : "", item[i].name, item[i].group, item[i].title, item[i].how, item[i].most, item[i].usual, item[i].words, tune[i]);
+    static char b[6000]; char words[60]; snprintf(words, sizeof words, "%s|New", tune_game.before); int n = 0, temp = 0; FILE *f = fopen("/sys/class/thermal/thermal_zone0/temp", "r"); if (f) { if (fscanf(f, "%d", &temp) != 1) temp = 0; fclose(f); }
+    pthread_mutex_lock(&lock); int live = clock_now() - at_ < 3; n += snprintf(b + n, sizeof b - (size_t)n, "{\"title\":\"%s\",\"demos\":%d,\"fps\":%.1f,\"playing\":\"%s\",\"temp\":%d,\"items\":[", tune_game.title, tune_game.demos, live ? fps_ : 0, live ? playing_ : "", temp / 1000); pthread_mutex_unlock(&lock);
+    for (int i = 0, k = 0; i < T_COUNT; i++) if (!hidden(i)) n += snprintf(b + n, sizeof b - (size_t)n, "%s{\"name\":\"%s\",\"group\":\"%s\",\"title\":\"%s\",\"how\":\"%c\",\"most\":%d,\"usual\":%d,\"words\":\"%s\",\"value\":%d}", k++ ? "," : "", item[i].name, item[i].group, item[i].title, item[i].how, item[i].most, item[i].usual, i == T_LIT ? words : i == T_KINDS ? tune_game.kinds : item[i].words, tune[i]);
     n += snprintf(b + n, sizeof b - (size_t)n, "]}"); reply(s, "200 OK", "application/json", b, (size_t)n);
 }
 static void picture(int s, int small) {                 // a BMP: its rows go from the bottom up too
@@ -86,7 +88,7 @@ static void answer(int s) {
     else if (!strncmp(r, "POST /", 6)) {
         int ok = 0;
         if (ours && !strncmp(r + 6, "reset ", 6)) { for (int i = 0; i < T_COUNT; i++) if (i != T_SPEED && i != T_REPEAT) tune[i] = item[i].usual; keep(); ok = 1; }
-        else if (ours && sscanf(r + 6, "demo/%d%c", &v, &tail) == 2 && tail == ' ' && v >= 1 && v <= 4) { tune_jump = v; ok = 1; }
+        else if (ours && sscanf(r + 6, "demo/%d%c", &v, &tail) == 2 && tail == ' ' && v >= 1 && v <= tune_game.demos) { tune_jump = v; ok = 1; }
         else if (ours && sscanf(r + 6, "set/%19[A-Z]/%4d%c", name, &v, &tail) == 3 && tail == ' ' && set(name, v)) { keep(); ok = 1; }
         reply(s, ok ? "200 OK" : "400 Bad Request", "text/plain", ok ? "ok" : "no", 2);
     } else reply(s, "404 Not Found", "text/plain", "not here", 8);
